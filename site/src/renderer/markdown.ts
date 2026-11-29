@@ -38,6 +38,7 @@ export interface MarkdownHead {
   flyTitle: string;
   headline: string;
   summary: string;
+  updatedOn?: string | null;
 }
 
 /** The whole index.md: front matter, head, body and sources. */
@@ -70,6 +71,7 @@ export function pageMarkdown(
     "",
     escapeMarkdown(head.summary),
     "",
+    ...(head.updatedOn ? [`Updated on ${formatDate(head.updatedOn)}`, ""] : []),
     ...(body.trim() ? [body.trim(), ""] : []),
     "## Sources",
     "",

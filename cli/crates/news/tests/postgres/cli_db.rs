@@ -258,3 +258,96 @@ async fn an_existing_but_unmigrated_schema_never_falls_back_to_public() {
         .await
         .unwrap();
 }
+
+/// A one-shot api on loopback for `news corrections pull`: answers one request and hands back the
+/// request line and headers it saw.
+fn one_shot_api(body: String) -> (String, std::thread::JoinHandle<String>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let handle = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let mut head = String::new();
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line == "\r\n" || line.is_empty() {
+                break;
+            }
+            head.push_str(&line);
+        }
+        let mut out = stream;
+        write!(
+            out,
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        head
+    });
+    (origin, handle)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn corrections_pull_stores_reports_without_the_email_then_show_and_dismiss() {
+    let f = Fixture::migrated().await;
+    let id = format!("r_{}", "e".repeat(32));
+    let body = serde_json::json!({"reports": [
+        {"id": id, "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
+         "text": "The October rate is wrong.", "where": "Key figures", "lang": "en-GB",
+         "created_at": "2026-11-21T10:00:00.250Z", "email": "reader@example.com"},
+        {"id": "r_bad", "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
+         "text": "Not a valid report id here.", "lang": "en-GB", "created_at": "2026-11-21T10:00:00Z"}
+    ], "next_after": null})
+    .to_string();
+    let (origin, seen) = one_shot_api(body);
+    let mut cmd = f.news();
+    cmd.env("NEWS_API_ORIGIN", &origin)
+        .env("NEWS_WRITE_API_KEY", "test-key-not-secret");
+    let (env, code, _, _) = super::fixture::call(&mut cmd, &["corrections", "pull"]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(
+        env["data"],
+        serde_json::json!({"new": 1, "known": 0, "rejected": 1})
+    );
+    assert_eq!(env["warnings"].as_array().unwrap().len(), 1, "{env}");
+    let head = seen.join().unwrap();
+    let line = head.lines().next().unwrap_or_default();
+    assert_eq!(line, "GET /v1/reports?limit=200 HTTP/1.1");
+    // Credential Manager comes before the variable, so only the header's presence is checked (and never printed).
+    assert!(
+        head.to_lowercase().contains("authorization: bearer "),
+        "no bearer key was sent"
+    );
+    assert_eq!(
+        f.scalar_i64("select count(*) from error_reports where row_to_json(error_reports)::text like '%example.com%'")
+            .await,
+        0
+    );
+
+    let (env, code, _, _) = f.call(&["corrections", "show", &id]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(env["data"]["status"], "new");
+    assert_eq!(env["data"]["where"], "Key figures");
+    assert!(env["data"].get("email").is_none());
+    let (env, code, _, _) = f.call(&["corrections", "resolve", &id, "--action", "dismiss"]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from error_reports where report_id = '{id}'"
+        ))
+        .await,
+        "dismissed"
+    );
+    let (env, code, _, _) = f.call(&["corrections", "show", &format!("r_{}", "0".repeat(32))]);
+    assert_eq!(
+        (code, env["error"]["code"].as_str()),
+        (3, Some("not_found")),
+        "{env}"
+    );
+    // The G-tier form stays gated.
+    let (env, code, _, _) = f.call(&["corrections", "resolve", &id, "--action", "update"]);
+    assert_eq!(code, 7, "{env}");
+}

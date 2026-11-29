@@ -74,13 +74,22 @@ impl Inputs {
         }
     }
 
+    /// The date the page shows as "Updated on …" (YYYY-MM-DD): the Copy's save, from version 2 on (a
+    /// revision or a correction); none for a first version.
+    pub fn updated_on(&self) -> Option<String> {
+        (self.facts.version > 1)
+            .then(|| self.stored.saved_at.get(..10).map(str::to_owned))
+            .flatten()
+    }
+
     /// The body of Plate's `/render`.
     pub fn render_request(&self) -> Value {
         json!({
             "oui": self.copy.oui,
             "data": self.data,
             "sources": self.sources,
-            "head": {"flyTitle": self.copy.fly_title, "headline": self.copy.headline, "summary": self.copy.summary},
+            "head": {"flyTitle": self.copy.fly_title, "headline": self.copy.headline, "summary": self.copy.summary,
+                     "updatedOn": self.updated_on()},
             "indexStatus": self.index_status(),
             "disclaimer": match self.brief.rules.disclaimer.as_deref() {
                 Some("not-investment-advice") => Some("investment"),

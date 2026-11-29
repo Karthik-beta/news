@@ -30,6 +30,8 @@ export interface PageHead {
   flyTitle: string;
   headline: string;
   summary: string;
+  /** YYYY-MM-DD: the page has been revised or corrected since its first publication (version 2 on). */
+  updatedOn?: string | null;
 }
 
 export interface PageBundleInput {
@@ -300,6 +302,13 @@ function Article({
         <p className="text-standfirst">
           <RefText text={head.summary} />
         </p>
+        {head.updatedOn ? (
+          <div className="page-meta">
+            <p className="page-meta__line page-meta__updated">
+              Updated on <time dateTime={head.updatedOn}>{formatDate(head.updatedOn)}</time>
+            </p>
+          </div>
+        ) : null}
       </header>
       {body}
       <LateSources ids={sourceIds} resolver={resolver} />
@@ -409,6 +418,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
       flyTitle: resolver.plainText(input.head.flyTitle),
       headline: resolver.plainText(input.head.headline),
       summary: resolver.plainText(input.head.summary),
+      updatedOn: input.head.updatedOn ?? null,
     },
     bodyMarkdown,
     resolver,

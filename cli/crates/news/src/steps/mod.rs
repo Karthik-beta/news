@@ -2,13 +2,14 @@
 //! keyed (ADR 0008 §6.4): a step re-entered after a restart finds its own earlier work in PostgreSQL and
 //! goes on from there.
 //!
-//! Built here (#20): Edition (all steps), Frontpage, Followup, Flash, Catchup, Salvage and Reprint. Whatever a
+//! Built here (#20): Edition (all steps), Frontpage, Followup, Flash, Catchup, Salvage and Reprint; Errata (#21). Whatever a
 //! preset still lacks is [`NotBuilt`] (`news_chief::driver::NotBuilt`), so such a run ends `failed` at that
 //! step and says so.
 
 pub mod accept;
 pub mod catchup;
 pub mod edition;
+pub mod errata;
 pub mod flash;
 pub mod followup;
 pub mod frontpage;
@@ -82,6 +83,8 @@ pub struct Ctx {
     pub tools: Arc<dyn tools::PageTools>,
     /// Sending the outbox (the write API in production).
     pub press: Arc<dyn tools::PagePublisher>,
+    /// Reader error reports (the api's `GET /v1/reports` in production), for Errata's `pull`.
+    pub reports: Arc<dyn crate::errata::ReportSource>,
 }
 
 /// Bind the steps built so far.
@@ -93,6 +96,7 @@ pub fn register(h: Handlers, ctx: Ctx) -> Handlers {
     let h = catchup::register(h, ctx.clone());
     let h = reprint::register(h, ctx.clone());
     let h = salvage::register(h, ctx.clone());
+    let h = errata::register(h, ctx.clone());
     frontpage::register(h, ctx)
 }
 
@@ -120,6 +124,7 @@ pub fn register_unset(h: Handlers, message: String) -> Handlers {
     let h = catchup::register_unset(h, unset.clone());
     let h = reprint::register_unset(h, unset.clone());
     let h = salvage::register_unset(h, unset.clone());
+    let h = errata::register_unset(h, unset.clone());
     frontpage::register_unset(h, unset)
 }
 

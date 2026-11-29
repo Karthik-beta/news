@@ -91,6 +91,51 @@ pub async fn stage_put(
 ) -> NewsResult<i64> {
     need_publish(auth)?;
     need_page(auth, page_id)?;
+    put(auth, page_id, version, sha, now).await
+}
+
+/// [`stage_put`] under a per-item approval whose item is not the page: Errata's per-report gate
+/// (`report:<id>`). The page must be the one the approved gate named: its summary's `page_id`, which
+/// Board showed and the approval's hash binds.
+pub async fn stage_put_approved(
+    auth: &mut Authorized<'_>,
+    page_id: &str,
+    version: i32,
+    sha: &[u8; 32],
+    now: DateTime<Utc>,
+) -> NewsResult<i64> {
+    need_publish(auth)?;
+    let a = auth
+        .approved
+        .ok_or_else(|| NewsError::gated("no approval names the page to publish"))?;
+    let (run_id, item) = (auth.run_id, auth.item.clone().unwrap_or_default());
+    let named: Option<String> = sqlx::query_scalar(
+        "select summary->>'page_id' from gates
+          where run_id = $1 and round = $2 and subject_sha = $3 and gate like '%:' || $4",
+    )
+    .bind(run_id)
+    .bind(a.round)
+    .bind(&a.gate_sha[..])
+    .bind(&item)
+    .fetch_optional(auth.conn())
+    .await
+    .map_err(map_err)?
+    .flatten();
+    if named.as_deref() != Some(page_id) {
+        return Err(NewsError::gated(format!(
+            "the approval of {item} does not name page {page_id}"
+        )));
+    }
+    put(auth, page_id, version, sha, now).await
+}
+
+async fn put(
+    auth: &mut Authorized<'_>,
+    page_id: &str,
+    version: i32,
+    sha: &[u8; 32],
+    now: DateTime<Utc>,
+) -> NewsResult<i64> {
     let run_id = auth.run_id;
     let conn = auth.conn();
     let key = page_key(page_id, version, &hex(sha), "put_page")?;

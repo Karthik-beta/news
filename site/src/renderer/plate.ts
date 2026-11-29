@@ -149,6 +149,8 @@ export async function handle(request: Request): Promise<Response> {
     const head = body.head as PageHead | undefined;
     if (!head || ![head.flyTitle, head.headline, head.summary].every((s) => typeof s === "string"))
       return fail(400, "bad_request", "head needs flyTitle, headline and summary strings");
+    if (head.updatedOn != null && !(typeof head.updatedOn === "string" && /^\d{4}-\d{2}-\d{2}$/.test(head.updatedOn)))
+      return fail(400, "bad_request", "head.updatedOn must be a YYYY-MM-DD date or null");
     return json(render(body as unknown as RenderRequest));
   } catch (e) {
     if (e instanceof RenderError) return fail(422, e.code, e.message, e.details);

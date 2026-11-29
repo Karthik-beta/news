@@ -10,6 +10,8 @@
 //! * A12 (an Audit judge, #19): checked by `news_critic::judges::parse` against the judge the job names,
 //!   then written to `judge_verdicts` under A12's model. A reply of any other shape is refused and writes
 //!   nothing.
+//! * A9 (Errata's triage, #21): the `a9.triage.v1` shape (`crate::errata::parse_triage`); the step
+//!   reads the file Ghost kept and drops a `ref` that is not on the page.
 //! * A8 (the curator's home draft): `home-draft.v1`, parsed by `news_home::ops::parse_draft`; the Frontpage
 //!   step saves and checks it.
 //! * Every other step: nothing to validate here (not stored).
@@ -65,6 +67,14 @@ pub fn home_draft(v: Value) -> Verdict {
     match news_home::ops::parse_draft(v) {
         Ok(_) => valid(false),
         Err(e) => invalid(vec![problem("schema", e.message)]),
+    }
+}
+
+/// The verdict on an A9 output: its shape only (the step checks the ref against the page).
+pub fn triage(v: &Value) -> Verdict {
+    match crate::errata::parse_triage(v, &std::collections::BTreeSet::new()) {
+        Ok(_) => valid(false),
+        Err(e) => invalid(vec![problem("schema", e)]),
     }
 }
 
@@ -218,6 +228,7 @@ impl AcceptSink for NewsAccept {
             match step.as_str() {
                 "A8" => Ok(home_draft(value)),
                 "A7" => Ok(spotcheck(&value)),
+                "A9" => Ok(triage(&value)),
                 "A12" => self.judge(&job.args, &value).await,
                 // TODO(#103): Audit's fresh G1 calls queue these; whoever merges second checks that its
                 // `critic::audit_makes_fresh_a1_calls...` test runs through this branch (the real sink).
@@ -263,5 +274,12 @@ mod tests {
         assert!(spotcheck(&json!({"verdict": "pass", "issues": []})).valid);
         assert!(!spotcheck(&json!({"verdict": "maybe", "issues": []})).valid);
         assert!(!spotcheck(&json!({"verdict": "flag"})).valid);
+    }
+
+    #[test]
+    fn a_triage_needs_its_three_fields() {
+        assert!(triage(&json!({"kind": "spam", "ref": null, "claim": ""})).valid);
+        assert!(!triage(&json!({"kind": "publish", "ref": null, "claim": ""})).valid);
+        assert!(!triage(&json!({"kind": "figure", "claim": ""})).valid);
     }
 }

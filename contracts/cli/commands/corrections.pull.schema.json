@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://news.karthik.nz/contracts/cli/commands/corrections.pull.schema.json",
   "title": "news corrections pull",
-  "description": "Fetch new reader error reports. Input is the command's arguments as an object; output is the envelope's data.",
+  "description": "Fetch new reader error reports from the api (GET /v1/reports, after the newest stored) into PostgreSQL, without the reader's e-mail. A record that does not match the report schema is skipped and counted (a warning says why, never with the reader's text). Input is the command's arguments as an object; output is the envelope's data.",
   "x-news-tier": "W",
-  "x-news-status": "stub until #21",
-  "x-news-errors": ["upstream_unavailable"],
+  "x-news-status": "built",
+  "x-news-errors": ["upstream_unavailable", "precondition", "internal"],
   "$defs": {
     "input": {
       "type": "object",
@@ -17,10 +17,19 @@
       "type": "object",
       "properties": {
         "new": {
-          "type": "integer"
+          "type": "integer",
+          "minimum": 0
+        },
+        "known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
         }
       },
-      "required": ["new"],
+      "required": ["new", "known", "rejected"],
       "additionalProperties": false
     }
   }

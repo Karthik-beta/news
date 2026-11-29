@@ -299,6 +299,37 @@ impl ReqwestApi {
             .map_err(|e| NewsError::internal(format!("cannot build the HTTP client: {e}")))?;
         Ok(Self { http, origin, key })
     }
+
+    /// `GET <origin><path>` with the key: the reader reports Errata pulls (`news corrections pull`; a
+    /// read, so no `Idempotency-Key`). Redirects are never followed and the URL is never echoed.
+    pub async fn get(&self, path: &str) -> Result<ApiResponse, ApiError> {
+        let mut bearer = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))
+            .map_err(|_| ApiError("the write key is not a valid header value".into()))?;
+        bearer.set_sensitive(true);
+        let resp = self
+            .http
+            .get(format!("{}{path}", self.origin))
+            .header(reqwest::header::AUTHORIZATION, bearer)
+            .send()
+            .await
+            .map_err(|e| ApiError(e.without_url().to_string()))?;
+        let status = resp.status().as_u16();
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let body = resp
+            .bytes()
+            .await
+            .map_err(|e| ApiError(e.without_url().to_string()))?
+            .to_vec();
+        Ok(ApiResponse {
+            status,
+            retry_after,
+            body,
+        })
+    }
 }
 
 impl Api for ReqwestApi {

@@ -28,6 +28,16 @@ describe("Plate handler", () => {
     expect(r.refsUsed).toContain("dp_aapl_sales_services_fy2024");
   }, 60_000); // the first call loads the component library
 
+  test("shows 'Updated on' for a revised page and refuses a date that is not YYYY-MM-DD", async () => {
+    const r = (await (
+      await post("/render", { ...charts, head: { ...charts.head, updatedOn: "2026-12-03" } })
+    ).json()) as Rendered;
+    expect(r.files["index.html"]).toContain("Updated on <time");
+    expect(r.files["index.md"]).toContain("Updated on 3 December 2026");
+    const bad = await post("/render", { ...charts, head: { ...charts.head, updatedOn: "3 Dec <b>" } });
+    expect(bad.status).toBe(400);
+  });
+
   test("writes the index robots tag only when asked", async () => {
     const r = (await (await post("/render", { ...charts, indexStatus: "index" })).json()) as Rendered;
     expect(r.files["index.html"]).toContain('<meta name="robots" content="index, follow">');
