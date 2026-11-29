@@ -143,6 +143,74 @@ async fn a_304_costs_no_parse() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// A 304 whose Morgue file is gone (another work directory, a prune) reads the file again without
+/// validators, so the next pass repairs the Morgue instead of failing forever.
+#[tokio::test]
+async fn a_304_with_its_morgue_file_gone_fetches_it_again() {
+    let (fake, clock) = setup();
+    let bls_url = "https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0";
+    let body = b"{\"status\":\"REQUEST_SUCCEEDED\"}".to_vec();
+    fake.route(
+        bls_url,
+        vec![
+            Reply::ok("application/json", body.clone())
+                .header("Last-Modified", "Fri, 13 Nov 2026 13:30:00 GMT"),
+            Reply::status(304),
+            Reply::ok("application/json", body.clone()),
+        ],
+    );
+    let r = Runner::new(
+        fake.clone(),
+        clock.clone(),
+        RunnerConfig {
+            contact_email: None,
+            secret: Arc::new(|_| Some("K".to_owned())),
+        },
+    );
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("news-wire-morgue-repair");
+    let _ = std::fs::remove_dir_all(&dir);
+    let morgue = Morgue::new(&dir);
+    let state = MemoryState::default();
+    let wire = Wire {
+        runner: &r,
+        morgue: &morgue,
+        state: &state,
+    };
+    let conn = news_connectors::connector("bls").unwrap();
+    let item = news_connectors::ItemRef {
+        source_id: "bls".into(),
+        kind: "bls.series".into(),
+        key: "CUUR0000SA0".into(),
+        url: "https://data.bls.gov/timeseries/CUUR0000SA0".into(),
+        event_key_hint: None,
+        published_at: None,
+        title: None,
+        meta: serde_json::json!({}),
+    };
+    let mut p = policy("bls");
+    p.robots_respect = false;
+
+    let first = wire.fetch(&p, conn, &item).await.unwrap();
+    let file = morgue.path(&first.snapshots[0].sha256);
+    std::fs::remove_file(&file).unwrap();
+
+    let second = wire.fetch(&p, conn, &item).await.unwrap();
+    assert_eq!(second.snapshots[0].bytes, body);
+    assert!(second.changed, "fresh bytes were read");
+    assert!(file.is_file(), "the Morgue has the file again");
+    // The repair request carried no validators.
+    let last = fake.requests.lock().unwrap().last().cloned().unwrap();
+    assert!(
+        !last
+            .headers
+            .iter()
+            .any(|(k, _)| k == "If-Modified-Since" || k == "If-None-Match"),
+        "{:?}",
+        last.headers
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[tokio::test]
 async fn retry_after_in_seconds_and_as_a_date_snoozes() {
     let (fake, clock) = setup();
