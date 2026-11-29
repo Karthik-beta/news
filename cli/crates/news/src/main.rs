@@ -238,7 +238,6 @@ async fn execute(cli: Cli, path: &str) -> Envelope {
 mod tests {
     use super::*;
     use clap::Parser;
-    use news_core::ErrorCode;
 
     fn parse_error<const N: usize>(args: [&str; N]) -> clap::Error {
         match Cli::try_parse_from(args) {
@@ -390,40 +389,16 @@ mod tests {
         out
     }
 
-    #[tokio::test]
-    async fn every_command_that_is_not_built_is_a_precondition_stub() {
-        let mut stubs = 0;
-        for (path, argv) in leaves() {
-            if commands::BUILT.contains(&path.as_str()) {
-                continue;
-            }
-            // `stories similar` needs one of --text/--cand; `jobs retry` one of job/--class.
-            let mut full = vec!["news".to_owned()];
-            full.extend(argv);
-            if path == "stories.similar" {
-                full.extend(["--text".into(), "x".into()]);
-            }
-            // `--action update` is the G-tier form (always gated); `dismiss` is the stub.
-            if path == "corrections.resolve" {
-                full = full
-                    .into_iter()
-                    .map(|a| if a == "update" { "dismiss".into() } else { a })
-                    .collect();
-            }
-            let cli = Cli::try_parse_from(&full).unwrap_or_else(|e| panic!("{full:?}: {e}"));
-            let err = commands::run(cli, &path, &Shape::default())
-                .await
-                .expect_err(&path);
-            assert_eq!(err.code, ErrorCode::Precondition, "{path}");
-            assert_eq!(err.exit_code(), 4, "{path}");
+    /// The last stubs (`news corrections`) went with #21: every leaf of the tree does real work or is a
+    /// G-tier form that is always gated. A new command that is not built must be added to BUILT with its stub.
+    #[test]
+    fn every_command_is_built() {
+        for (path, _) in leaves() {
             assert!(
-                err.hint.as_deref().unwrap_or("").contains('#'),
-                "{path}: no issue"
+                commands::BUILT.contains(&path.as_str()),
+                "{path} is not built"
             );
-            stubs += 1;
         }
-        // Floor drops as subsystems land; it guards against the loop silently skipping everything.
-        assert!(stubs >= 3, "only {stubs} stubs");
     }
 
     #[test]

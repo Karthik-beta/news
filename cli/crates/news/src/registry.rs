@@ -68,6 +68,7 @@ pub fn step_handlers() -> news_chief::driver::Handlers {
                         .map_or_else(|| root.join("site"), PathBuf::from),
                 }),
                 press: std::sync::Arc::new(crate::steps::tools::HttpPress),
+                reports: std::sync::Arc::new(crate::errata::HttpReports),
             };
             crate::steps::register(news_critic::audit::register(h, root), ctx)
         }

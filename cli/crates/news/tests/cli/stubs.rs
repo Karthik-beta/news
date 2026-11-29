@@ -5,12 +5,8 @@
 use super::call;
 use std::collections::BTreeSet;
 
-/// (argv, issue).
-pub const STUBS: &[(&str, &str)] = &[
-    ("corrections pull", "#21"),
-    ("corrections show c1", "#21"),
-    ("corrections resolve c1 --action dismiss", "#21"),
-];
+/// (argv, issue). Empty since #21 built `news corrections`, the last stubs; kept so a new stub has a home.
+pub const STUBS: &[(&str, &str)] = &[];
 
 #[test]
 fn every_stub_returns_precondition_with_exit_4() {

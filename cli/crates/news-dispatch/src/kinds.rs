@@ -30,13 +30,14 @@ const fn k(
 }
 
 /// Every kind named in §5.4, §5.6 and §8.14, sorted by kind.
-pub const KINDS: [KindSpec; 23] = [
+pub const KINDS: [KindSpec; 24] = [
     k("ai.classify", "ai", AI, "ghost"),
     k("ai.condense", "ai", AI, "ghost"),
     k("ai.judge", "ai", AI, "ghost"),
     k("ai.repair", "ai", AI, "ghost"),
     k("ai.spotcheck", "ai", AI, "ghost"),
     k("ai.storymatch", "ai", AI, "ghost"),
+    k("ai.triage", "ai", AI, "ghost"),
     k("ai.write", "ai", AI, "ghost"),
     k("calendar.capture", "net", CODE, "diary"),
     k("calendar.sync", "net", CODE, "diary"),

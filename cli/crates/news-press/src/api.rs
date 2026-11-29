@@ -246,8 +246,8 @@ pub fn page_key(page_id: &str, version: i32, sha_hex: &str, op: &str) -> NewsRes
 }
 
 /// The live client: reqwest with rustls, no redirects (the bearer key never follows one), the key read
-/// once from Credential Manager when it is built. Only
-/// Press's G-tier steps build one.
+/// once from Credential Manager when it is built. Only Press's G-tier steps build one, and the one
+/// exception in Bureau §9.3: Errata's `pull` step, inside a live run, for the read-only report listing.
 pub struct ReqwestApi {
     http: reqwest::Client,
     origin: String,
@@ -298,6 +298,38 @@ impl ReqwestApi {
             .build()
             .map_err(|e| NewsError::internal(format!("cannot build the HTTP client: {e}")))?;
         Ok(Self { http, origin, key })
+    }
+
+    /// `GET <origin><path>` with the key: the reader reports Errata's `pull` step lists (a read, so no
+    /// `Idempotency-Key`). Only that step calls it (Bureau §9.3); the terminal's `news corrections pull`
+    /// is gated and never builds a client. Redirects are never followed and the URL is never echoed.
+    pub async fn get(&self, path: &str) -> Result<ApiResponse, ApiError> {
+        let mut bearer = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))
+            .map_err(|_| ApiError("the write key is not a valid header value".into()))?;
+        bearer.set_sensitive(true);
+        let resp = self
+            .http
+            .get(format!("{}{path}", self.origin))
+            .header(reqwest::header::AUTHORIZATION, bearer)
+            .send()
+            .await
+            .map_err(|e| ApiError(e.without_url().to_string()))?;
+        let status = resp.status().as_u16();
+        let retry_after = resp
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let body = resp
+            .bytes()
+            .await
+            .map_err(|e| ApiError(e.without_url().to_string()))?
+            .to_vec();
+        Ok(ApiResponse {
+            status,
+            retry_after,
+            body,
+        })
     }
 }
 
