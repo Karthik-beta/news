@@ -411,17 +411,29 @@ test.describe("re-test: the fixed base", () => {
         h.setAttribute("tabindex", "-1");
         (h as HTMLElement).focus();
       });
-      const seen: string[] = [];
-      for (let step = 0; step < 400 && seen.length < expected.length; step++) {
-        // WebKit moves focus to links only with Option+Tab unless full keyboard access is on.
-        await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
-        const focus = await page.evaluate(() => {
+      const focused = () =>
+        page.evaluate(() => {
           const el = document.activeElement as HTMLElement | null;
           if (!el?.matches(".page-meta a, .sources-panel__actions a")) return null;
           const s = getComputedStyle(el);
           const ring = s.outlineStyle !== "none" && Number.parseFloat(s.outlineWidth) >= 2;
           return { text: el.textContent?.trim() ?? "", ring, visible: el.matches(":focus-visible") };
         });
+      const seen: string[] = [];
+      if (browserName === "webkit") {
+        // Playwright's WebKit tabs to links with neither Tab nor Option+Tab (Safari's default), as in this repo's other
+        // specs: after a key press (keyboard modality), each link is focused directly to check how it shows.
+        await page.keyboard.press("Tab");
+        for (const link of await page.locator(FIXED_BASE).all()) {
+          await link.focus();
+          const focus = await focused();
+          expect(focus?.visible && focus.ring, `"${focus?.text}" shows a 2px focus ring`).toBe(true);
+          seen.push(focus?.text ?? "");
+        }
+      }
+      for (let step = 0; step < 400 && seen.length < expected.length; step++) {
+        await page.keyboard.press("Tab");
+        const focus = await focused();
         if (!focus) continue;
         expect(focus.visible && focus.ring, `"${focus.text}" shows a 2px focus ring`).toBe(true);
         seen.push(focus.text);

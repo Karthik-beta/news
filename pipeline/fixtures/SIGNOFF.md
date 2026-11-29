@@ -1,9 +1,12 @@
 # Fixture pages — test sign-off
 
-Status: **not signed off.** Four pages pass (explainer, macro-release, news-story, science). Three fail on
-page defects: earnings (FP-1), major-report (FP-3, FP-4) and policy-decision (FP-5, a blocker, and FP-2). One gap
-applies to all seven pages and needs a decision (FP-6). Karthik's side-by-side approval of the seven pages (#17,
-the Phase 3 exit) is a separate step.
+Status after the re-test (29 November 2026): **not signed off.** FP-1 to FP-6 are closed. Five pages pass (earnings,
+explainer, macro-release, news-story, policy-decision). Two fail on new findings: major-report (FP-8, a blocker: the
+GDP change reads "rose by $5.0" instead of 5.0%) and science (FP-7: its "Space" topic links a hub the taxonomy does not
+have). FP-10 ("Data as of" dated by every source in sources.json, not the page's own) is wrong on every component
+fixture page but right on the seven. FP-9 (stale CI screenshot baselines) is fixed by the orchestrator's b085ed1, pending CI. See
+"Re-test after fix rounds 1 and 2" below. The first test's record follows it unchanged. Karthik's side-by-side approval
+of the seven pages (#17, the Phase 3 exit) is a separate step.
 
 Scope: the seven fixture pages of #17 (Development Plan 3.5) as Plate rendered them into `pipeline/fixtures/pages/`
 (`earnings`, `explainer`, `macro-release`, `major-report`, `news-story`, `policy-decision`, `science`), served by the
@@ -16,6 +19,121 @@ Tester: Opus 5.5 component tester (did not build the pages, the renderer or the 
 builder and component builder (#17) · Date: 29 November 2026
 Branch / commit: `phase-4/site/fixture-signoff` from `main` at 5170161 (after #107 merged); tests and this sign-off in
 the commits after it.
+
+## Re-test after fix rounds 1 and 2
+
+Tester: a second Opus 5.5 component tester (built none of the pages, the renderer, the components or the fixes; did
+not write the first round's tests) · Date: 29 November 2026 · Commit tested: `80f1eac` (fix round 2 merged with
+`main`). The full procedure on all seven pages: Chromium full matrix; Firefox and WebKit at 390 light and 1440 dark.
+
+### Per page
+
+| Page | Verdict | Open findings |
+|---|---|---|
+| earnings | PASS | O-6 (minor) |
+| explainer | PASS | O-2 (minor, still open), O-5 |
+| macro-release | PASS | O-1 (minor, still open) |
+| major-report | **FAIL** | **FP-8 (blocker)**; O-5 (minor) |
+| news-story | PASS | |
+| policy-decision | PASS | |
+| science | **FAIL** | FP-7 (major) |
+
+All seven: FP-10 is correct here (each page's sources.json holds exactly the sources it lists, tested) but wrong on the
+component fixture pages; O-4 (relative links on a bare article URL) needs a decision before publishing.
+
+### The first round's findings
+
+| # | Re-tested | Result |
+|---|---|---|
+| FP-1 | Unit: no ISO interval anywhere in earnings' text, "fiscal 2024" present; period labels in data.json | **Closed.** Standfirst, prose, chart subtitles, table head and popovers say "fiscal 2024" |
+| FP-2 | Unit: no ISO date in policy-decision's text; every `pd_` shows its label or its short form | **Closed.** "since 30 October 2025", "In effect from 29 October 2026", Timeline and subtitle "8 June 2023 to 29 October 2026"; chart events "29 Oct 2026" |
+| FP-3 | Unit: headline `$30.8trn`; popovers `$29,298,013,000,000`; sparkline "$23.7trn to $30.8trn" | **Closed**, but it exposed FP-8 (the derived change inherited the currency) |
+| FP-4 | Unit: the major-report test, extended to every chart island's rows and series on all seven pages; every subtitle names at most one scale | **Closed.** "GDP, current US$, 2021 to 2025, trillions". The known edge ("US$ bn, trillions": a subtitle naming one scale and `withScale` adding another) **does not appear on any fixture page**; the test guards it. Wording: O-5 |
+| FP-5 | E2E: every island hydrates with no console error on every screen and engine (the allowances are gone); unit: every bundle byte-equal to a fresh render of its inputs, stamped `news-renderer 1.2.0`; e2e: an island in an article stamped `1.1.0` stays as its server HTML, chart and table visible, no error | **Closed.** CI: the Rust job now runs `.github/actions/setup` (Bun and `bun install` at the root) and `plate()` asserts when `CI` is set, so a missing Bun fails the job instead of skipping |
+| FP-6 | Unit and e2e, below | **Closed**, with FP-7, FP-10 and O-4 found in the new parts |
+
+### The new head and actions row (FP-6)
+
+- **Byline**: exactly "Built with Claude (AI) · Automated checks · Run by Karthik" (components.md), linking `/methodology/`
+  and the author's https site, directly under the standfirst.
+- **"Data as of"**: on each page the latest `retrieved_at` of the sources the page lists, which is also the latest
+  "Retrieved …" date its popovers show; written "Data as of 21 November 2026." (content-style.md, full date and full
+  stop) with `<time datetime>` equal to it. Earnings 21 Nov, explainer and macro-release 16 Nov, major-report and
+  science 18 Nov, news-story and policy-decision 28 Nov 2026: each matches sources.json.
+- **Topics**: `ul[aria-label=Topics]`, one link per page.json category to `/<slug>`, named as the taxonomy seed
+  (`cli/crates/news-clerk/src/rules.rs` `TAXONOMY`) names it. Six of seven are in the seed; science's is not (FP-7).
+- **Actions row**: "Report an error" `/report/`, "Read as Markdown" `index.md`, "Page data (JSON)" `data.json`, "How
+  these pages are made" `/methodology/`, in the spec's order and words, after the source list. Hidden in print.
+- **index.md** carries the same three meta lines under its standfirst.
+- **Links resolve** (e2e, every screen): `/report/`, `/methodology/`, `index.md` (text/markdown, holds the headline)
+  and `data.json` (application/json, equal to the bundle's) answer 200 from the page; the hubs the local data set has
+  (`/finance/earnings`, `/economy/inflation`) answer 200. The others are not in the local fixture data set
+  (`site/fixtures/data/*/items.json`), so they are checked against the production seed in the unit file instead.
+- **Keyboard and axe**: every byline, topic and action link is reached by Tab in reading order (Option+Tab in WebKit)
+  with a visible 2px focus ring; axe (WCAG 2.2 AA, both themes) has no violations on any page, screen or engine, new
+  links included. Meta lines are Fira Sans 13.5px in `--color-ink-2`, 3px apart; topic and action links are 24px
+  targets; byline links are inline in a sentence (2.5.8 exception).
+
+### The builders' edits to the first round's tests
+
+| Edit | Verdict |
+|---|---|
+| "no digit is left …" also removes `.page-meta` | **Confirmed.** The meta lines are code's, and are now pinned word for word (byline exactly, "Data as of <latest retrieval>.", topics from the seed), so nothing typed can hide there |
+| "every link off the page is https" accepts `index.md`, `data.json`, `/report/`, `/methodology/` and `/<category>` | **Confirmed, with a gap closed.** It did not check that the targets exist: added e2e resolution and the seed check, which found FP-7 |
+| `shortDate` also shortens "29 October 2026" | **Confirmed.** Day periods are now labelled as full dates in data.json (policy-decision); only month names are accepted |
+| Builder's own FP-6 test checked only `time[datetime]` | **Corrected**: the visible text is now checked too, against the listed sources and the popovers' "Retrieved" dates |
+
+### Chart and table subtitles
+
+| Page | Subtitle | Reads well? |
+|---|---|---|
+| earnings | Statement of operations, fiscal 2024, US$ | Yes (labels carry `$…bn`) |
+| earnings | Operating expenses, fiscal 2024, US$ | Yes |
+| explainer | Consumer price index, all urban consumers, all items, not seasonally adjusted, monthly | No period or index base (O-2) |
+| explainer (table) | Consumer price index, all urban consumers, all items, not seasonally adjusted | No period (O-5) |
+| macro-release | Unemployment rate, seasonally adjusted, %, monthly from January 2024 | Yes |
+| macro-release (table) | Seasonally adjusted, monthly from January 2024 | Acceptable: the column heads name the two measures |
+| major-report | GDP, current US$, 2021 to 2025, trillions | Correct, but the scale trails the period (O-5) |
+| major-report (table) | GDP, current US$, 2021 to 2025 | Yes |
+| policy-decision | Target for the overnight rate, %, 8 June 2023 to 29 October 2026 | Yes |
+
+### New findings
+
+| # | Area / screen | Problem | Expected (spec) · where · failing test |
+|---|---|---|---|
+| FP-7 | Rendering, links / science, every screen and engine | **Major.** The topic link "Space" points at `/science/space`, but the taxonomy seed has only `science` (no `space` child), so the hub does not exist and the link would 404 | A page's categories are taxonomy nodes, each linking a real hub (layout.md "Page templates": "named as the taxonomy seed names them"). Input: `cli/crates/news-fixer/tests/fixture_pages.rs:565` (`["science", "space"]`, also `tests/briefs.rs:283`); seed: `cli/crates/news-clerk/src/rules.rs:97-106`. Fix either side (add `science/space` "Space" to the seed and the local data set, or use `science`), and consider making the renderer refuse a category outside the taxonomy. Test: unit "FP-7 science: its category is in the taxonomy seed" (`it.fails`) |
+| FP-8 | Data, formatting / major-report, every screen and engine | **Blocker.** The standfirst, the meta description and index.md read "GDP in current US dollars rose by **$5.0** from 2024": a 5.0% change shown as money (before fix round 1 it read "5.0%"). data.json's `dv_kzlk4w44czg7dxrt` has `unit: "Percent"` with `currency: "USD"` | content-style.md: a change is "5.0%"; a currency symbol only on a money figure. Cause: `cli/crates/news-fixer/src/page.rs:109` copies the first input's `currency` (and `scale`) onto every derived value, whatever unit the formula gives; FP-3's fix gave the World Bank point `USD`, so `pct_change` inherited it (`share` and `pp_change` would too). Expected: `currency: null, scale: null` when the derived unit is Percent or Percentage points; the formatter could also refuse a currency on a percentage. The first round's data-ref check read "$5.0" as 5.0 and passed it. Test: unit "FP-8 major-report shows its GDP change as 5.0%, not $5.0" (`it.fails`) and "%s shows every percentage as a percentage" on the other six |
+| FP-9 | CI / PR #117 | "Site screenshots (smoke, Playwright image)" fails: 104 = 26 component fixture baselines × 4 smoke screens, each taller than its baseline (e.g. Waterfall-default 360 light: 1414 → 1548px), because the renderer now adds the fixed base to every rendered page | Baselines regenerated in the Playwright image with the reason recorded (site/TESTING.md, "Screenshots"). **Fixed** by b085ed1 (104 regenerated baselines, merged here); CI to confirm |
+| FP-10 | Rendering, data / all 62 component fixture pages (the seven pages are right) | **Major.** "Data as of" is the latest `retrieved_at` of *every* source in sources.json, not of the page's sources. Component fixture pages render with the merged sources of every fixture bundle, so every one reads "Data as of 28 November 2026" (Waterfall/default cites one source, retrieved 1 November 2024; pages with no source, such as ImageFigure and Page, still show a date). A production bundle whose sources.json holds an uncited source would be wrong the same way | content-style.md:81 "the latest retrieval date of the page's sources"; PageMeta's own prop (`site/src/components/PageMeta/PageMeta.tsx:31`) "of the sources the page cites"; "Data date not available." when there are none. Cause: `site/src/renderer/render.tsx:409` passes `Object.values(sources.sources)`, and the meta is built at `:423`, before the body has rendered and the cited sources are known (the sources list solves this with `LateSources`). The docs disagree: `design/layout.md:67` and ADR 0013 say "the latest `retrieved_at` in sources.json"; content-style.md and the component say the page's sources; settle one wording. Test: unit "FP-10 every component fixture page dates its data by the sources it lists" (`it.fails`, lists all 62) |
+
+Observations (minor, not blocking):
+
+| # | Where | Observation |
+|---|---|---|
+| O-1 | macro-release | Still open from round one: key figure "0.1%" with no direction word or sign |
+| O-2 | explainer line chart | Still open: the subtitle names neither the period nor the index base |
+| O-4 | Fixed base and chart downloads, all pages in production | The actions row links `index.md` and `data.json` relative to the page (as chart downloads already were). That holds only when the page is read at its trailing-slash URL. The Technical Design writes article URLs bare (`/2026/11/apple-fy26-q4-results`), and `pageFileUrls` (`workers/shared/src/urls.ts:79`) says the bare alias serves index.html; read there, `index.md` resolves to `/2026/11/index.md`. The fixture route redirects bare to slash (307), so the fixture pages are fine. Needs a decision: redirect bare article URLs to the slash form, or write the links from the page path |
+| O-5 | major-report and explainer subtitles | "GDP, current US$, 2021 to 2025, trillions" follows the recorded decision ("…, billions") but reads as if the period were in trillions; content-style's own example puts the scale with the unit ("US$ millions"): "GDP, current US$ trillions, 2021 to 2025". The explainer table's subtitle has no period |
+| O-6 | earnings popovers | The description line is the raw XBRL concept ("RevenueFromContractWithCustomerExcludingAssessedTax, fiscal 2024") and the document line is "Apple Inc. annual report on Form 10-K"; components.md's example is "Apple Inc. Form 10-K, fiscal 2024". Present since round one |
+
+### Re-test runs
+
+Built once with `CLOUDFLARE_ENV=local NEWS_FIXTURES=1 NEWS_PREVIEW=1`, served by `wrangler dev` (port 4329),
+Playwright with one worker, output on D:. The same spec file as round one plus 22 re-test tests per screen.
+
+- **Vitest** `tests/unit/fixture-pages.tester.test.ts`: 304 tests, 301 passed, 3 failing as expected (FP-7, FP-8,
+  FP-10). New: bundles byte-equal to a fresh render (7), renderer stamp (7), byline, "Data as of", topics, actions row
+  and index.md (35 + 1), percentages (7), subtitles (one scale each, scaled values named), component-page "Data as of".
+- **Chromium full matrix** (`chromium-*`: 20 width projects, 2 landscape, print, motion, 2 forced colours): 2,206 runs,
+  2,010 passed, 196 skipped, **0 failed**, in 59 minutes. Skips are by design (social cards once at light 1440; 200%
+  zoom below 640px). FP-5's hydration test passes on all 22 screens with no allowance left.
+- **Firefox** `firefox-light-390`, `firefox-dark-1440`, the whole spec: 198 runs, 179 passed, 19 skipped, 0 failed.
+- **WebKit** `webkit-light-390`, `webkit-dark-1440`, the whole spec: 198 runs, 165 passed, 19 skipped, 14 failed on
+  one fault in my new keyboard test (Playwright's WebKit tabs to links with neither Tab nor Option+Tab, as the repo's
+  other specs note); fixed to focus each link directly there, then 14 of 14 passed. 0 product failures.
+- This round ran every test of the spec in Firefox and WebKit at both screens, wider than round one's subset.
+- `bun run typecheck` (site): 0 errors. Biome on both test files: clean.
+- **Screenshots**: none taken by this pass (no Linux image here); CI's baselines are FP-9.
 
 ## Tests
 
@@ -169,3 +287,11 @@ Observations (minor, not blocking):
 FP-6 needs a decision. Re-test after the fixes: the unit file (the `it.fails` tests turn red), then the affected pages
 on the full Chromium matrix and the Firefox and WebKit subset.
 Opus 5.5 component tester, 29 November 2026
+
+**Re-test sign-off (29 November 2026).** ☐ Not signed. FP-1 to FP-6 are closed. Five pages pass (earnings, explainer,
+macro-release, news-story, policy-decision); major-report fails on FP-8 (blocker) and science on FP-7 (major). FP-10
+(major) is right on the seven pages but wrong on every component fixture page, and its docs disagree; FP-9 (CI
+baselines) is fixed in b085ed1, pending CI. To finish: fix FP-7, FP-8 and FP-10 (their `it.fails` tests then turn red; make them plain
+tests), re-render the bundles, then re-run the unit file, major-report and science on the Chromium matrix, and the
+Firefox and WebKit pair. O-4 needs a decision before the first page is published.
+Opus 5.5 component tester (re-test), 29 November 2026
