@@ -29,6 +29,7 @@ use news_clerk::ledger::{self, StoreReport};
 use news_connectors::{Connector, Cx, Discovery, ItemRef, Snapshot, bls, fred, sec};
 use news_core::job::{ErrorClass, JobFailure, JobFuture, JobInput};
 use news_core::{ErrorCode, NewsError};
+use news_dispatch::queue::NewJob;
 use news_store::PgPool;
 use news_wire::fake::{FakeTransport, Reply};
 use news_wire::morgue::{Morgue, hex};
@@ -52,10 +53,6 @@ pub struct Ingest {
     pub db: PgPool,
     pub runner: Runner,
     pub morgue: Morgue,
-    /// Read listings again instead of sending validators. A terminal run has no cursor, so a 304 on the
-    /// listing would leave `news discover` and `news fetch` with nothing to show; the service keeps the
-    /// conditional GET.
-    pub fresh_listings: bool,
     /// Tracked ids by connector id, ahead of `NEWS_TRACKED_<CONNECTOR>` and the defaults.
     pub tracked: BTreeMap<String, Vec<String>>,
 }
@@ -168,8 +165,8 @@ pub struct ItemDone {
 pub struct Pass {
     pub discovery: Discovery,
     pub items: Vec<ItemDone>,
-    /// Items whose fetch or parse failed with a class a retry cannot fix: `(key, failure)`.
-    pub failed: Vec<(String, JobFailure)>,
+    /// Items whose fetch or parse failed with a class a retry cannot fix.
+    pub failed: Vec<(ItemRef, JobFailure)>,
 }
 
 impl Pass {
@@ -208,7 +205,7 @@ impl Pass {
             "refs": self.discovery.refs.len(),
             "calendar_entries": self.discovery.calendar.len(),
             "items": self.items.len(),
-            "failed": self.failed.iter().map(|(k, f)| json!({"key": k, "class": f.class.as_str(), "message": f.message})).collect::<Vec<_>>(),
+            "failed": self.failed.iter().map(|(r, f)| json!({"key": r.key, "class": f.class.as_str(), "message": f.message})).collect::<Vec<_>>(),
             "stored": self.totals(),
             "event_keys": self.event_keys(),
         })
@@ -237,7 +234,6 @@ impl Ingest {
             db,
             runner,
             morgue,
-            fresh_listings: false,
             tracked: BTreeMap::new(),
         }
     }
@@ -353,15 +349,15 @@ impl Ingest {
         }
     }
 
-    /// The listing; its calendar entries go to Diary.
+    /// The listing, always read again (no validators): no cursor is kept, so a 304 on a listing whose
+    /// last pass ended early (a transient item error, a lost lease, a crash) would lose its items. Item
+    /// fetches stay conditional. Its calendar entries go to Diary.
     pub async fn discover(&self, s: &Source) -> Result<Discovery, IngestError> {
         let state = PgState { pool: &self.db };
-        let wire = self.wire(&state);
-        let d = if self.fresh_listings {
-            wire.discover_fresh(&s.policy, s.conn, &s.cx, None).await?
-        } else {
-            wire.discover(&s.policy, s.conn, &s.cx, None).await?
-        };
+        let d = self
+            .wire(&state)
+            .discover_fresh(&s.policy, s.conn, &s.cx, None)
+            .await?;
         let entries: Vec<_> = d
             .calendar
             .iter()
@@ -451,7 +447,7 @@ impl Ingest {
                 Err(IngestError::Job(f))
                     if !matches!(f.class, ErrorClass::Transient | ErrorClass::RateLimited) =>
                 {
-                    failed.push((r.key.clone(), f));
+                    failed.push((r.clone(), f));
                 }
                 Err(e) => return Err(e),
             }
@@ -491,7 +487,8 @@ pub fn info(snaps: &[Snapshot]) -> Vec<SnapshotInfo> {
 ///              "content_type": "application/json", "file": "bls/CUUR0000SA0.json"}]}
 /// ```
 ///
-/// Time is a virtual clock starting at `now`, so pacing never waits.
+/// A route may name an `etag`: the reply carries it, and a request sending it back in If-None-Match
+/// gets a 304, as from a real server. Time is a virtual clock starting at `now`, so pacing never waits.
 pub fn fixtures(file: &Path) -> Result<(FakeTransport, DateTime<Utc>), String> {
     #[derive(Deserialize)]
     struct Routes {
@@ -505,6 +502,8 @@ pub fn fixtures(file: &Path) -> Result<(FakeTransport, DateTime<Utc>), String> {
         status: u16,
         content_type: Option<String>,
         file: Option<String>,
+        /// Sent with the reply; a request naming it in If-None-Match gets a 304.
+        etag: Option<String>,
     }
     fn ok() -> u16 {
         200
@@ -527,6 +526,9 @@ pub fn fixtures(file: &Path) -> Result<(FakeTransport, DateTime<Utc>), String> {
             None => Reply::status(route.status),
         };
         reply.status = route.status;
+        if let Some(etag) = &route.etag {
+            reply = reply.header("ETag", etag);
+        }
         fake.route(&route.prefix, vec![reply]);
     }
     Ok((fake, r.now))
@@ -567,15 +569,42 @@ fn news_failure(e: NewsError) -> JobFailure {
     JobFailure::new(class, e.message)
 }
 
+/// After a service pass: every event whose candidate the pass stored is captured, and each item that
+/// failed with a class a retry cannot fix gets its own `doc.fetch` job, which fails the same way and
+/// reaches the dead list (Salvage, Board) instead of staying in this job's result.
+async fn settle(ing: &Ingest, source: &str, pass: &Pass) -> Result<(), JobFailure> {
+    let keys: BTreeSet<&str> = pass
+        .items
+        .iter()
+        .flat_map(|i| &i.parsed.candidates)
+        .filter_map(|c| c.draft.event_key.as_deref())
+        .collect();
+    for key in keys {
+        news_diary::store::mark_captured(&ing.db, key, ing.runner.now())
+            .await
+            .map_err(transient)?;
+    }
+    for (item, _) in &pass.failed {
+        let job = NewJob::new("doc.fetch")
+            .unique_key(format!("fetch:{source}:{}", item.key))
+            .args(json!({"source_id": source, "item": item}));
+        news_dispatch::queue::enqueue(&ing.db, &job)
+            .await
+            .map_err(news_failure)?;
+    }
+    Ok(())
+}
+
 /// Run one ingest job on `ing`; the handlers below call it with the service's context.
 ///
-/// * `source.discover {source_id, from?, to?, backfill?}`: a whole pass. The catch-up window is
-///   accepted and not used: a connector lists what its source lists, and a backfill is the same pass.
+/// * `source.discover {source_id, from?, to?, backfill?}`: a whole pass, then [`settle`]. The catch-up
+///   window is accepted and not used: a connector lists what its source lists, and a backfill is the
+///   same pass.
 /// * `doc.fetch {source_id, item}`: fetch and parse one item (an `ItemRef` from a discovery).
 /// * `doc.parse {source_id, item}`: the stored snapshots again with the current parser, no request.
-/// * `calendar.capture {event_key}`: a pass over the event's source; the event is captured when its
-///   key turns up. Not there yet is a result, not a failure: Diary marks it `late` on its own
-///   schedule and the next pass looks again.
+/// * `calendar.capture {event_key}`: a pass over the event's source, then [`settle`]; the event is
+///   captured when its key turns up in the pass or any stored candidate carries it. Not there yet is
+///   a result, not a failure: Diary marks it `late` on its own schedule and the next pass looks again.
 /// * `story.detect {}`: Taster over every new candidate. No embedder is installed (the `embed`
 ///   feature of `news-taster` is off), so grouping is by exact copy, SimHash and event key.
 pub async fn run_kind(ing: &Ingest, input: JobInput) -> Result<Value, JobFailure> {
@@ -584,7 +613,9 @@ pub async fn run_kind(ing: &Ingest, input: JobInput) -> Result<Value, JobFailure
             let id = arg(&input, "source_id")?;
             let s = ing.source(id).await?;
             input.lease.ensure_lease().await?;
-            Ok(ing.pass(&s).await?.summary(id))
+            let pass = ing.pass(&s).await?;
+            settle(ing, id, &pass).await?;
+            Ok(pass.summary(id))
         }
         "doc.fetch" => {
             let (id, item) = (arg(&input, "source_id")?, item_arg(&input)?);
@@ -624,7 +655,16 @@ pub async fn run_kind(ing: &Ingest, input: JobInput) -> Result<Value, JobFailure
             let s = ing.source(&source).await?;
             input.lease.ensure_lease().await?;
             let pass = ing.pass(&s).await?;
-            let seen = pass.event_keys().contains(key);
+            settle(ing, &source, &pass).await?;
+            // Edition and Flash queue this beside `source.discover`: that pass may have stored it.
+            let seen = pass.event_keys().contains(key)
+                || sqlx::query_scalar::<_, bool>(
+                    "select exists (select 1 from candidates where event_key = $1)",
+                )
+                .bind(key)
+                .fetch_one(&ing.db)
+                .await
+                .map_err(transient)?;
             if seen {
                 news_diary::store::mark_captured(&ing.db, key, ing.runner.now())
                     .await

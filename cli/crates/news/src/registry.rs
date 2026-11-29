@@ -129,7 +129,7 @@ pub fn install_service_ai(db: &PgPool, job: Option<Arc<news_win::Job>>) -> Vec<S
     let mut gaps = ai_gaps(&root, &claude);
     if let Ok(root) = root {
         install_ai(db, &root, claude.ok(), job);
-        if let Err(m) = install_ingest(db, &root) {
+        if let Err(m) = install_ingest(db) {
             gaps.push(format!(
                 "Wire, Clerk, Diary and Taster jobs are not installed: {m}"
             ));
@@ -139,16 +139,23 @@ pub fn install_service_ai(db: &PgPool, job: Option<Arc<news_win::Job>>) -> Vec<S
 }
 
 /// Install the ingest context (`source.discover`, `doc.fetch`, `doc.parse`, `calendar.capture`,
-/// `story.detect`): the Runner over `NEWS_WORK_DIR` (default `<root>/work`), the Morgue's root.
-/// `Ok(false)` when one is already installed.
-pub fn install_ingest(db: &PgPool, root: &Path) -> Result<bool, String> {
-    let work = std::env::var_os("NEWS_WORK_DIR")
-        .filter(|v| !v.is_empty())
-        .map_or_else(|| root.join("work"), PathBuf::from);
+/// `story.detect`): the Runner over [`work_dir`], the Morgue's root. `Ok(false)` when one is already
+/// installed.
+pub fn install_ingest(db: &PgPool) -> Result<bool, String> {
     Ok(crate::ingest::install(crate::ingest::Ingest::from_env(
         db.clone(),
-        work,
+        work_dir()?,
     )?))
+}
+
+/// The Morgue's root: `NEWS_WORK_DIR` when set, else `work/` under the service's repository root. The
+/// service and `news discover|fetch|parse` both use it, so they share one Morgue whatever the working
+/// directory.
+pub fn work_dir() -> Result<PathBuf, String> {
+    match std::env::var_os("NEWS_WORK_DIR").filter(|v| !v.is_empty()) {
+        Some(v) => Ok(v.into()),
+        None => service_root().map(|r| r.join("work")),
+    }
 }
 
 /// What [`install_service_ai`] cannot install, as service-log lines.

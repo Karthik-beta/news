@@ -141,8 +141,8 @@ impl Wire<'_> {
         self.discover_with(policy, conn, cx, cursor, true).await
     }
 
-    /// [`Self::discover`] that always reads the listings again (no validators sent). A terminal run
-    /// keeps no cursor, so a 304 would leave `news discover` and `news fetch` with nothing to show.
+    /// [`Self::discover`] that always reads the listings again (no validators sent). A pass that keeps
+    /// no cursor (every `news::ingest` pass) would otherwise lose a listing's items to a 304.
     pub async fn discover_fresh(
         &self,
         policy: &SourcePolicy,
@@ -170,7 +170,8 @@ impl Wire<'_> {
         Ok(conn.parse_discovery(cx, cursor, &snaps)?)
     }
 
-    /// Download one item. A 304 on every file means `changed: false` and no parse.
+    /// Download one item. A 304 on every file means `changed: false`; a 304 whose Morgue file is gone
+    /// is read again without validators, so the Morgue repairs itself.
     pub async fn fetch(
         &self,
         policy: &SourcePolicy,
@@ -185,19 +186,27 @@ impl Wire<'_> {
                     changed = true;
                     snapshots.push(s);
                 }
-                Got::Unchanged(Some(p)) => {
-                    let bytes = self
-                        .morgue
-                        .get(&p.sha256)
-                        .map_err(|e| WireError::Morgue(e.to_string()))?;
-                    snapshots.push(Snapshot {
+                Got::Unchanged(Some(p)) => match self.morgue.get(&p.sha256) {
+                    Ok(bytes) => snapshots.push(Snapshot {
                         url: req.url.clone(),
                         sha256: p.sha256,
                         fetched_at: p.fetched_at,
                         content_type: p.content_type,
                         bytes,
-                    });
-                }
+                    }),
+                    // The file is gone (another work directory, a prune): read it again, no validators.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        let Got::Fresh(s) = self.get(policy, &req, false).await? else {
+                            return Err(WireError::Morgue(format!(
+                                "{} is missing from the Morgue and came back 304 without validators",
+                                req.url
+                            )));
+                        };
+                        changed = true;
+                        snapshots.push(s);
+                    }
+                    Err(e) => return Err(WireError::Morgue(e.to_string())),
+                },
                 Got::Unchanged(None) => {
                     return Err(WireError::Fetch(FetchError {
                         class: ErrorClass::Bug,

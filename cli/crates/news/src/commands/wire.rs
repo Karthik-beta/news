@@ -4,11 +4,10 @@
 //! local database: `discover` lists what the source has published, `fetch` also downloads each item
 //! into the Morgue, `parse` also parses and stores data points and candidates. Every step is idempotent,
 //! so running one twice changes nothing the second time. They share [`news::ingest`] with the service's
-//! `source.discover` job, and read the listing again each time (a terminal run keeps no cursor).
+//! `source.discover` job, and read the listing again each time (a terminal run keeps no cursor). The
+//! Morgue is the service's (`news::registry::work_dir`), whatever the working directory.
 //!
 //! `NEWS_WIRE_FIXTURES=<routes.json>` answers every request from recorded files; see `news::ingest::fixtures`.
-
-use std::path::PathBuf;
 
 use news::ingest::{Ingest, IngestError, Source, info};
 use news_clerk::candidates::Candidate;
@@ -19,10 +18,8 @@ use super::{Reply, database};
 
 async fn ingest() -> NewsResult<Ingest> {
     let (db, _) = database(4).await?;
-    let work = std::env::var_os("NEWS_WORK_DIR").map_or_else(|| "work".into(), PathBuf::from);
-    let mut ing = Ingest::from_env(db, work).map_err(NewsError::precondition)?;
-    ing.fresh_listings = true;
-    Ok(ing)
+    let work = news::registry::work_dir().map_err(NewsError::precondition)?;
+    Ingest::from_env(db, work).map_err(NewsError::precondition)
 }
 
 /// A connector with nothing tracked asks for nothing; say so instead of reporting an empty source as
@@ -132,7 +129,7 @@ pub async fn parse(source: &str) -> NewsResult<Reply> {
     reply.warnings.extend(
         pass.failed
             .iter()
-            .map(|(k, f)| format!("{k}: {}: {}", f.class.as_str(), f.message)),
+            .map(|(r, f)| format!("{}: {}: {}", r.key, f.class.as_str(), f.message)),
     );
     Ok(reply)
 }
