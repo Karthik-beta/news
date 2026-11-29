@@ -256,10 +256,15 @@ async fn queue(
         .outputs
         .get("candidates")
         .map_or(Value::Null, |c| c["candidates"]["items"].clone());
-    let input = json!({
-        "step": "A8", "skill": "news-home-curation", "candidates": items,
-        "note": note, "previous": previous, "errors": errors,
-    });
+    // The input shape `news-home-curation` documents; the skill itself is the call's prefix.
+    let round = if !errors.is_null() {
+        json!({"kind": "fix", "previous_draft": previous, "errors": errors, "note": note})
+    } else if note.is_some() {
+        json!({"kind": "changes", "previous_draft": previous, "note": note})
+    } else {
+        json!({"kind": "draft"})
+    };
+    let input = json!({"now": cx.now, "candidates": items, "round": round});
     let rel = format!("work/home/{}/{}.json", cx.short_id, key.replace(':', "-"));
     let file = ctx.root.join(&rel);
     let write = file
@@ -267,11 +272,10 @@ async fn queue(
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(&file, input.to_string()));
     write.map_err(|e| StepError::Retry(format!("cannot write {rel}: {e}")))?;
-    cx.enqueue(
-        NewJob::new("ai.write")
-            .unique_key(key)
-            .args(json!({"step": "A8", "input": rel, "schema": SCHEMA})),
-    )
+    cx.enqueue(NewJob::new("ai.write").unique_key(key).args(json!({
+        "step": "A8", "input": rel, "schema": SCHEMA,
+        "prefix": super::pipeline::step_prefix(&ctx.root, "A8")?,
+    })))
     .await
     .map_err(step_err)?;
     Ok(StepOutcome::Wait)

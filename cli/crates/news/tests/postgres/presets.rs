@@ -235,12 +235,18 @@ fn fake_curator(input: JobInput) -> JobFuture {
         let from: Value =
             serde_json::from_str(&std::fs::read_to_string(root.join(&rel)).unwrap()).unwrap();
         assert_eq!(input.args["step"], "A8");
-        assert_eq!(from["skill"], "news-home-curation");
+        // The skill is the call's prefix, not part of its input.
+        let prefix = input.args["prefix"].as_str().unwrap();
+        assert!(
+            prefix.starts_with("work/prefix/news-home-curation.") && root.join(prefix).is_file()
+        );
+        assert!(from["skill"].is_null());
         assert!(from["candidates"].as_array().is_some_and(|c| !c.is_empty()));
         let mut draft = super::home::draft();
-        if from["errors"].is_null() {
+        let round = &from["round"];
+        if round["kind"] != "fix" {
             draft["slots"]["side"][0] = json!({"page_id": "home-nope"});
-        } else if !from["note"].is_null() {
+        } else if !round["note"].is_null() {
             let side = draft["slots"]["side"].as_array_mut().unwrap();
             side.reverse();
         }
