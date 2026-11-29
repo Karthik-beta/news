@@ -112,8 +112,66 @@ export interface LinePlotOptions {
   curve: "linear" | "step";
   /** pd_… periods to mark with an event line (step lines). */
   markers?: readonly string[];
+  /** Line charts: the writer's notes, each drawn as an event line labelled with its number (`numberedNotes`). */
+  notes?: readonly ChartNote[];
   /** Small multiples: every panel's periods and values, so all panels share one x axis and one value axis. */
   shared?: { slots: PeriodSlot[]; values: string[] };
+}
+
+/** A note on a line chart: a few of the writer's words at one plotted period. */
+export interface ChartNote {
+  /** pd_… a period on the chart's axis. */
+  at: string;
+  text: string;
+}
+
+export interface NumberedNote extends ChartNote {
+  /** 1, 2, 3 from left to right: the label on the plot and in the list under it. */
+  number: number;
+  /** The period's label, as the source writes it. */
+  period: string;
+  /** The period's index on the axis. */
+  slot: number;
+}
+
+/**
+ * The notes whose period is on the axis, numbered left to right. A note at a period the chart does not plot has
+ * nowhere to point, and a second note at a period already noted would draw the same line, so both are left out.
+ */
+export function numberedNotes(notes: readonly ChartNote[], slots: readonly PeriodSlot[]): NumberedNote[] {
+  return notes
+    .map((n) => ({ n, slot: slots.findIndex((s) => s.ref === n.at) }))
+    .filter((m, i, all) => m.slot >= 0 && all.findIndex((o) => o.n.at === m.n.at) === i)
+    .sort((a, b) => a.slot - b.slot)
+    .map((m, k) => ({ ...m.n, number: k + 1, period: (slots[m.slot] as PeriodSlot).label, slot: m.slot }));
+}
+
+/**
+ * Note numbers on two rows, left to right (`xs` sorted, in % of the plot). A number with no room on either row joins
+ * the label before it ("2, 3", at the earlier note's line; the later note's label is null) and placing starts again,
+ * so no two labels overprint. Widths are judged for a plot `px` wide at 100% text (7.5px a character, 8px of inset).
+ * A label starts at its line, or ends there past 70% of the width.
+ */
+export function placeNoteNumbers(xs: readonly number[], px: number): { label: string | null; row: number }[] {
+  const text = (g: number[]) => g.map((i) => i + 1).join(", ");
+  let groups = xs.map((_, i) => [i]);
+  for (;;) {
+    const rowEnds = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    const rows = groups.map((g) => {
+      const x = xs[g[0] as number] as number;
+      const width = ((text(g).length * 7.5 + 8) / px) * 100;
+      const [from, to] = x > 70 ? [x - width, x] : [x, x + width];
+      const row = rowEnds.findIndex((end) => from > end + 1);
+      if (row >= 0) rowEnds[row] = to;
+      return row;
+    });
+    const k = rows.indexOf(-1);
+    if (k < 0) {
+      return groups.flatMap((g, j) => g.map((_, n) => ({ label: n === 0 ? text(g) : null, row: rows[j] as number })));
+    }
+    // The first label always has a row, so k ≥ 1: join group k into the one before and place again.
+    groups = [...groups.slice(0, k - 1), [...(groups[k - 1] ?? []), ...(groups[k] ?? [])], ...groups.slice(k + 1)];
+  }
 }
 
 /**
@@ -245,7 +303,31 @@ export function linePlot(
   }
   // A phone has room for one label: the latest decision's. The other lines stay, unlabelled.
   const lastLabelled = events.findLast((e) => e.label !== null);
-  if (lastLabelled) lastLabelled.phone = true;
+  if (lastLabelled) {
+    lastLabelled.phone = true;
+    lastLabelled.tight = { label: lastLabelled.label as string, row: 0 };
+  }
+
+  // Notes are labelled by number on every screen, so each line matches its line in the list under the plot. In the
+  // plot, judged against the narrowest plot that keeps its labels inside (about 230px); in the row above a tight
+  // plot, against the narrowest tight plot (a 320px phone at 200% text, about 100px at 100% text).
+  const notes = numberedNotes(opts.notes ?? [], slots);
+  const noteXs = notes.map((n) => xs[n.slot] ?? 0);
+  const inPlot = placeNoteNumbers(noteXs, 230);
+  const above = placeNoteNumbers(noteXs, 100);
+  notes.forEach((note, k) => {
+    const plot = inPlot[k] as { label: string | null; row: number };
+    const tight = above[k] as { label: string | null; row: number };
+    const x = noteXs[k] as number;
+    events.push({
+      key: note.at,
+      x,
+      label: plot.label,
+      row: plot.row,
+      phone: true,
+      tight: tight.label ? { label: tight.label, row: tight.row } : null,
+    });
+  });
 
   // A date axis (step lines) is labelled by year, at each 1 January inside the range; otherwise by period.
   const yearLabels = (() => {
