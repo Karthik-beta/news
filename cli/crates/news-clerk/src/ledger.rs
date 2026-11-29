@@ -21,6 +21,9 @@ pub struct StoreReport {
     pub candidates_inserted: usize,
     pub missing: usize,
     pub needs_human: usize,
+    /// Already stored (same dp_id) with a different value: a parser change would change a stored
+    /// number. Never overwritten; Salvage shows them to Karthik.
+    pub conflicts: usize,
 }
 
 /// Roster step 1: the entity named by `(scheme, value)`, created on first sight.
@@ -104,14 +107,21 @@ pub async fn store(
     let mut points: Vec<&DataPoint> = parsed.points.iter().collect();
     points.sort_by(|a, b| a.vintage.cmp(&b.vintage).then(a.dp_id.cmp(&b.dp_id)));
     for p in points {
-        let exists: bool =
-            sqlx::query_scalar("select exists (select 1 from data_points where dp_id = $1)")
+        let stored: Option<String> =
+            sqlx::query_scalar("select value_text from data_points where dp_id = $1")
                 .bind(&p.dp_id)
-                .fetch_one(&mut *tx)
+                .fetch_optional(&mut *tx)
                 .await?;
-        if exists {
-            report.points_unchanged += 1;
-            continue;
+        match stored {
+            Some(v) if v == p.value_text => {
+                report.points_unchanged += 1;
+                continue;
+            }
+            Some(_) => {
+                report.conflicts += 1;
+                continue;
+            }
+            None => {}
         }
         let prev = previous(&mut tx, p).await?;
         if let Some((_, value_text, context_key)) = &prev

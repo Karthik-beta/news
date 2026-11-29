@@ -258,3 +258,102 @@ async fn golden_discover_fetch_parse() {
             .all(|u| u.contains("registrationkey=TESTKEY"))
     );
 }
+
+/// One file, no listing: enough to fetch the same URL again and again.
+struct OneFile;
+
+const ONE_URL: &str = "https://h.test/series.json";
+
+impl news_connectors::Connector for OneFile {
+    fn id(&self) -> &'static str {
+        "one"
+    }
+    fn source_id(&self) -> &'static str {
+        "one"
+    }
+    fn parser_version(&self) -> u32 {
+        1
+    }
+    fn discovery_requests(&self, _: &Cx, _: Option<&str>) -> Vec<news_connectors::Request> {
+        vec![]
+    }
+    fn parse_discovery(
+        &self,
+        _: &Cx,
+        _: Option<&str>,
+        _: &[news_connectors::Snapshot],
+    ) -> Result<news_connectors::Discovery, news_connectors::ParseError> {
+        Ok(news_connectors::Discovery::default())
+    }
+    fn fetch_requests(&self, _: &news_connectors::ItemRef) -> Vec<news_connectors::Request> {
+        vec![news_connectors::Request::json(ONE_URL)]
+    }
+    fn parse(
+        &self,
+        _: &news_connectors::ItemRef,
+        _: &[news_connectors::Snapshot],
+    ) -> Result<news_connectors::Parsed, news_connectors::ParseError> {
+        Ok(news_connectors::Parsed::default())
+    }
+}
+
+/// A fresh 200 with the bytes of the prior snapshot keeps the prior snapshot's time, so a vintage
+/// stamped from it (BLS) depends only on the bytes; new bytes get the time they arrived.
+#[tokio::test]
+async fn same_bytes_keep_the_snapshot_time_and_new_bytes_get_their_own() {
+    let t0 = Utc.with_ymd_and_hms(2026, 11, 16, 8, 0, 0).unwrap();
+    let fake = Arc::new(FakeTransport::new());
+    fake.route("https://h.test/robots.txt", vec![Reply::status(404)]);
+    fake.route(
+        ONE_URL,
+        vec![
+            Reply::ok("application/json", b"{\"v\":1}".to_vec()),
+            Reply::ok("application/json", b"{\"v\":1}".to_vec()),
+            Reply::ok("application/json", b"{\"v\":2}".to_vec()),
+        ],
+    );
+    let clock = Arc::new(VirtualClock::new(t0));
+    let runner = Runner::new(
+        fake,
+        clock.clone(),
+        RunnerConfig {
+            contact_email: None,
+            secret: Arc::new(|_| None),
+        },
+    );
+    let dir = std::env::temp_dir().join(format!("news-vintage-{}", std::process::id()));
+    let morgue = Morgue::new(&dir);
+    let state = MemoryState::default();
+    let wire = Wire {
+        runner: &runner,
+        morgue: &morgue,
+        state: &state,
+    };
+    let item = news_connectors::ItemRef {
+        source_id: "one".into(),
+        kind: "one".into(),
+        key: "k".into(),
+        url: ONE_URL.into(),
+        event_key_hint: None,
+        published_at: None,
+        title: None,
+        meta: serde_json::Value::Null,
+    };
+    let p = policy("one", true, false);
+    let first = wire.fetch(&p, &OneFile, &item).await.unwrap();
+    clock.advance(std::time::Duration::from_secs(86_400));
+    let again = wire.fetch(&p, &OneFile, &item).await.unwrap();
+    assert_eq!(again.snapshots[0].sha256, first.snapshots[0].sha256);
+    assert_eq!(
+        again.snapshots[0].fetched_at, first.snapshots[0].fetched_at,
+        "same bytes, same time"
+    );
+    clock.advance(std::time::Duration::from_secs(86_400));
+    let changed = wire.fetch(&p, &OneFile, &item).await.unwrap();
+    assert_ne!(changed.snapshots[0].sha256, first.snapshots[0].sha256);
+    assert!(
+        changed.snapshots[0].fetched_at > first.snapshots[0].fetched_at,
+        "new bytes, new time"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

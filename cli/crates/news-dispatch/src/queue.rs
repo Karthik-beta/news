@@ -626,6 +626,37 @@ pub async fn retry(db: &PgPool, job_id: i64) -> Result<i64, NewsError> {
     }
 }
 
+/// Salvage's re-run of one dead job: a discarded (or cancelled) job of another run (or of none) moves
+/// into `run_id`'s step `step_seq` and goes back to `available` with a fresh set of attempts, so the
+/// claim (which takes only jobs of live runs) picks it up and the step waits for it. `args`, when given,
+/// replace the job's. `false` when the job is no longer dead, already belongs to this run (it failed again here), or
+/// a live job holds its unique key.
+pub async fn retry_in_run(
+    conn: &mut PgConnection,
+    job_id: i64,
+    run_id: Uuid,
+    step_seq: i16,
+    args: Option<&Value>,
+) -> Result<bool, NewsError> {
+    let r = sqlx::query(
+        "update jobs set state = 'available', attempt = 0, run_after = now(), finished_at = null,
+                error_class = null, lease_until = null, locked_by = null, lease_id = null,
+                run_id = $2, step_seq = $3, args = coalesce($4, args)
+          where job_id = $1 and state in ('discarded', 'cancelled') and run_id is distinct from $2
+            and (unique_key is null or not exists (
+                  select 1 from jobs l where l.unique_key = jobs.unique_key
+                     and l.state not in ('completed', 'discarded', 'cancelled')))",
+    )
+    .bind(job_id)
+    .bind(run_id)
+    .bind(step_seq)
+    .bind(args)
+    .execute(&mut *conn)
+    .await
+    .map_err(map_err)?;
+    Ok(r.rows_affected() == 1)
+}
+
 /// Discarded job ids with this error class, oldest first.
 pub async fn dead_ids(db: &PgPool, class: ErrorClass) -> Result<Vec<i64>, NewsError> {
     sqlx::query_scalar(
@@ -802,16 +833,18 @@ pub struct DeadGroup {
     pub last_at: Option<DateTime<Utc>>,
 }
 
-/// Discarded jobs grouped by error class and message fingerprint, biggest group first.
+/// Dead jobs (discarded, or cancelled after a failure) grouped by error class and message fingerprint,
+/// biggest group first.
 pub async fn dead(db: &PgPool, class: Option<ErrorClass>) -> Result<Vec<DeadGroup>, NewsError> {
     sqlx::query_as(
-        "select coalesce(error_class, 'unknown') as error_class,
+        "select coalesce(error_class, errors -> 0 ->> 'class', 'unknown') as error_class,
                 left(regexp_replace(lower(coalesce(errors -> 0 ->> 'message', '')), '[0-9]+', '#', 'g'), 120) as fingerprint,
                 count(*) as count,
                 (array_agg(job_id order by job_id))[1:5] as job_ids,
                 max(finished_at) as last_at
            from jobs
-          where state = 'discarded' and ($1::text is null or error_class = $1)
+          where (state = 'discarded' or (state = 'cancelled' and jsonb_array_length(errors) > 0))
+            and ($1::text is null or coalesce(error_class, errors -> 0 ->> 'class') = $1)
           group by 1, 2
           order by count desc, 1, 2",
     )
@@ -874,6 +907,24 @@ pub async fn revoke_all_leases(db: &PgPool) -> Result<Vec<i64>, NewsError> {
     .map_err(map_err)?;
     tx.commit().await.map_err(map_err)?;
     Ok(ids)
+}
+
+/// At a run's end, its jobs still waiting to run that had failed before (Salvage's re-runs) go back to
+/// the dead list: no claim takes a job of a finished run. In the caller's transaction.
+pub async fn discard_failed_leftovers(
+    conn: &mut PgConnection,
+    run_id: Uuid,
+) -> Result<Vec<i64>, NewsError> {
+    sqlx::query_scalar(
+        "update jobs set state = 'discarded', finished_at = now()
+          where run_id = $1 and state in ('available', 'scheduled', 'retryable', 'snoozed')
+            and jsonb_array_length(errors) > 0
+          returning job_id",
+    )
+    .bind(run_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_err)
 }
 
 /// Cancel a run's live jobs (of one pool, when given), recording `class`; in the caller's transaction.

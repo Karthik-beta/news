@@ -533,7 +533,7 @@ pub const CATALOGUE: [PresetDecl; 11] = [
                 Code,
                 "salvage.publish",
                 &[G::Publish],
-                Cover::Gate("reexecute"),
+                Cover::GateOrStart("reexecute"),
             ),
         ],
         reference: "Bureau §8.8",

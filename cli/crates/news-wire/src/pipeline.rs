@@ -119,10 +119,16 @@ impl Wire<'_> {
                 self.state
                     .record(&policy.source_id, &f, &path, keep)
                     .await?;
+                // The same bytes as the prior snapshot keep its time, so a vintage taken from the
+                // snapshot (a source without vintages of its own) depends only on the bytes, and a
+                // re-fetch or re-parse of unchanged bytes stores exactly the points it stored before.
+                let fetched_at = prior
+                    .filter(|p| p.sha256 == f.sha256)
+                    .map_or(f.fetched_at, |p| p.fetched_at);
                 Ok(Got::Fresh(Snapshot {
                     url: f.url,
                     sha256: f.sha256,
-                    fetched_at: f.fetched_at,
+                    fetched_at,
                     content_type: f.content_type,
                     bytes: f.bytes,
                 }))
@@ -242,6 +248,11 @@ impl StateStore for MemoryState {
     ) -> BoxFut<'a, Result<(), WireError>> {
         Box::pin(async move {
             if let Ok(mut m) = self.urls.lock() {
+                // As the `snapshots` row (once per hash): the same bytes keep their first time.
+                let fetched_at = m
+                    .get(&f.url)
+                    .filter(|p| p.sha256 == f.sha256)
+                    .map_or(f.fetched_at, |p| p.fetched_at);
                 m.insert(
                     f.url.clone(),
                     Prior {
@@ -250,7 +261,7 @@ impl StateStore for MemoryState {
                             last_modified: f.last_modified.clone(),
                         },
                         sha256: f.sha256,
-                        fetched_at: f.fetched_at,
+                        fetched_at,
                         content_type: f.content_type.clone(),
                     },
                 );

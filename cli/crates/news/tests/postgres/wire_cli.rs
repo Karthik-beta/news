@@ -322,8 +322,7 @@ async fn the_ingest_jobs_the_presets_queue_run_to_the_same_result() {
     let points = f.scalar_i64("select count(*) from data_points").await;
     let reparsed = run_kind(&ing, job("doc.parse", "cpu", args)).await.unwrap();
     // The Morgue's bytes parse to the same points. (BLS has no vintages of its own: a point's vintage is
-    // the fetch time, and the stored row keeps the first sighting's, so a re-parse stamps that earlier
-    // time. Salvage will have to settle which stamp wins; this test does not rely on either.)
+    // the snapshot's time, which the same bytes keep, so a re-parse stamps the first sighting's.)
     assert_eq!(reparsed["points"].as_i64(), Some(points), "{reparsed}");
 
     // calendar.capture: the event is captured when its key turns up in the pass.
@@ -589,5 +588,114 @@ async fn an_item_that_cannot_be_retried_gets_its_own_doc_fetch_job() {
         .await
         .unwrap_err();
     assert_eq!(err.class, ErrorClass::UpstreamChanged, "{err}");
+
+    // On the dead list, the item gets no second job from the next pass: Salvage re-runs that one.
+    sqlx::query(
+        "update jobs set state = 'discarded', error_class = 'upstream_changed', finished_at = now()
+          where unique_key = 'fetch:fred:UNRATE'",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for _ in 0..2 {
+        run_kind(
+            &ing,
+            job("source.discover", "net", json!({"source_id": "fred"})),
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        f.scalar_i64("select count(*) from jobs where kind = 'doc.fetch'")
+            .await,
+        1,
+        "no duplicate dead doc.fetch"
+    );
+    let _ = std::fs::remove_dir_all(work_dir(&f));
+}
+
+/// Salvage's re-parse after a parser fix (decisions 2 and 3): a day later the source sends the same
+/// bytes, which keep the first snapshot's time, so the points keep their vintage and ids. A stored
+/// number the parser now reads differently is counted as a conflict and never overwritten, neither by
+/// the re-fetch (no new vintage, no revision) nor by `doc.parse`.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn same_bytes_keep_the_vintage_and_a_changed_reading_is_a_conflict_not_an_overwrite() {
+    use news_wire::morgue::Morgue;
+    use news_wire::pace::VirtualClock;
+    use news_wire::runner::{Runner, RunnerConfig};
+    let f = Fixture::migrated().await;
+    drop(ingest_on(&f, "bls", "bls", &["CUUR0000SA0"]).await);
+    let (fake, start) = news::ingest::fixtures(&routes("bls")).unwrap();
+    let clock = Arc::new(VirtualClock::new(start));
+    let runner = Runner::new(
+        Arc::new(fake),
+        clock.clone(),
+        RunnerConfig {
+            contact_email: Some("fixtures@example.org".into()),
+            secret: Arc::new(|_| Some("FIXTURE".into())),
+        },
+    );
+    let mut ing = Ingest::new(f.pool.clone(), runner, Morgue::new(work_dir(&f)));
+    ing.tracked.insert("bls".into(), vec!["CUUR0000SA0".into()]);
+    run_kind(
+        &ing,
+        job("source.discover", "net", json!({"source_id": "bls"})),
+    )
+    .await
+    .unwrap();
+    let points = f.scalar_i64("select count(*) from data_points").await;
+    assert!(points > 0);
+    // The old parser read one number differently from what the current one reads.
+    let dp = f
+        .scalar_str("select dp_id from data_points order by dp_id limit 1")
+        .await;
+    sqlx::query("update data_points set value_text = '999.9' where dp_id = $1")
+        .bind(&dp)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+
+    clock.advance(std::time::Duration::from_secs(86_400));
+    let s = ing.source("bls").await.unwrap();
+    let item = serde_json::to_value(&ing.discover(&s).await.unwrap().refs[0]).unwrap();
+    let args = json!({"source_id": "bls", "item": item});
+    let fetched = run_kind(&ing, job("doc.fetch", "net", args.clone()))
+        .await
+        .unwrap();
+    assert_eq!(
+        fetched["changed"], true,
+        "a fresh 200, not a 304: {fetched}"
+    );
+    let stored = &fetched["stored"];
+    assert_eq!(
+        (
+            &stored["points_inserted"],
+            &stored["revisions"],
+            &stored["conflicts"]
+        ),
+        (&json!(0), &json!(0), &json!(1)),
+        "{fetched}"
+    );
+    let reparsed = run_kind(&ing, job("doc.parse", "cpu", args)).await.unwrap();
+    assert_eq!(reparsed["stored"]["conflicts"], 1, "{reparsed}");
+    assert_eq!(
+        f.scalar_i64("select count(*) from data_points").await,
+        points,
+        "same bytes, same vintage: no new point"
+    );
+    assert_eq!(
+        f.scalar_i64("select count(distinct vintage) from data_points")
+            .await,
+        1
+    );
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select value_text from data_points where dp_id = '{dp}'"
+        ))
+        .await,
+        "999.9",
+        "a stored number is never overwritten"
+    );
     let _ = std::fs::remove_dir_all(work_dir(&f));
 }
