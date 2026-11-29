@@ -92,6 +92,18 @@ impl Transport for FakeTransport {
                 q.front().cloned()
             }
         });
+        // Like a server: a reply whose ETag the request's If-None-Match names is a 304.
+        let header = |h: &[(String, String)], name: &str| {
+            h.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.clone())
+        };
+        let reply = reply.map(|r| match header(&r.headers, "ETag") {
+            Some(etag) if header(&req.headers, "If-None-Match").as_ref() == Some(&etag) => {
+                Reply::status(304)
+            }
+            _ => r,
+        });
         if let Ok(mut r) = self.requests.lock() {
             r.push(req);
         }

@@ -92,13 +92,18 @@ enum Got {
 }
 
 impl Wire<'_> {
-    async fn get(&self, policy: &SourcePolicy, req: &Request) -> Result<Got, WireError> {
+    async fn get(
+        &self,
+        policy: &SourcePolicy,
+        req: &Request,
+        conditional: bool,
+    ) -> Result<Got, WireError> {
         let prior = self.state.prior(&req.url).await?;
-        match self
-            .runner
-            .fetch(policy, req, prior.as_ref().map(|p| &p.validators))
-            .await?
-        {
+        let validators = prior
+            .as_ref()
+            .filter(|_| conditional)
+            .map(|p| &p.validators);
+        match self.runner.fetch(policy, req, validators).await? {
             Outcome::NotModified => {
                 self.state
                     .not_modified(&policy.source_id, &req.url, self.runner.now())
@@ -133,16 +138,40 @@ impl Wire<'_> {
         cx: &Cx,
         cursor: Option<&str>,
     ) -> Result<Discovery, WireError> {
+        self.discover_with(policy, conn, cx, cursor, true).await
+    }
+
+    /// [`Self::discover`] that always reads the listings again (no validators sent). A pass that keeps
+    /// no cursor (every `news::ingest` pass) would otherwise lose a listing's items to a 304.
+    pub async fn discover_fresh(
+        &self,
+        policy: &SourcePolicy,
+        conn: &dyn Connector,
+        cx: &Cx,
+        cursor: Option<&str>,
+    ) -> Result<Discovery, WireError> {
+        self.discover_with(policy, conn, cx, cursor, false).await
+    }
+
+    async fn discover_with(
+        &self,
+        policy: &SourcePolicy,
+        conn: &dyn Connector,
+        cx: &Cx,
+        cursor: Option<&str>,
+        conditional: bool,
+    ) -> Result<Discovery, WireError> {
         let mut snaps = Vec::new();
         for req in conn.discovery_requests(cx, cursor) {
-            if let Got::Fresh(s) = self.get(policy, &req).await? {
+            if let Got::Fresh(s) = self.get(policy, &req, conditional).await? {
                 snaps.push(s);
             }
         }
         Ok(conn.parse_discovery(cx, cursor, &snaps)?)
     }
 
-    /// Download one item. A 304 on every file means `changed: false` and no parse.
+    /// Download one item. A 304 on every file means `changed: false`; a 304 whose Morgue file is gone
+    /// is read again without validators, so the Morgue repairs itself.
     pub async fn fetch(
         &self,
         policy: &SourcePolicy,
@@ -152,24 +181,32 @@ impl Wire<'_> {
         let mut snapshots = Vec::new();
         let mut changed = false;
         for req in conn.fetch_requests(item) {
-            match self.get(policy, &req).await? {
+            match self.get(policy, &req, true).await? {
                 Got::Fresh(s) => {
                     changed = true;
                     snapshots.push(s);
                 }
-                Got::Unchanged(Some(p)) => {
-                    let bytes = self
-                        .morgue
-                        .get(&p.sha256)
-                        .map_err(|e| WireError::Morgue(e.to_string()))?;
-                    snapshots.push(Snapshot {
+                Got::Unchanged(Some(p)) => match self.morgue.get(&p.sha256) {
+                    Ok(bytes) => snapshots.push(Snapshot {
                         url: req.url.clone(),
                         sha256: p.sha256,
                         fetched_at: p.fetched_at,
                         content_type: p.content_type,
                         bytes,
-                    });
-                }
+                    }),
+                    // The file is gone (another work directory, a prune): read it again, no validators.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                        let Got::Fresh(s) = self.get(policy, &req, false).await? else {
+                            return Err(WireError::Morgue(format!(
+                                "{} is missing from the Morgue and came back 304 without validators",
+                                req.url
+                            )));
+                        };
+                        changed = true;
+                        snapshots.push(s);
+                    }
+                    Err(e) => return Err(WireError::Morgue(e.to_string())),
+                },
                 Got::Unchanged(None) => {
                     return Err(WireError::Fetch(FetchError {
                         class: ErrorClass::Bug,
