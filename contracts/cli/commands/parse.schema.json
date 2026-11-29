@@ -5,14 +5,7 @@
   "description": "Discover and fetch a source's items, then parse each one (the connector's pure parse), apply the licence gate and the rule-based classification, and store data points (with vintages) and candidates. Idempotent: a second run stores nothing new. Items whose parse failed are warnings; the command fails when none could be parsed. Input is the command's arguments as an object; output is the envelope's data.",
   "x-news-tier": "W",
   "x-news-status": "built",
-  "x-news-errors": [
-    "not_found",
-    "precondition",
-    "rate_limited",
-    "licence_blocked",
-    "upstream_unavailable",
-    "internal"
-  ],
+  "x-news-errors": ["not_found", "precondition", "rate_limited", "licence_blocked", "upstream_unavailable", "internal"],
   "$defs": {
     "input": {
       "type": "object",

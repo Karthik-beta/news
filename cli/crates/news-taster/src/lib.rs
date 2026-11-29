@@ -7,6 +7,7 @@
 //! * [`input`]: `stories.score_input`, the story input Nose scores.
 //! * [`edit`]: H-tier `merge` and `split`. Board calls them over the Hotline; no shell command does.
 //! * [`read`]: what `news stories show|members|similar` print.
+//! * [`pairs`]: G3 candidates, pairs of a candidate and a story either side of the join threshold.
 //!
 //! The `story.detect` job handler is `news::ingest` (it needs the service context: the database pool);
 //! it runs [`detect::detect`] with no embedder until the `embed` feature is wired in.
@@ -16,6 +17,7 @@ pub mod detect;
 pub mod edit;
 pub mod embed;
 pub mod input;
+pub mod pairs;
 pub mod read;
 
 use news_core::NewsError;

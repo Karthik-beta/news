@@ -5,14 +5,7 @@
   "description": "Discover a source's items, then download each item's files through the Runner into the Morgue (exact bytes, `snapshots` and `fetch_state`). A file that has not changed (304) costs no download. Input is the command's arguments as an object; output is the envelope's data.",
   "x-news-tier": "W",
   "x-news-status": "built",
-  "x-news-errors": [
-    "not_found",
-    "precondition",
-    "rate_limited",
-    "licence_blocked",
-    "upstream_unavailable",
-    "internal"
-  ],
+  "x-news-errors": ["not_found", "precondition", "rate_limited", "licence_blocked", "upstream_unavailable", "internal"],
   "$defs": {
     "input": {
       "type": "object",
