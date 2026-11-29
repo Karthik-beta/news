@@ -112,6 +112,28 @@ impl DbConfig {
     }
 }
 
+/// The value of `key` in `.env` text (`KEY=value` lines, `#` comments, an optional `export ` prefix,
+/// single or double quotes, CRLF), the last assignment winning. Only the asked-for key is read and
+/// nothing is exported: the Bureau service uses it for [`URL_VAR`] and [`SCHEMA_VAR`] alone.
+pub fn dotenv_value(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim();
+            let line = line.strip_prefix("export ").unwrap_or(line);
+            let (k, v) = line.split_once('=')?;
+            (!line.starts_with('#') && k.trim() == key).then_some(v.trim())
+        })
+        .next_back()
+        .map(|v| {
+            let quoted = ['"', '\''].into_iter().find_map(|q| {
+                v.strip_prefix(q)
+                    .and_then(|r| r.find(q).map(|end| r[..end].to_owned()))
+            });
+            // Unquoted: a ` #` starts a comment.
+            quoted.unwrap_or_else(|| v.split(" #").next().unwrap_or("").trim_end().to_owned())
+        })
+}
+
 pub fn valid_schema(s: &str) -> bool {
     let mut bytes = s.bytes();
     matches!(bytes.next(), Some(b'a'..=b'z' | b'_'))
@@ -337,6 +359,45 @@ mod tests {
             map_migrate_err(MigrateError::VersionMissing(3)).code,
             ErrorCode::Internal
         );
+    }
+
+    #[test]
+    fn dotenv_value_reads_only_the_asked_key() {
+        let text = [
+            "# local settings",
+            "OTHER_SECRET=nope",
+            "export DATABASE_URL=\"postgres://u:p@h:5433/news\" # quoted",
+            "NEWS_DB_SCHEMA='news_dev'",
+            "# DATABASE_URL=postgres://commented/out",
+            "PLAIN = value # trailing comment",
+            "EMPTY=",
+            "",
+        ]
+        .join("\r\n");
+        let text = text.as_str();
+        assert_eq!(
+            dotenv_value(text, URL_VAR).as_deref(),
+            Some("postgres://u:p@h:5433/news")
+        );
+        assert_eq!(dotenv_value(text, SCHEMA_VAR).as_deref(), Some("news_dev"));
+        assert_eq!(dotenv_value(text, "PLAIN").as_deref(), Some("value"));
+        assert_eq!(dotenv_value(text, "EMPTY").as_deref(), Some(""));
+        assert_eq!(dotenv_value(text, "MISSING"), None);
+        assert_eq!(
+            dotenv_value(
+                "A=1
+A=2
+", "A"
+            )
+            .as_deref(),
+            Some("2")
+        );
+
+        let cfg = DbConfig::from_lookup(|k| dotenv_value(text, k)).unwrap();
+        assert_eq!(cfg.schema, "news_dev");
+        assert_eq!(cfg.host_port(), "h:5433");
+        // Nothing else from the file reaches this process's environment.
+        assert!(std::env::var("OTHER_SECRET").is_err());
     }
 
     #[test]

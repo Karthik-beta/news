@@ -735,7 +735,7 @@ fn scm_note() -> Option<String> {
             Some(c) if !s.running => format!(
                 "The service is {}. Last error: {}",
                 s.state,
-                news_win::explain_exit_code(c)
+                news_win::explain_service_exit(c, news_win::recorded_root().as_deref())
             ),
             _ => format!("The service is {}.", s.state),
         }),
