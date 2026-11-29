@@ -1,7 +1,7 @@
 -- Wire (#9 review). The worker runs claimed jobs at once, so two passes could both find no candidate
 -- and both insert it. One row per source, URL and event key: drop the duplicates already stored
--- (keeping the first), then let the index refuse the next one (the Ledger inserts `on conflict do
--- nothing`).
+-- (keeping the first), then let the index refuse the next one (the Ledger skips a row the index
+-- refuses).
 delete from candidates c
  using candidates k
  where k.source_id = c.source_id
