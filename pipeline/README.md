@@ -6,6 +6,8 @@ Settings and inputs for the `claude -p` page calls (Bureau Design §3.9; Technic
 
 Fixer (`cli/crates/news-fixer`, `prefix` module) builds one cached prefix per page type: `prefix/reporter-instructions.md`, then `skills/news-brand`, then that page type's `skills/page-*` skill, then the component index (`news components`) and the specs of the components the skill's "Typical layout" names. The text is written to `<work>/prefix/<page-type>.<hash12>.md`, named by the SHA-256 of its bytes, so every call of a page type shares one file and prompt caching stays warm. The instructions and skills are compiled into the `news` binary: change them, rebuild, and the hash changes.
 
+A7 (the sample check) and A8 (the Frontpage curator) have a prefix of their own, built by `news_fixer::prefix::build_step`: the step's skill alone (`skills/news-spot-check`, `skills/news-home-curation`) without its front matter, written to `<work>/prefix/<skill>.<hash12>.md` the same way. The steps (`steps/pipeline.rs` `step_prefix`) pass it as the job's `prefix`, so the per-call input is only data: A7 `{"page_markdown", "brief"}`, A8 `{"now", "candidates", "round"}`, the shapes the skills document. Ghost takes both only from `work/prefix/`, like the writer's.
+
 `prefix/reporter-instructions.md` is a draft; its final wording is written in #19.
 
 ## Briefs

@@ -1735,6 +1735,9 @@ fn report(n: char, page_id: &str, kind: &str, text: &str) -> Value {
            "created_at": "2026-11-21T10:00:00.000Z", "email": "reader@example.com"})
 }
 
+/// The Errata tests share [`REPORTS`], so they run one at a time.
+static ERRATA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn rid(n: char) -> String {
     format!("r_{}", n.to_string().repeat(32))
 }
@@ -1742,6 +1745,7 @@ fn rid(n: char) -> String {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn errata_pulls_triages_confirms_a_figure_and_publishes_the_correction_after_approval() {
+    let _one = ERRATA.lock().await;
     let w = world().await;
     let first = w.start("edition", json!({})).await;
     wait_status(&w.f, first.run_id, "succeeded").await;
@@ -1897,5 +1901,153 @@ async fn errata_pulls_triages_confirms_a_figure_and_publishes_the_correction_aft
         .await,
         0
     );
+    w.finish().await;
+}
+
+/// The open gates of a run: (name, round, subject hash), by name.
+async fn open_gates(w: &World, run: Uuid) -> Vec<(String, i16, String)> {
+    sqlx::query_as(
+        "select gate, round, encode(subject_sha, 'hex') from gates
+          where run_id = $1 and answered_at is null order by gate",
+    )
+    .bind(run)
+    .fetch_all(&w.f.pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn errata_never_publishes_a_figure_that_changed_after_its_approval() {
+    let _one = ERRATA.lock().await;
+    let w = world().await;
+    let first = w.start("edition", json!({})).await;
+    wait_status(&w.f, first.run_id, "succeeded").await;
+    let page = w.f.scalar_str("select page_id from pages").await;
+    revise_point(&w.f, "2.1").await;
+    *REPORTS.lock().unwrap() = vec![
+        report(
+            'a',
+            &page,
+            "figure",
+            "The latest figure is wrong, says the agency.",
+        ),
+        report(
+            'e',
+            &page,
+            "figure",
+            "The figure for the latest month is out of date.",
+        ),
+    ];
+    let run = w.start("errata", json!({})).await;
+    wait_status(&w.f, run.run_id, "waiting_approval").await;
+    let gates = open_gates(&w, run.run_id).await;
+    assert_eq!(gates.len(), 2, "{gates:?}");
+    // After Board showed the gates, another verify rewrote the evidence (what a second run, or a newer
+    // read of the source, would do): `a` now names another source point, `e` another value.
+    for (id, path, to) in [
+        (rid('a'), "{source_point}", "\"dp_other\""),
+        (rid('e'), "{source_value}", "\"2.2 Percent\""),
+    ] {
+        sqlx::query(
+            "update error_reports set evidence = jsonb_set(evidence, $2::text[], $3::jsonb) where report_id = $1",
+        )
+        .bind(&id)
+        .bind(path)
+        .bind(to)
+        .execute(&w.f.pool)
+        .await
+        .unwrap();
+    }
+    for g in &gates {
+        answer(&w.ch, &run.short_id, g, Decision::Approved, None).await;
+    }
+    wait_status(&w.f, run.run_id, "succeeded").await;
+    // Fix applies only the approved move: `a`'s is not the page's revision, so it is by hand.
+    let fix = step_output(&w, run.run_id, "fix").await;
+    let by_hand: Vec<&str> = fix["by_hand"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|b| b["report_id"].as_str())
+        .collect();
+    assert_eq!(by_hand, [rid('a')], "{fix}");
+    // Publish rebuilds `e`'s subject from the row: not the approved hash, so nothing is published.
+    let publish = step_output(&w, run.run_id, "publish").await;
+    assert_eq!(publish["corrected"], 0, "{publish}");
+    assert_eq!(publish["refused"][0]["report_id"], rid('e'), "{publish}");
+    assert_eq!(
+        w.f.scalar_str("select status || ':' || version::text from pages")
+            .await,
+        "published:1"
+    );
+    assert_eq!(
+        w.n("select count(*) from error_reports where status = 'open'")
+            .await,
+        2
+    );
+    assert_eq!(
+        w.n("select count(*) from publish_outbox where op = 'put_page'")
+            .await,
+        1,
+        "only the edition's first publication"
+    );
+    w.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn errata_leaves_a_report_gated_in_another_live_run_to_that_run() {
+    let _one = ERRATA.lock().await;
+    let w = world().await;
+    // Another live run (paused) already holds report a's gate.
+    let other = Uuid::parse_str("00000000-0000-4000-8000-0000000000e1").unwrap();
+    for sql in [
+        "insert into runs (run_id, short_id, preset, args, heavy, origin, settings_version, status,
+                           paused_reason, config, budget, started_at, last_seen_at)
+         values ($1, 'r_other1', 'audit', '{}', false, 'board', (select max(version) from standing),
+                 'paused', 'karthik', '{}', '{}', now(), now())",
+        "insert into run_steps (run_id, seq, step, kind, status) values ($1, 1, 'review', 'approval', 'done')",
+        "insert into gates (run_id, gate, round, step_seq, subject_sha, summary, opened_at)
+         values ($1, 'report:' || $2::text, 1, 1, sha256('x'), '{}', now())",
+    ] {
+        let q = sqlx::query(sql).bind(other);
+        let q = if sql.contains("$2") {
+            q.bind(rid('a'))
+        } else {
+            q
+        };
+        q.execute(&w.f.pool).await.unwrap();
+    }
+    *REPORTS.lock().unwrap() = vec![
+        report(
+            'a',
+            "us-cpi",
+            "figure",
+            "The latest figure is wrong, says the agency.",
+        ),
+        report(
+            'b',
+            "us-cpi",
+            "wording",
+            "The headline overstates how far the rate fell.",
+        ),
+    ];
+    let run = w.start("errata", json!({})).await;
+    let pull = step_output(&w, run.run_id, "pull").await;
+    assert_eq!(pull["reports"], json!([rid('b')]), "{pull}");
+    wait_status(&w.f, run.run_id, "waiting_approval").await;
+    let gates: Vec<String> = open_gates(&w, run.run_id)
+        .await
+        .into_iter()
+        .map(|g| g.0)
+        .collect();
+    assert_eq!(gates, [format!("report:{}", rid('b'))]);
+    // And a second Errata run cannot start while this one is live.
+    let again =
+        w.ch.start(StartReq::board("errata", Map::new(), IfBusy::Offer))
+            .await;
+    assert!(again.is_err(), "a second live Errata run");
+    cancel(&w, &run).await;
     w.finish().await;
 }

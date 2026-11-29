@@ -1114,3 +1114,125 @@ async fn answers_lost_on_every_attempt_leave_the_row_unknown_and_the_next_drain_
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- stage_put_approved: only the page that the approved report gate names --------------------------
+
+const REPORT: &str = "r_0123456789abcdef0123456789abcdef";
+
+/// Errata's review: the report's gate names a-page, as its summary (which the approval's hash binds).
+struct ReportGate;
+impl StepHandler for ReportGate {
+    fn run<'a>(&'a self, _: &'a mut StepCx) -> BoxFut<'a, Result<StepOutcome, StepError>> {
+        Box::pin(async {
+            Ok(StepOutcome::OpenGates(vec![gates::GateOpen {
+                gate: format!("report:{REPORT}"),
+                whole_subject: true,
+                subject: json!({"report_id": REPORT, "page_id": "a-page"}),
+                summary: json!({"text": "A report on a-page", "page_id": "a-page"}),
+                preview: None,
+            }]))
+        })
+    }
+}
+
+/// Errata's publish under the approval of the report: every other shape is `gated`, a-page stages.
+struct StageApproved(Arc<std::sync::Mutex<Vec<String>>>, [u8; 32]);
+impl StepHandler for StageApproved {
+    fn run<'a>(&'a self, cx: &'a mut StepCx) -> BoxFut<'a, Result<StepOutcome, StepError>> {
+        Box::pin(async move {
+            let req = || GRequest {
+                run_id: cx.run_id,
+                step_seq: cx.seq,
+                command: GCommand::Publish,
+                item: Some(REPORT),
+            };
+            let mut out = Vec::new();
+            let mut tx = cx.db.begin().await.unwrap();
+            let mut auth = gates::authorize(&mut tx, req()).await.unwrap();
+            let approved = auth.approved.unwrap();
+            let mut try_stage = async |auth: &mut gates::Authorized<'_>, page: &str, why: &str| {
+                let r = store::stage_put_approved(auth, page, 1, &self.1, cx.now).await;
+                out.push(format!("{why}: {:?}", r.map(|_| ()).map_err(|e| e.code)));
+            };
+            try_stage(&mut auth, "b-page", "another page").await;
+            auth.approved = None;
+            try_stage(&mut auth, "a-page", "no approval").await;
+            // Approvals of gates that are not this report's, each naming a-page.
+            for gate in ["plan".to_owned(), format!("review:{REPORT}")] {
+                sqlx::query(
+                    r#"insert into gates (run_id, gate, round, step_seq, subject_sha, summary, opened_at)
+                       values ($1, $2, 1, $3, $4, '{"page_id": "a-page"}', now())"#,
+                )
+                .bind(cx.run_id)
+                .bind(&gate)
+                .bind(cx.seq)
+                .bind(&[9u8; 32][..])
+                .execute(auth.conn())
+                .await
+                .unwrap();
+                auth.approved = Some(gates::Approved {
+                    round: 1,
+                    gate_sha: [9; 32],
+                    subject_sha: approved.subject_sha,
+                });
+                try_stage(&mut auth, "a-page", &gate).await;
+            }
+            drop(tx);
+            // The page the approved report's gate names stages.
+            let mut tx = cx.db.begin().await.unwrap();
+            let mut auth = gates::authorize(&mut tx, req()).await.unwrap();
+            try_stage(&mut auth, "a-page", "the named page").await;
+            tx.commit().await.unwrap();
+            *self.0.lock().unwrap() = out;
+            Ok(StepOutcome::Done(json!({})))
+        })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_report_approval_stages_only_the_page_its_gate_names() {
+    let f = Fixture::migrated().await;
+    let dir = work("report-approval");
+    let sha = bundle::write(&dir, "a-page", 1, &FILES);
+    page(&f, "a-page", "draft", "noindex", 2, &[], &sha, None).await;
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let handlers = ["pull", "triage", "verify", "fix"]
+        .into_iter()
+        .fold(Handlers::default(), |h, s| {
+            h.with(&format!("errata.{s}"), Arc::new(Done))
+        })
+        .with("errata.review", Arc::new(ReportGate))
+        .with("errata.publish", Arc::new(StageApproved(seen.clone(), sha)));
+    let ch = Chief::builder(f.pool.clone(), Arc::new(ManualClock::new(t0())))
+        .handlers(handlers)
+        .build();
+    let run = ch
+        .start(StartReq::board("errata", Map::new(), IfBusy::Offer))
+        .await
+        .unwrap()
+        .run()
+        .clone();
+    ch.ensure_drivers().await.unwrap();
+    super::presets::wait_status(&f, run.run_id, "waiting_approval").await;
+    let gate = super::presets::open_gate(&f, run.run_id).await;
+    super::presets::answer(&ch, &run.short_id, &gate, gates::Decision::Approved, None).await;
+    super::presets::wait_status(&f, run.run_id, "succeeded").await;
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(
+        seen,
+        [
+            "another page: Err(Gated)".to_owned(),
+            "no approval: Err(Gated)".to_owned(),
+            "plan: Err(Gated)".to_owned(),
+            format!("review:{REPORT}: Err(Gated)"),
+            "the named page: Ok(())".to_owned(),
+        ]
+    );
+    assert_eq!(
+        f.scalar_str("select string_agg(page_id, ',') from publish_outbox")
+            .await,
+        "a-page"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

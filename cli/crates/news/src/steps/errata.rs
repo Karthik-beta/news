@@ -3,7 +3,8 @@
 //! publish with the correction note and resolve.
 //!
 //! * `pull` stores new reports ([`crate::errata::pull`]) and names the reports this run handles: every
-//!   report still `new` or `open`, oldest first, at most [`PER_RUN`]. Later steps work on that list.
+//!   report still `new` or `open` and not gated in another live run, oldest first, at most
+//!   [`PER_RUN`]. Later steps work on that list.
 //! * `triage` queues one `ai.triage` (A9) per untriaged report; the reader's text goes only into the
 //!   call's input file, fenced as untrusted. A failed call leaves the reader's own kind (manual triage
 //!   in Board). `spam` is set aside: no gate, never resolved.
@@ -11,10 +12,12 @@
 //!   source) and compares the page's value with the newest vintage ([`crate::errata::check_figure`]).
 //! * `review` opens a gate per report (`report:<id>`) with code's text and the report as data.
 //! * `fix` re-renders by code, for each approved report whose figure code confirmed: Rewrite's revision
-//!   of the page to the new vintage, plus the correction note. Anything else needs a fix by hand and
-//!   stays `open`.
+//!   of the page to the new vintage, plus the correction note, only when that revision is the approved
+//!   move (the evidence's point to its source point, and the derived values on it). Anything else needs
+//!   a fix by hand and stays `open`.
 //! * `publish` stages each fixed page under its report's approval and marks the report `corrected`,
-//!   both G tier and in one transaction, sends the outbox, and dismisses the reports Board rejected.
+//!   both G tier and in one transaction, sends the outbox, and dismisses the reports Board rejected. A
+//!   report whose subject (row and page version) no longer hashes to the approved one is refused.
 
 use super::pipeline::{self, Job, Rendered, queue_once};
 use super::{Ctx, Unset, db_err, step_err};
@@ -106,11 +109,17 @@ async fn pull(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     let got = errata::pull(&cx.db, ctx.reports.as_ref(), cx.now)
         .await
         .map_err(step_err)?;
+    // A report with a gate in another live run is that run's: never gated, verified or resolved twice.
     let ids: Vec<String> = sqlx::query_scalar(
-        "select report_id from error_reports where status in ('new', 'open')
+        "select report_id from error_reports e where status in ('new', 'open')
+            and not exists (select 1 from gates g join runs r on r.run_id = g.run_id
+                             where g.gate = 'report:' || e.report_id and r.run_id <> $2
+                               and r.status in ('queued', 'running', 'waiting_ai', 'waiting_approval',
+                                                'pausing', 'paused'))
           order by received_at, report_id limit $1",
     )
     .bind(PER_RUN)
+    .bind(cx.run_id)
     .fetch_all(&cx.db)
     .await
     .map_err(db_err)?;
@@ -342,6 +351,19 @@ async fn live_version(cx: &StepCx, page_id: &str) -> Result<Option<i32>, StepErr
         .map_err(db_err)
 }
 
+/// What a report's gate approves: the report, its page at `version`, code's triage and evidence. Publish
+/// rebuilds it from the row and refuses when its hash is not the approved one.
+fn subject(
+    report_id: &str,
+    page_id: &str,
+    version: Option<i32>,
+    triage: &Value,
+    evidence: &Value,
+) -> Value {
+    json!({"report_id": report_id, "page_id": page_id, "page_version": version,
+           "triage": triage, "evidence": evidence})
+}
+
 async fn review(cx: &StepCx) -> Result<StepOutcome, StepError> {
     let open: Vec<ReportRow> = rows(cx, &reports(cx))
         .await?
@@ -359,8 +381,7 @@ async fn review(cx: &StepCx) -> Result<StepOutcome, StepError> {
         gates.push(GateOpen {
             gate: format!("report:{}", r.report_id),
             whole_subject: true,
-            subject: json!({"report_id": r.report_id, "page_id": r.page_id, "page_version": version,
-                            "triage": triage, "evidence": evidence}),
+            subject: subject(&r.report_id, &r.page_id, version, &triage, &evidence),
             // `page_id` here is what Press checks before it stages the page under this approval.
             summary: json!({"text": errata::gate_text(&r.report_id, &r.page_id, &triage, &evidence),
                             "result": evidence["result"], "page_id": r.page_id}),
@@ -406,22 +427,32 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         if r.status != "open" {
             continue;
         }
-        if r.evidence.as_ref().and_then(|e| e["result"].as_str()) != Some("confirmed") {
+        let evidence = r.evidence.clone().unwrap_or(Value::Null);
+        if evidence["result"].as_str() != Some("confirmed") {
             by_hand.push(hand("code did not confirm a figure: the fix is by hand"));
             continue;
         }
+        // The page version this fix starts from: publish binds it to the version Board was shown.
+        let from = live_version(cx, &page).await?;
+        let pair = json!([evidence["point"], evidence["source_point"]]);
         if let Some(done) = done_pages.get(&page) {
-            fixed.push(
-                json!({"report_id": r.report_id, "page_id": page, "version": done["version"]}),
-            );
+            if done["pair"] == pair {
+                fixed.push(json!({"report_id": r.report_id, "page_id": page,
+                                  "version": done["version"], "from": from}));
+            } else {
+                by_hand.push(hand("another report's fix changed this page in this run"));
+            }
             continue;
         }
         let Some(change) = find::for_page(&cx.db, &page).await.map_err(step_err)? else {
             // Re-entered after the page was re-rendered: the draft is this run's already.
             match registered_draft(cx, &page).await? {
                 Some(v) => {
-                    done_pages.insert(page.clone(), json!({"version": v}));
-                    fixed.push(json!({"report_id": r.report_id, "page_id": page, "version": v}));
+                    done_pages.insert(page.clone(), json!({"version": v, "pair": pair}));
+                    fixed.push(
+                        json!({"report_id": r.report_id, "page_id": page, "version": v,
+                                      "from": from}),
+                    );
                 }
                 None => by_hand.push(hand(
                     "no newer vintage supersedes the page's figure any more",
@@ -429,6 +460,12 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
             }
             continue;
         };
+        if !only_the_approved_move(cx, &change, &evidence).await? {
+            by_hand.push(hand(
+                "the source changed more than the approved figure: the fix is by hand",
+            ));
+            continue;
+        }
         let planned = plan::plan(vec![change]).remove(0);
         if !planned.by_code() {
             by_hand.push(hand(
@@ -468,9 +505,9 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         work::save(&w, &s, copy, stored.flags, "save", None, cx.now).map_err(step_err)?;
         match pipeline::render_one(cx, ctx, story).await? {
             Rendered::Registered(reg) => {
-                done_pages.insert(page.clone(), json!({"version": reg.version}));
+                done_pages.insert(page.clone(), json!({"version": reg.version, "pair": pair}));
                 fixed.push(json!({"report_id": r.report_id, "page_id": page, "version": reg.version,
-                                  "note": noted}));
+                                  "from": from, "note": noted}));
             }
             Rendered::Failed(f) => by_hand.push(json!({"report_id": r.report_id, "page_id": page,
                                                          "why": "the re-rendered page failed its checks", "failures": f})),
@@ -481,6 +518,47 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         "fixed": fixed, "by_hand": by_hand,
         "wrap": {"reports_fixed": fixed.len(), "reports_by_hand": by_hand.len()},
     })))
+}
+
+/// The page's change is only the approved move, `evidence.point` to `evidence.source_point`, and the
+/// derived values built on it with no other input moved. Anything else was never shown in Board.
+async fn only_the_approved_move(
+    cx: &StepCx,
+    change: &find::PageChange,
+    evidence: &Value,
+) -> Result<bool, StepError> {
+    let (Some(point), Some(source)) = (
+        evidence["point"].as_str(),
+        evidence["source_point"].as_str(),
+    ) else {
+        return Ok(false);
+    };
+    if !change
+        .points
+        .iter()
+        .all(|m| m.old_id == point && m.new_id == source)
+    {
+        return Ok(false);
+    }
+    for d in &change.derived {
+        let inputs: Option<Vec<String>> =
+            sqlx::query_scalar("select inputs from derived_points where dp_id = $1")
+                .bind(&d.old_id)
+                .fetch_optional(&cx.db)
+                .await
+                .map_err(db_err)?;
+        let Some(inputs) = inputs.filter(|i| i.iter().any(|x| x == point)) else {
+            return Ok(false);
+        };
+        let moved: Vec<&str> = inputs
+            .iter()
+            .map(|i| if i == point { source } else { i.as_str() })
+            .collect();
+        if moved != d.new_inputs {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// The version of this run's pending draft of the page, if it registered one.
@@ -539,7 +617,7 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     .await
     .map_err(db_err)?
     .rows_affected();
-    let fixed: Vec<(String, String, i64)> = cx
+    let fixed: Vec<(String, String, i64, Option<i32>)> = cx
         .outputs
         .get("fix")
         .and_then(|o| o["fixed"].as_array())
@@ -550,21 +628,53 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
                 f["report_id"].as_str()?.to_owned(),
                 f["page_id"].as_str()?.to_owned(),
                 f["version"].as_i64()?,
+                f["from"].as_i64().and_then(|v| i32::try_from(v).ok()),
             ))
         })
         .collect();
     let mut staged = 0;
     let mut corrected = 0;
-    for (report, page, version) in &fixed {
+    let mut refused = Vec::new();
+    for (report, page, version, from) in &fixed {
         let mut tx = cx.db.begin().await.map_err(db_err)?;
-        let status: Option<String> =
-            sqlx::query_scalar("select status from error_reports where report_id = $1 for update")
-                .bind(report)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(db_err)?;
-        if status.as_deref() != Some("open") {
+        let row: Option<(String, String, Option<Value>, Option<Value>)> = sqlx::query_as(
+            "select status, page_id, triage, evidence from error_reports where report_id = $1 for update",
+        )
+        .bind(report)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_err)?;
+        let Some((status, row_page, triage, evidence)) = row else {
+            continue;
+        };
+        if status != "open" {
             continue; // resolved by an earlier entry of this step
+        }
+        // The approval binds what Board showed: the report as stored now, at the version fix started
+        // from, must hash to the approved subject (another run's verify, or a newer page, does not).
+        let now_sha = gates::subject_sha(&subject(
+            report,
+            &row_page,
+            *from,
+            &triage.unwrap_or(Value::Null),
+            &evidence.unwrap_or(Value::Null),
+        ));
+        let approved = gates::authorize(
+            &mut tx,
+            GRequest {
+                run_id: cx.run_id,
+                step_seq: cx.seq,
+                command: GCommand::CorrectionsUpdate,
+                item: Some(report),
+            },
+        )
+        .await
+        .map_err(step_err)?
+        .approved;
+        if approved.map(|a| a.subject_sha) != Some(now_sha) || &row_page != page {
+            refused.push(json!({"report_id": report, "page_id": page,
+                                "why": "the report or its page changed after Board's approval"}));
+            continue; // the transaction rolls back; the report stays open
         }
         if let Some((v, sha)) = draft(cx, page).await? {
             let mut auth = gates::authorize(
@@ -615,7 +725,9 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     };
     Ok(StepOutcome::Done(json!({
         "staged": staged, "sent": sent, "dead": dead, "corrected": corrected, "dismissed": dismissed,
-        "wrap": {"reports_corrected": corrected, "reports_dismissed": dismissed, "published": sent},
+        "refused": refused,
+        "wrap": {"reports_corrected": corrected, "reports_dismissed": dismissed, "published": sent,
+                 "reports_refused": refused.len()},
     })))
 }
 

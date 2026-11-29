@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://news.karthik.nz/contracts/cli/commands/corrections.pull.schema.json",
   "title": "news corrections pull",
-  "description": "Fetch new reader error reports from the api (GET /v1/reports, after the newest stored) into PostgreSQL, without the reader's e-mail. A record that does not match the report schema is skipped and counted (a warning says why, never with the reader's text). Input is the command's arguments as an object; output is the envelope's data.",
+  "description": "Fetch new reader error reports from the api (GET /v1/reports, after the newest stored) into PostgreSQL, without the reader's e-mail. A record that does not match the report schema is skipped and counted (a warning says why, never with the reader's text). The listing needs the write-API key, so only Errata's pull step runs it (Bureau §9.3): from a terminal this command is always gated, with the hint to start Errata from Board. Input is the command's arguments as an object; output is the step's count.",
   "x-news-tier": "W",
   "x-news-status": "built",
-  "x-news-errors": ["upstream_unavailable", "precondition", "internal"],
+  "x-news-errors": ["gated", "upstream_unavailable", "precondition", "internal"],
   "$defs": {
     "input": {
       "type": "object",

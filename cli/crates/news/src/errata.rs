@@ -4,6 +4,7 @@
 //!   is not a field of [`Incoming`], so it is dropped on the way in and never stored (Bureau §11). Every
 //!   record is checked again here, at the boundary: a record that does not match the report schema is
 //!   skipped and counted, never stored.
+//!   Only Errata's `pull` step calls it with [`HttpReports`]; `news corrections pull` is gated.
 //! * [`show`] and [`dismiss`]: `news corrections show` (R) and `resolve --action dismiss` (W).
 //! * A9 triage: [`triage_input`] builds the call's input (the report's text fenced as untrusted, the
 //!   page's refs and labels, no values) and [`parse_triage`] checks the reply, dropping a `ref` that is
@@ -51,7 +52,8 @@ pub trait ReportSource: Send + Sync {
 }
 
 /// The api over HTTPS: the origin is `NEWS_API_ORIGIN`; the key is read by Press when the client is
-/// built (the api's report listing needs it, like every route but the public intake).
+/// built (the api's report listing needs it, like every route but the public intake). Only the service's
+/// Errata `pull` step uses this (Bureau §9.3); `news corrections pull` in a terminal is gated.
 pub struct HttpReports;
 
 impl ReportSource for HttpReports {

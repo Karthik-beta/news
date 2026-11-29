@@ -1,5 +1,6 @@
 //! The write-API key guard (Bureau Design §9.3): only `news publish` and `news home publish` (Press)
-//! read `NEWS_WRITE_API_KEY`, and the service's background pools never do.
+//! read `NEWS_WRITE_API_KEY`, plus the one exception there, Errata's `pull` step inside a live run (the
+//! api's report listing); the service's background pools never do.
 //!
 //! [`write_api_key`] is the only place in the workspace that names the variable. Every call is counted
 //! ([`write_api_key_reads`]), so the sentinel test that runs the background pools can assert the count
@@ -27,7 +28,7 @@ pub const SECRETS: &[Secret] = &[
     Secret {
         name: "write-api-key",
         label: "Write API key",
-        used_by: "Press, inside an authorised publish step",
+        used_by: "Press, inside an authorised publish step; and Errata's pull step, inside a live run, for the report listing",
     },
     Secret {
         name: "cloudflare-analytics-token",
@@ -83,7 +84,8 @@ pub fn write_api_key_reads() -> usize {
     READS.load(Ordering::SeqCst)
 }
 
-/// The write-API key. Only Press's G-tier commands may call this.
+/// The write-API key. Only Press's G-tier commands and Errata's `pull` step (through Press's client)
+/// may call this.
 pub fn write_api_key() -> Result<String, NewsError> {
     // Credential Manager first (where Board puts it); the variable stays for tests and local scripts.
     read_with(|name| {

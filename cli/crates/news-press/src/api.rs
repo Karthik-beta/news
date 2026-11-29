@@ -246,8 +246,8 @@ pub fn page_key(page_id: &str, version: i32, sha_hex: &str, op: &str) -> NewsRes
 }
 
 /// The live client: reqwest with rustls, no redirects (the bearer key never follows one), the key read
-/// once from Credential Manager when it is built. Only
-/// Press's G-tier steps build one.
+/// once from Credential Manager when it is built. Only Press's G-tier steps build one, and the one
+/// exception in Bureau §9.3: Errata's `pull` step, inside a live run, for the read-only report listing.
 pub struct ReqwestApi {
     http: reqwest::Client,
     origin: String,
@@ -300,8 +300,9 @@ impl ReqwestApi {
         Ok(Self { http, origin, key })
     }
 
-    /// `GET <origin><path>` with the key: the reader reports Errata pulls (`news corrections pull`; a
-    /// read, so no `Idempotency-Key`). Redirects are never followed and the URL is never echoed.
+    /// `GET <origin><path>` with the key: the reader reports Errata's `pull` step lists (a read, so no
+    /// `Idempotency-Key`). Only that step calls it (Bureau §9.3); the terminal's `news corrections pull`
+    /// is gated and never builds a client. Redirects are never followed and the URL is never echoed.
     pub async fn get(&self, path: &str) -> Result<ApiResponse, ApiError> {
         let mut bearer = reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))
             .map_err(|_| ApiError("the write key is not a valid header value".into()))?;
