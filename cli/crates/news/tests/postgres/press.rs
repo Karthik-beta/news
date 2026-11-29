@@ -818,3 +818,299 @@ async fn a_cancel_drops_the_runs_unsent_rows_and_reconciles_only_a_send_that_may
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---- Press's sender is killed after the API accepted a write and before the row was marked sent. ----
+// `drain` marks a row in one transaction, so "the process died there" is a failure of that transaction. A trigger
+// makes it fail the way a crash would: the drain returns at once, nothing after the send runs, and what the
+// database kept is what a restarted Press would find.
+
+/// Make every update that `when` matches fail on `table`, like a process killed in that statement.
+async fn kill_when(f: &Fixture, table: &str, when: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(
+        "create or replace function kill_press() returns trigger language plpgsql as $$ begin raise exception 'killed (test)'; end $$"
+            .to_owned(),
+    ))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "create trigger kill_press before update on {table} for each row when ({when}) execute function kill_press()"
+    )))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+}
+
+async fn revive(f: &Fixture, table: &str) {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "drop trigger kill_press on {table}"
+    )))
+    .execute(&f.pool)
+    .await
+    .unwrap();
+}
+
+async fn row_state(f: &Fixture, page: &str) -> String {
+    f.scalar_str(&format!(
+        "select case when sent_at is not null then 'sent' when dead_at is not null then 'dead'
+                     when unknown_since is not null then 'no_answer' else 'to_send' end
+           from publish_outbox where page_id = '{page}' order by outbox_id limit 1"
+    ))
+    .await
+}
+
+async fn page_status(f: &Fixture, page: &str) -> String {
+    f.scalar_str(&format!(
+        "select status from pages where page_id = '{page}'"
+    ))
+    .await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_kill_after_the_2xx_leaves_the_rows_ready_and_the_resend_in_order_is_a_replay() {
+    let f = Fixture::migrated().await;
+    let dir = work("kill-2xx");
+    let a = bundle::write(&dir, "p-a", 1, &FILES);
+    let b = bundle::write(&dir, "p-b", 1, &FILES);
+    staged(&f, "p-a", &a).await;
+    staged(&f, "p-b", &b).await;
+    let (ka, kb) = (
+        page_key("p-a", 1, &gates::hex(&a), "put_page").unwrap(),
+        page_key("p-b", 1, &gates::hex(&b), "put_page").unwrap(),
+    );
+    let api = Arc::new(FakeApi::new());
+    let (c, _) = client(&api);
+
+    kill_when(&f, "publish_outbox", "new.sent_at is not null").await;
+    let died = store::drain(&f.pool, &c, &dir, None).await;
+    assert!(died.is_err(), "the kill must surface, not be swallowed");
+    // The API accepted p-a; Press never recorded it, and never went on to p-b.
+    assert_eq!(api.applied(), std::slice::from_ref(&ka));
+    assert_eq!(api.requests().len(), 1);
+    assert_eq!(row_state(&f, "p-a").await, "to_send");
+    assert_eq!(row_state(&f, "p-b").await, "to_send");
+    for p in ["p-a", "p-b"] {
+        assert_eq!(
+            page_status(&f, p).await,
+            "ready",
+            "{p}: a page is published only once its row is sent"
+        );
+    }
+    assert_eq!(
+        f.scalar_i64("select count(*) from publish_outbox where response is not null")
+            .await,
+        0
+    );
+
+    // A restarted Press drains again: the same key in the same order. The API replays p-a, applies p-b.
+    revive(&f, "publish_outbox").await;
+    let out = store::drain(&f.pool, &c, &dir, None).await.unwrap();
+    assert_eq!((out.sent, out.dead, out.unknown), (2, 0, 0));
+    assert_eq!(
+        api.applied(),
+        [ka.clone(), kb.clone()],
+        "each key applied once"
+    );
+    let reqs = api.requests();
+    let sent: Vec<_> = reqs.iter().map(|r| r.idempotency_key.clone()).collect();
+    assert_eq!(sent, [ka.clone(), ka, kb], "p-a again, then p-b");
+    assert_eq!(reqs[0].body, reqs[1].body, "the same bytes");
+    for p in ["p-a", "p-b"] {
+        assert_eq!(row_state(&f, p).await, "sent");
+        assert_eq!(page_status(&f, p).await, "published");
+    }
+    assert_eq!(
+        f.scalar_str("select response->>'status' from publish_outbox where page_id = 'p-a'")
+            .await,
+        "published"
+    );
+    // Nothing is left to send, and a further drain makes no request.
+    assert_eq!(
+        store::drain(&f.pool, &c, &dir, None).await.unwrap(),
+        Default::default()
+    );
+    assert_eq!(api.requests().len(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_kill_between_the_row_update_and_the_page_update_rolls_both_back() {
+    let f = Fixture::migrated().await;
+    let dir = work("kill-half");
+    let sha = bundle::write(&dir, "p-one", 1, &FILES);
+    staged(&f, "p-one", &sha).await;
+    let key = page_key("p-one", 1, &gates::hex(&sha), "put_page").unwrap();
+    let api = Arc::new(FakeApi::new());
+    let (c, _) = client(&api);
+
+    // The outbox update goes first inside the transaction; the page update then fails.
+    kill_when(&f, "pages", "new.status = 'published'").await;
+    assert!(store::drain(&f.pool, &c, &dir, None).await.is_err());
+    assert_eq!(
+        row_state(&f, "p-one").await,
+        "to_send",
+        "the row must not be sent while its page is still ready"
+    );
+    assert_eq!(page_status(&f, "p-one").await, "ready");
+    assert_eq!(api.applied(), std::slice::from_ref(&key));
+
+    revive(&f, "pages").await;
+    assert_eq!(store::drain(&f.pool, &c, &dir, None).await.unwrap().sent, 1);
+    assert_eq!(api.applied(), [key], "the API still wrote it once");
+    assert_eq!(api.requests().len(), 2);
+    assert_eq!(row_state(&f, "p-one").await, "sent");
+    assert_eq!(page_status(&f, "p-one").await, "published");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_kill_while_a_revision_is_being_sent_keeps_the_live_version_until_the_resend() {
+    let f = Fixture::migrated().await;
+    let dir = work("kill-v2");
+    let v1 = bundle::write(&dir, "p-rev", 1, &FILES);
+    let v2 = bundle::write(
+        &dir,
+        "p-rev",
+        2,
+        &[("index.html", "<!doctype html>v2"), ("data.json", "{}")],
+    );
+    assert_ne!(v1, v2);
+    page(&f, "p-rev", "published", "noindex", 2, &[], &v1, None).await;
+    sqlx::query("insert into page_drafts (page_id, version, bundle_sha, state) values ('p-rev', 2, $1, 'ready')")
+        .bind(&v2[..])
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let key = page_key("p-rev", 2, &gates::hex(&v2), "put_page").unwrap();
+    sqlx::query(
+        "insert into publish_outbox (page_id, version, bundle_sha, idempotency_key, op) values ('p-rev', 2, $1, $2, 'put_page')",
+    )
+    .bind(&v2[..])
+    .bind(&key)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let api = Arc::new(FakeApi::new());
+    let (c, _) = client(&api);
+
+    kill_when(&f, "pages", "new.version = 2").await;
+    assert!(store::drain(&f.pool, &c, &dir, None).await.is_err());
+    // v1 is still what the pages table says is live, and v2 is still a draft waiting for its row.
+    assert_eq!(
+        f.scalar_i64("select version::bigint from pages where page_id = 'p-rev'")
+            .await,
+        1
+    );
+    assert_eq!(page_status(&f, "p-rev").await, "published");
+    assert_eq!(f.scalar_i64("select count(*) from page_drafts").await, 1);
+    assert_eq!(row_state(&f, "p-rev").await, "to_send");
+    assert_eq!(api.applied(), std::slice::from_ref(&key));
+
+    revive(&f, "pages").await;
+    assert_eq!(store::drain(&f.pool, &c, &dir, None).await.unwrap().sent, 1);
+    assert_eq!(api.applied(), [key], "v2 written once");
+    assert_eq!(
+        f.scalar_i64("select version::bigint from pages where page_id = 'p-rev'")
+            .await,
+        2
+    );
+    assert_eq!(
+        f.scalar_str("select encode(bundle_sha, 'hex') from pages where page_id = 'p-rev'")
+            .await,
+        gates::hex(&v2)
+    );
+    assert_eq!(f.scalar_i64("select count(*) from page_drafts").await, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_kill_after_a_withdrawal_or_an_index_promotion_was_accepted_resends_it_once() {
+    for (op, payload, after) in [
+        (
+            "withdraw",
+            Some(json!({"reason": "wrong figure"})),
+            "withdrawn/noindex",
+        ),
+        ("index_promote", None, "published/index"),
+    ] {
+        let f = Fixture::migrated().await;
+        let dir = work(&format!("kill-{op}"));
+        let sha = [7u8; 32];
+        page(&f, "p-live", "published", "noindex", 2, &[], &sha, None).await;
+        let key = page_key("p-live", 1, &gates::hex(&sha), op).unwrap();
+        sqlx::query(
+            "insert into publish_outbox (page_id, version, bundle_sha, idempotency_key, op, payload) values ('p-live', 1, $1, $2, $3, $4)",
+        )
+        .bind(&sha[..])
+        .bind(&key)
+        .bind(op)
+        .bind(payload)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        let api = Arc::new(FakeApi::new());
+        let (c, _) = client(&api);
+        let both = "select status || '/' || index_status from pages where page_id = 'p-live'";
+
+        kill_when(&f, "publish_outbox", "new.sent_at is not null").await;
+        assert!(store::drain(&f.pool, &c, &dir, None).await.is_err(), "{op}");
+        assert_eq!(api.applied(), std::slice::from_ref(&key), "{op}");
+        assert_eq!(
+            f.scalar_str(both).await,
+            "published/noindex",
+            "{op}: the page waits for its row"
+        );
+
+        revive(&f, "publish_outbox").await;
+        assert_eq!(
+            store::drain(&f.pool, &c, &dir, None).await.unwrap().sent,
+            1,
+            "{op}"
+        );
+        assert_eq!(api.applied(), [key], "{op}: written once");
+        let reqs = api.requests();
+        assert_eq!(reqs.len(), 2, "{op}");
+        assert_eq!(reqs[0].body, reqs[1].body, "{op}");
+        assert_eq!(f.scalar_str(both).await, after, "{op}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn answers_lost_on_every_attempt_leave_the_row_unknown_and_the_next_drain_is_a_replay() {
+    let f = Fixture::migrated().await;
+    let dir = work("kill-lost");
+    let sha = bundle::write(&dir, "p-one", 1, &FILES);
+    staged(&f, "p-one", &sha).await;
+    let key = page_key("p-one", 1, &gates::hex(&sha), "put_page").unwrap();
+    let api = Arc::new(FakeApi::new());
+    // Unlike `Unreachable`, the API applied the first send; every answer was lost on the way back.
+    api.script((0..5).map(|_| Fault::LoseAnswer));
+    let (c, _) = client(&api);
+
+    let out = store::drain(&f.pool, &c, &dir, None).await.unwrap();
+    assert_eq!((out.sent, out.unknown, out.dead), (0, 1, 0));
+    assert_eq!(
+        api.applied(),
+        std::slice::from_ref(&key),
+        "applied by the first send, not five times"
+    );
+    assert_eq!(row_state(&f, "p-one").await, "no_answer");
+    assert_eq!(page_status(&f, "p-one").await, "ready");
+
+    assert_eq!(store::drain(&f.pool, &c, &dir, None).await.unwrap().sent, 1);
+    assert_eq!(api.applied(), [key]);
+    assert_eq!(row_state(&f, "p-one").await, "sent");
+    assert_eq!(
+        f.scalar_i64("select count(*) from publish_outbox where unknown_since is not null")
+            .await,
+        0,
+        "marking it sent clears the no-answer mark"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
