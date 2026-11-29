@@ -1873,6 +1873,9 @@ async fn errata_pulls_triages_confirms_a_figure_and_publishes_the_correction_aft
     );
     let data = news_proof::work::read_json(&page_dir(&w).join("data.json")).unwrap();
     assert_eq!(data["points"]["dp_t30"]["value_text"], "2.1");
+    // meta.json lists the page in the corrections hub.
+    let meta = news_proof::work::read_json(&page_dir(&w).join("meta.json")).unwrap();
+    assert!(meta["corrected_at"].is_string(), "{meta}");
     assert_eq!(
         w.n("select count(*) from publish_outbox where op = 'put_page' and sent_at is not null")
             .await,

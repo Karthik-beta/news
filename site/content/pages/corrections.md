@@ -1,7 +1,7 @@
 ---
 title: Corrections policy
 description: How News corrects pages and marks changes, and what happens to an error report.
-updated: 2026-11-16
+updated: 2026-11-29
 ---
 
 ## In short
@@ -45,7 +45,9 @@ To ask for a page to be withdrawn or changed for a reason other than a mistake, 
 
 ## A public log of corrections
 
-<!-- TODO(Karthik): decide whether to publish a corrections log or a count of corrections here. The design says the corrections log can feed the methodology page's count "if Karthik wants one", and does not say whether earlier versions of a page are public. -->
+Every page corrected after a reader's report is listed on [corrected pages](/corrections/pages), newest first by first publication. A corrected page carries a "Correction" note that says a figure was checked against its source and corrected, and "Updated on" with the date. Earlier versions of a page are not public.
+
+<!-- Decided by the Errata build (#21), Karthik can overrule: publish the list; earlier versions stay private. -->
 
 ## Accuracy
 

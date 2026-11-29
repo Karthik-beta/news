@@ -39,6 +39,10 @@ pub struct PageFacts {
     pub lang: String,
     #[serde(default = "noindex")]
     pub index_status: String,
+    /// Set by Errata when it republishes the page with a correction (RFC 3339, UTC): meta.json's
+    /// `corrected_at`, which lists the page on /corrections/pages.
+    #[serde(default)]
+    pub corrected_at: Option<String>,
 }
 
 fn first_version() -> u32 {
@@ -298,6 +302,9 @@ pub fn assemble(inputs: &Inputs, rendered: &Rendered) -> NewsResult<Bundle> {
     if inputs.stored.templated() {
         meta["flags"] = json!([crate::work::TEMPLATED]);
     }
+    if let Some(c) = &inputs.facts.corrected_at {
+        meta["corrected_at"] = json!(stamp(utc(c, "corrected_at")?));
+    }
     files.insert("meta.json".to_string(), pretty(&meta));
 
     let mut listed = Vec::new();
@@ -502,6 +509,13 @@ pub(crate) mod tests {
         assert_eq!(b.meta["path"], "/2026/10/us-cpi-october-2026");
         assert_eq!(b.meta["updated_at"], "2026-11-20T10:00:00Z");
         assert_eq!(b.manifest["version"], 2);
+        assert!(b.meta.get("corrected_at").is_none());
+        i.facts.corrected_at = Some("2026-11-29T10:00:00.250Z".into());
+        let b = assemble(&i, &rendered()).unwrap();
+        assert_eq!(b.meta["corrected_at"], "2026-11-29T10:00:00Z");
+        assert_eq!(i.updated_on().as_deref(), Some("2026-11-20"));
+        i.facts.version = 1;
+        assert_eq!(i.updated_on(), None);
     }
 
     #[test]

@@ -457,6 +457,11 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
             by_hand.push(hand(&e.message));
             continue;
         }
+        // meta.json's `corrected_at`: lists the page on /corrections/pages.
+        let facts_path = w.page(&s).join("page.json");
+        let mut facts = work::read_json(&facts_path).map_err(step_err)?;
+        facts["corrected_at"] = json!(work::timestamp(cx.now));
+        work::write_atomic(&facts_path, &work::pretty(&facts)).map_err(step_err)?;
         let stored = work::load(&w, &s).map_err(step_err)?;
         let mut copy = stored.copy.clone();
         let noted = errata::add_correction_note(&mut copy).map_err(step_err)?;

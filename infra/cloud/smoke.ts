@@ -1,6 +1,6 @@
 // Production smoke test, run by the deploy workflow after a deploy:  bun infra/cloud/smoke.ts [origin]
 // GET and one POST (the MCP `tools/list`), read-only, no credentials. Checks what the issue's "Done when" lists: an
-// article from R2, home, a hub, search, MCP tools/list, robots.txt, a sitemap and a feed. The article is the first
+// article from R2, home, a hub, search, MCP tools/list, robots.txt, a sitemap and a feed, and that no page sets a cookie. The article is the first
 // one in the feed, so nothing is hard-coded. A failed check is tried again (a deploy takes a moment to reach the edge).
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -18,6 +18,8 @@ export async function smoke(
   const text = async (path: string, mustContain: string[]) => {
     const res = await get(path);
     if (res.status !== 200) throw new Error(`${path} answered ${res.status}`);
+    // PRD privacy: no cookies. Cloudflare Web Analytics' beacon is cookieless; nothing of ours may set one either.
+    if (res.headers.get("set-cookie") !== null) throw new Error(`${path} sets a cookie`);
     const body = await res.text();
     for (const s of mustContain) if (!body.includes(s)) throw new Error(`${path} does not contain ${s}`);
     return body;

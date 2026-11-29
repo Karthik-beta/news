@@ -291,7 +291,7 @@ async function missing(ctx: Ctx, m: PageMatch, tax: TaxonomyNode[]): Promise<Vie
   return redirect ? { type: "redirect", location: redirect.to, status: redirect.status } : notFoundView(ctx);
 }
 
-/** `/latest`, a category hub, an entity hub, and a region view's older pages. */
+/** `/latest`, `/corrections/pages`, a category hub, an entity hub, and a region view's older pages. */
 async function loadHub(ctx: Ctx, m: PageMatch): Promise<View> {
   const { reader } = ctx.data;
   const tax = await ctx.taxonomy();
@@ -306,6 +306,9 @@ async function loadHub(ctx: Ctx, m: PageMatch): Promise<View> {
   if (regionView) {
     hub = `region/${regionView}`;
     title = regionLabel(regionView);
+  } else if (m.kind === "corrections") {
+    hub = "corrections";
+    title = "Corrected pages";
   } else if (m.kind === "category") {
     const node = tax.find((n) => n.id === slug);
     if (!node) return missing(ctx, m, tax);

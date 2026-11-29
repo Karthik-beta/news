@@ -29,6 +29,8 @@ export interface PageMeta {
   region: string;
   published_at: string;
   updated_at: string;
+  /** Set when Errata republished the page with a correction: lists it in the `corrections` hub. */
+  corrected_at?: string;
   index_status: IndexStatus;
   renderer_version: string;
   data_ids: string[];
