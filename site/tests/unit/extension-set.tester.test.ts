@@ -310,7 +310,7 @@ describe("Steps", () => {
       `root = Page([s])\ns = Steps([{title: "*Bold* [x]", text: "Sales {dp_aapl_net_sales_fy2024}."}, {title: "1. Not a list", text: "B."}])`,
     );
     expect(md).toContain("1. **\\*Bold\\* \\[x\\].** Sales $391.0bn.");
-    // A title that starts like a list item stays inside item 2 (the shared escapeMarkdown writes "\1.", see SIGNOFF O-2).
+    // A title that starts like a list item stays inside item 2 (the shared escapeMarkdown writes "\1.").
     expect(md.split("\n")).toContainEqual(expect.stringMatching(/^2\. \*\*\\?1\. Not a list\.\*\* B\.$/));
   });
 
@@ -409,7 +409,7 @@ describe("LineChart notes", () => {
     expect(withNotes.doc.querySelector("table")?.outerHTML).toBe(without.doc.querySelector("table")?.outerHTML);
   });
 
-  it("every plot label is a number from 1 to 3 in a row the plot draws (row 0 or 1)", () => {
+  it('every plot label is a number from 1 to 3, or numbers joined ("2, 3"), in a row the plot draws (row 0 or 1)', () => {
     const f = renderComponentFixture("LineChart", "notes");
     const d = new JSDOM(f.article).window.document;
     for (const island of d.querySelectorAll("[data-island='LineChartPlot']")) {
@@ -417,7 +417,8 @@ describe("LineChart notes", () => {
         events: { label: string | null; row: number; phone: boolean }[];
       };
       for (const e of props.events) {
-        expect(e.label).toMatch(/^[1-3]$/);
+        // LC-1: a number with no room of its own joins the one before it; that note's line stays unlabelled.
+        if (e.label !== null) expect(e.label).toMatch(/^[1-3](, [1-3])*$/);
         expect([0, 1]).toContain(e.row);
         expect(e.phone).toBe(true);
       }

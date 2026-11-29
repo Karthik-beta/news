@@ -34,7 +34,7 @@ export default defineNewsComponent({
             .string()
             .min(1)
             .max(40)
-            .regex(/^[^{}0-9]*$/)
+            .regex(/^[^{}\p{Nd}]*$/u)
             .describe("A few words, no digits"),
         }),
       )

@@ -1,7 +1,7 @@
 import { z } from "zod/v4";
 import { SOURCE_ID_PATTERN } from "../../renderer/bundle/schema";
 import { MISSING_TEXT } from "../../renderer/data/resolve";
-import { escapeMarkdown } from "../../renderer/markdown";
+import { escapeMarkdown, sentence } from "../../renderer/markdown";
 import { BADGES } from "../Badge/Badge";
 import { defineNewsComponent } from "../contract";
 import { sourceBadges } from "../SourcesPanel/SourcesPanel";
@@ -24,6 +24,6 @@ export default defineNewsComponent({
     if (!cited) return MISSING_TEXT;
     const { source } = cited;
     const badges = sourceBadges(source).map((k) => BADGES[k]);
-    return `**[${escapeMarkdown(source.title)}](${source.url})**\n\n${escapeMarkdown([...badges, sourceCardMeta(source)].join(". "))}.`;
+    return `**[${escapeMarkdown(source.title)}](${source.url})**\n\n${escapeMarkdown(sentence([...badges, sourceCardMeta(source)].join(". ")))}`;
   },
 });

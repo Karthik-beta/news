@@ -52,6 +52,27 @@ describe("SourceCard", () => {
     expect(result.problems.map((p) => p.code)).toContain("unknown-source");
   });
 
+  it("ends its Markdown sentence with one full stop, also after a publisher ending in one (SC-1)", () => {
+    const md = (publisher: string) =>
+      sourceCardSpec.markdown?.({
+        props: { source: "src_x" },
+        data: {
+          citeSource: () => ({
+            source: {
+              title: "T",
+              url: "https://example.org",
+              type: "filing",
+              primary: true,
+              publisher,
+              published_at: null,
+            },
+          }),
+        },
+      } as never);
+    expect(md("Apple Inc.")).toBe("**[T](https://example.org)**\n\nPrimary. Filing, Apple Inc.");
+    expect(md("Test Publisher")).toBe("**[T](https://example.org)**\n\nPrimary. Filing, Test Publisher.");
+  });
+
   it("takes one src_ ID and no words", () => {
     const json = z.toJSONSchema(sourceCardSpec.props as z.ZodObject) as { properties: Record<string, unknown> };
     expect(Object.keys(json.properties)).toEqual(["source"]);
@@ -115,8 +136,9 @@ describe("LineChart notes", () => {
     const notes = [...(odd?.querySelectorAll(".line-chart__notes li") ?? [])].map((n) => text(n));
     expect(notes).toEqual(["1fiscal 2022: Noted once"]);
     expect(odd?.querySelectorAll(".line-chart__event")).toHaveLength(1);
-    // Neighbouring notes all keep a label.
-    expect(figure(d, "close")?.querySelectorAll(".line-chart__event-label")).toHaveLength(3);
+    // Neighbouring notes: a number with no room of its own joins the one before it (LC-1).
+    const close = [...(figure(d, "close")?.querySelectorAll(".line-chart__event-label") ?? [])].map((l) => text(l));
+    expect(close).toEqual(["1", "2, 3"]);
   });
 
   it("charts without notes are unchanged: no list, no event lines", () => {
@@ -130,6 +152,8 @@ describe("LineChart notes", () => {
     const note = (text: string, at = "pd_2024_03") => ({ ...base, notes: [{ at, text }] });
     expect(props.safeParse(note("First rate cut")).success).toBe(true);
     expect(props.safeParse(note("Rate hits 5%")).success).toBe(false);
+    // Digits in any script, not only 0-9.
+    for (const digits of ["Rate hits ５", "Rate hits ٣"]) expect(props.safeParse(note(digits)).success).toBe(false);
     expect(props.safeParse(note("{dp_us_cpi_2024_03}")).success).toBe(false);
     expect(props.safeParse(note("Spring", "March")).success).toBe(false);
     expect(props.safeParse({ ...base, notes: Array(4).fill({ at: "pd_2024_03", text: "Too many" }) }).success).toBe(

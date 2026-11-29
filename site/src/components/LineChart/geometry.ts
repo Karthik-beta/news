@@ -147,6 +147,34 @@ export function numberedNotes(notes: readonly ChartNote[], slots: readonly Perio
 }
 
 /**
+ * Note numbers on two rows, left to right (`xs` sorted, in % of the plot). A number with no room on either row joins
+ * the label before it ("2, 3", at the earlier note's line; the later note's label is null) and placing starts again,
+ * so no two labels overprint. Widths are judged for a plot `px` wide at 100% text (7.5px a character, 8px of inset).
+ * A label starts at its line, or ends there past 70% of the width.
+ */
+export function placeNoteNumbers(xs: readonly number[], px: number): { label: string | null; row: number }[] {
+  const text = (g: number[]) => g.map((i) => i + 1).join(", ");
+  let groups = xs.map((_, i) => [i]);
+  for (;;) {
+    const rowEnds = [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY];
+    const rows = groups.map((g) => {
+      const x = xs[g[0] as number] as number;
+      const width = ((text(g).length * 7.5 + 8) / px) * 100;
+      const [from, to] = x > 70 ? [x - width, x] : [x, x + width];
+      const row = rowEnds.findIndex((end) => from > end + 1);
+      if (row >= 0) rowEnds[row] = to;
+      return row;
+    });
+    const k = rows.indexOf(-1);
+    if (k < 0) {
+      return groups.flatMap((g, j) => g.map((_, n) => ({ label: n === 0 ? text(g) : null, row: rows[j] as number })));
+    }
+    // The first label always has a row, so k ≥ 1: join group k into the one before and place again.
+    groups = [...groups.slice(0, k - 1), [...(groups[k - 1] ?? []), ...(groups[k] ?? [])], ...groups.slice(k + 1)];
+  }
+}
+
+/**
  * Each series' colour role. The highlighted series is crimson unless it fell over the shown range (its last value
  * below its first): then it takes the neutral highlight (design/charts.md, "When the subject fell").
  */
@@ -275,22 +303,31 @@ export function linePlot(
   }
   // A phone has room for one label: the latest decision's. The other lines stay, unlabelled.
   const lastLabelled = events.findLast((e) => e.label !== null);
-  if (lastLabelled) lastLabelled.phone = true;
-
-  // Notes are labelled by number on every screen, so each line matches its line in the list under the plot. A
-  // number is about 16px wide, judged against a phone's plot (about 280px).
-  // shortcut: three notes within about 6% of the width put the third number on the second row over another; at
-  // most three notes makes that rare, and the list under the plot still reads. Upgrade if real pages hit it.
-  for (const note of numberedNotes(opts.notes ?? [], slots)) {
-    const x = xs[note.slot] ?? 0;
-    const label = String(note.number);
-    const width = ((label.length * 7.5 + 8) / 280) * 100;
-    const [from, to] = x > 70 ? [x - width, x] : [x, x + width];
-    const free = rowEnds.findIndex((end) => from > end + 1);
-    const row = free >= 0 ? free : 1;
-    rowEnds[row] = Math.max(rowEnds[row] as number, to);
-    events.push({ key: note.at, x, label, row, phone: true });
+  if (lastLabelled) {
+    lastLabelled.phone = true;
+    lastLabelled.tight = { label: lastLabelled.label as string, row: 0 };
   }
+
+  // Notes are labelled by number on every screen, so each line matches its line in the list under the plot. In the
+  // plot, judged against the narrowest plot that keeps its labels inside (about 230px); in the row above a tight
+  // plot, against the narrowest tight plot (a 320px phone at 200% text, about 100px at 100% text).
+  const notes = numberedNotes(opts.notes ?? [], slots);
+  const noteXs = notes.map((n) => xs[n.slot] ?? 0);
+  const inPlot = placeNoteNumbers(noteXs, 230);
+  const above = placeNoteNumbers(noteXs, 100);
+  notes.forEach((note, k) => {
+    const plot = inPlot[k] as { label: string | null; row: number };
+    const tight = above[k] as { label: string | null; row: number };
+    const x = noteXs[k] as number;
+    events.push({
+      key: note.at,
+      x,
+      label: plot.label,
+      row: plot.row,
+      phone: true,
+      tight: tight.label ? { label: tight.label, row: tight.row } : null,
+    });
+  });
 
   // A date axis (step lines) is labelled by year, at each 1 January inside the range; otherwise by period.
   const yearLabels = (() => {
