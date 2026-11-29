@@ -2,7 +2,7 @@
 title: "SourceCard: edge-cases"
 fly_title: "Component fixture"
 summary: "The SourceCard component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # SourceCard: edge-cases
 
 The SourceCard component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 **[A test preprint on a genetic variant, fixture](https://example.org/preprints/test-variant)**
 

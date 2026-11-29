@@ -9,13 +9,17 @@
 //
 // The fallback (C) walks the parse tree itself and must produce the same HTML; `engine: "walker"` selects it and a
 // test keeps the two identical. Contract and data references: README.md in this folder.
+
+import { hubPath } from "@news/worker-shared/urls";
 import { createParser, type ElementNode, type Library, Renderer, useRenderNode } from "@openuidev/react-lang";
 import { Fragment, type ReactNode } from "react";
 import type { AnyComponentSpec, ChartTable } from "../components/contract";
 import { Disclaimer, type DisclaimerKind } from "../components/Disclaimer/Disclaimer";
 import { type Glossary, GlossaryProvider } from "../components/GlossaryTerm/GlossaryTerm";
 import { type NewsLibrary, newsLibrary } from "../components/library";
+import { latestRetrieval, PageMeta, type PageMetaProps, pageMetaMarkdown } from "../components/PageMeta/PageMeta";
 import { RefText } from "../components/SourceRef/RefText";
+import { actionLinks, DEFAULT_LINKS } from "../components/SourcesPanel/SourcesPanel";
 import { formatDate } from "../format";
 import { PageData, type PageDataT, PageSources, type PageSourcesT } from "./bundle/schema";
 import { PageDataProvider } from "./data/context";
@@ -39,6 +43,11 @@ export interface PageBundleInput {
   /** sources.json, parsed (validated here). */
   sources: unknown;
   head: PageHead;
+  /**
+   * page.json's categories (Fixer's, from the brief; the first is the primary), shown as topic links under the
+   * standfirst. Never the writer's.
+   */
+  categories?: string[];
 }
 
 export interface RenderOptions {
@@ -249,7 +258,16 @@ function sourceIdsInOrder(resolver: PageDataResolver): string[] {
   return [...resolver.usedSources];
 }
 
-export function SourcesList({ ids, resolver }: { ids: string[]; resolver: PageDataResolver }) {
+export function SourcesList({
+  ids,
+  resolver,
+  actions = false,
+}: {
+  ids: string[];
+  resolver: PageDataResolver;
+  /** The actions row (Report an error, Markdown, JSON, method): an article's, not a gallery's. */
+  actions?: boolean;
+}) {
   return (
     <section className="article__sources" aria-labelledby="article-sources">
       <h2 className="text-headline-l" id="article-sources">
@@ -271,18 +289,30 @@ export function SourcesList({ ids, resolver }: { ids: string[]; resolver: PageDa
           );
         })}
       </ol>
+      {actions ? (
+        // The sources panel's own row (components.md, "Sources panel"): index.md and data.json sit beside index.html.
+        <ul className="sources-panel__actions">
+          {actionLinks(DEFAULT_LINKS).map((l) => (
+            <li key={l.label}>
+              <a href={l.href}>{l.label}</a>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }
 
 function Article({
   head,
+  meta,
   body,
   sourceIds,
   resolver,
   disclaimer,
 }: {
   head: PageHead;
+  meta: PageMetaProps;
   body: ReactNode;
   sourceIds: () => string[];
   resolver: PageDataResolver;
@@ -300,6 +330,7 @@ function Article({
         <p className="text-standfirst">
           <RefText text={head.summary} />
         </p>
+        <PageMeta {...meta} />
       </header>
       {body}
       <LateSources ids={sourceIds} resolver={resolver} />
@@ -310,7 +341,7 @@ function Article({
 
 /** Rendered last, so it lists every source the head and body cited while they rendered. */
 function LateSources({ ids, resolver }: { ids: () => string[]; resolver: PageDataResolver }) {
-  return <SourcesList ids={ids()} resolver={resolver} />;
+  return <SourcesList ids={ids()} resolver={resolver} actions />;
 }
 
 function validate(input: PageBundleInput): { data: PageDataT; sources: PageSourcesT } {
@@ -358,6 +389,28 @@ function collectCharts(
   for (const v of Object.values(node.props)) collectCharts(v, specs, resolver, out);
 }
 
+const CATEGORY_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/;
+
+/** "Inflation" for "economy/inflation": the taxonomy's names are the last slug part in words (news-clerk's seed). */
+export const categoryLabel = (slug: string) => {
+  const words = (slug.split("/").at(-1) ?? slug).replace(/-/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+/**
+ * The byline and meta lines under the standfirst, all code's (ADR 0013): "Data as of" is the latest retrieval date in
+ * sources.json, the page's own sources as Fixer wrote them; the topics are page.json's categories, linked to their hubs.
+ */
+function pageMeta(sources: PageSourcesT, categories: readonly string[]): PageMetaProps {
+  // A slug becomes an href: only lower-case words and slashes, never "//host" or a scheme.
+  const bad = categories.filter((c) => typeof c !== "string" || !CATEGORY_SLUG.test(c));
+  if (bad.length > 0) throw new RenderError("invalid-data", `categories are not slugs: ${JSON.stringify(bad)}`, bad);
+  return {
+    dataAsOf: latestRetrieval(Object.values(sources.sources)),
+    topics: categories.map((slug) => ({ label: categoryLabel(slug), href: hubPath(`cat/${slug}`) })),
+  };
+}
+
 /** Renders a page bundle. Throws RenderError for an invalid bundle or page.oui; data problems are returned. */
 export function renderPage(input: PageBundleInput, options: RenderOptions = {}): RenderResult {
   const { library, specs } = options.library ?? newsLibrary();
@@ -367,6 +420,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
   const root = parsePage(input.oui, library);
   checkProps(root, library);
   fillImageCredits(root, resolver);
+  const meta = pageMeta(sources, input.categories ?? []);
 
   const body =
     options.engine === "walker" ? (
@@ -381,6 +435,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
       <GlossaryProvider glossary={options.glossary ?? {}}>
         <Article
           head={input.head}
+          meta={meta}
           body={body}
           sourceIds={() => sourceIdsInOrder(resolver)}
           resolver={resolver}
@@ -409,6 +464,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
       flyTitle: resolver.plainText(input.head.flyTitle),
       headline: resolver.plainText(input.head.headline),
       summary: resolver.plainText(input.head.summary),
+      meta: pageMetaMarkdown(meta),
     },
     bodyMarkdown,
     resolver,

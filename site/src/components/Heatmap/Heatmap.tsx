@@ -22,7 +22,7 @@ import {
   tooltipSource,
   transposedSeriesTable,
 } from "../ChartFigure/model";
-import { bareNumber, displayExponent, niceScale, xLabelPlan } from "../ChartFigure/scale";
+import { bareNumber, displayExponent, niceScale, seriesSubtitle, xLabelPlan } from "../ChartFigure/scale";
 import HeatmapPlot, { type HeatmapPlotProps } from "./HeatmapPlot.client";
 
 export interface HeatmapProps {
@@ -183,7 +183,12 @@ export const Heatmap: ComponentRenderer<HeatmapProps> = ({ props, statementId })
     );
   }
   return (
-    <ChartFigure statementId={statementId} title={props.title} subtitle={props.subtitle} model={model}>
+    <ChartFigure
+      statementId={statementId}
+      title={props.title}
+      subtitle={seriesSubtitle(props.subtitle, chart.series)}
+      model={model}
+    >
       {body}
     </ChartFigure>
   );

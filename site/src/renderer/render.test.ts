@@ -125,6 +125,32 @@ describe("renderer: HTML", () => {
     expect(last(medical)?.textContent).toBe("Not medical advice.");
   });
 
+  it("adds the byline, 'Data as of', topic links and the actions row by code, never from the Copy (FP-6)", () => {
+    const r = renderPage(
+      { ...fixtureBundles["apple-fy2024"], categories: ["finance/earnings", "economy/monetary-policy"] },
+      { library },
+    );
+    const doc = dom(r.html);
+    const meta = doc.querySelector(".article__head > .page-meta") as Element;
+    expect(meta.previousElementSibling?.className).toBe("text-standfirst");
+    expect(meta.textContent).toContain("Built with Claude (AI) · Automated checks · Run by Karthik");
+    expect(meta.querySelector("time")?.getAttribute("datetime")).toBe("2024-11-01");
+    expect(
+      [...meta.querySelectorAll(".page-meta__topics a")].map((a) => [a.textContent, a.getAttribute("href")]),
+    ).toEqual([
+      ["Earnings", "/finance/earnings"],
+      ["Monetary policy", "/economy/monetary-policy"],
+    ]);
+    const actions = [...doc.querySelectorAll(".article__sources .sources-panel__actions a")];
+    expect(actions.map((a) => a.getAttribute("href"))).toEqual(["/report/", "index.md", "data.json", "/methodology/"]);
+    expect(r.markdown).toContain("Data as of 1 November 2024.");
+    // No categories: no topic list. A category that is not a slug never becomes an href.
+    expect(appleDoc.querySelector(".page-meta__topics")).toBeNull();
+    expect(() =>
+      renderPage({ ...fixtureBundles["apple-fy2024"], categories: ["//evil.example"] }, { library }),
+    ).toThrow(RenderError);
+  });
+
   it("produces the same HTML with the fallback walker (ADR 0001, option C)", () => {
     for (const name of Object.keys(fixtureBundles) as (keyof typeof fixtureBundles)[]) {
       const b = renderPage(fixtureBundles[name], { library }).html;

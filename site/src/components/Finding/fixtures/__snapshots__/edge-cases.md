@@ -2,7 +2,7 @@
 title: "Finding: edge-cases"
 fly_title: "Component fixture"
 summary: "The Finding component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Finding: edge-cases
 
 The Finding component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 **A finding stated in words only, with no figure, no method line and no cited source**
 

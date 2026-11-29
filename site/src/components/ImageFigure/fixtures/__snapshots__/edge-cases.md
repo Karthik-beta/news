@@ -2,7 +2,7 @@
 title: "ImageFigure: edge-cases"
 fly_title: "Component fixture"
 summary: "The ImageFigure component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # ImageFigure: edge-cases
 
 The ImageFigure component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 ![The lander standing on its three legs on reddish ground.](/fixtures/images/lander-900x1200.svg)
 

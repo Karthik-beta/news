@@ -2,7 +2,7 @@
 title: "Steps: edge-cases"
 fly_title: "Component fixture"
 summary: "The Steps component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Steps: edge-cases
 
 The Steps component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 1. **First.** The shortest list has two steps and no source line, because nothing here is cited.
 2. **Second.** An unknown value shows as missing: no data.

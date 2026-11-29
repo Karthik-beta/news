@@ -2,7 +2,7 @@
 title: "Note: default"
 fly_title: "Component fixture"
 summary: "The Note component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Note: default
 
 The Note component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 > **Why sales rose after two flat years**
 >

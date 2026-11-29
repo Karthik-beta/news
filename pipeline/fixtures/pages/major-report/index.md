@@ -2,7 +2,7 @@
 title: "The World Bank puts America's GDP at $30.8trn in 2025"
 fly_title: "America's economy"
 summary: "GDP in current US dollars rose by $5.0 from 2024, when it was $29.3trn, according to the World Bank's World Development Indicators."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 America's economy
@@ -10,6 +10,10 @@ America's economy
 # The World Bank puts America's GDP at $30.8trn in 2025
 
 GDP in current US dollars rose by $5.0 from 2024, when it was $29.3trn, according to the World Bank's World Development Indicators.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 18 November 2026.\
+Growth
 
 - **GDP, current US$:** $30.8trn, up $5.0 on 2024
 - **The year before:** $29.3trn

@@ -2,7 +2,7 @@
 title: "NASA launched its Artemis II test flight with astronauts aboard Orion"
 fly_title: "NASA's Artemis programme"
 summary: "A NASA photograph shows the Space Launch System rocket lifting off from the Kennedy Space Center in Florida with the Orion spacecraft and its crew."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 NASA's Artemis programme
@@ -10,6 +10,10 @@ NASA's Artemis programme
 # NASA launched its Artemis II test flight with astronauts aboard Orion
 
 A NASA photograph shows the Space Launch System rocket lifting off from the Kennedy Space Center in Florida with the Orion spacecraft and its crew.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 18 November 2026.\
+Space
 
 **NASA's Artemis II test flight lifted off with astronauts aboard the Orion spacecraft**
 

@@ -2,7 +2,7 @@
 title: "Histogram: edge-cases"
 fly_title: "Component fixture"
 summary: "The Histogram component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Histogram: edge-cases
 
 The Histogram component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 ### A fall is never crimson
 

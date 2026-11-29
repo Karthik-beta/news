@@ -2,7 +2,7 @@
 title: "Waterfall: default"
 fly_title: "Component fixture"
 summary: "The Waterfall component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Waterfall: default
 
 The Waterfall component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 ### Apple kept about a quarter of its sales as net income in fiscal 2024
 

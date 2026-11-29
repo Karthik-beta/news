@@ -2,7 +2,7 @@
 title: "ChoroplethMap: default"
 fly_title: "Component fixture"
 summary: "The ChoroplethMap component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # ChoroplethMap: default
 
 The ChoroplethMap component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 ### Unemployment was highest in Sudan and South Africa, and lowest in Thailand
 

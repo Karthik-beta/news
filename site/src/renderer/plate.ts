@@ -3,8 +3,8 @@
 // component library load once instead of once per page.
 //
 //   GET  /health                                               -> {renderer}
-//   POST /render {oui, data, sources, head, indexStatus,       -> {rendererVersion, files, charts, refsUsed,
-//                 disclaimer}                                      sourcesUsed, problems}
+//   POST /render {oui, data, sources, head, categories,        -> {rendererVersion, files, charts, refsUsed,
+//                 indexStatus, disclaimer}                         sourcesUsed, problems}
 //   POST /check  {oui}                                         -> {errors: [{rule, where, message}], components,
 //                                                                  literals: [{where, text, number}]}
 //
@@ -107,13 +107,15 @@ interface RenderRequest {
   data: unknown;
   sources: unknown;
   head: PageHead;
+  /** page.json's categories, for the topic links under the standfirst. */
+  categories?: string[];
   indexStatus?: "index" | "noindex";
   disclaimer?: "investment" | "medical" | null;
 }
 
 export function render(req: RenderRequest) {
   const result = renderPage(
-    { oui: req.oui, data: req.data, sources: req.sources, head: req.head },
+    { oui: req.oui, data: req.data, sources: req.sources, head: req.head, categories: req.categories ?? [] },
     { indexStatus: req.indexStatus ?? "noindex", disclaimer: req.disclaimer ?? null },
   );
   return {

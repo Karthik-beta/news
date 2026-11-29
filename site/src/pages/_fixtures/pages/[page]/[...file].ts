@@ -1,5 +1,5 @@
-// The rest of each fixture page's bundle, next to its page: index.md and charts/<id>.csv and .json, so links from the
-// page resolve and the files can be inspected. Rendered from the page's committed inputs with the production library,
+// The rest of each fixture page's bundle, next to its page: index.md, data.json and charts/<id>.csv and .json, so
+// links from the page resolve and the files can be inspected. Rendered from the page's committed inputs with the production library,
 // as Plate renders them. NEWS_FIXTURES=1 only.
 import type { APIRoute } from "astro";
 import { fixturesEnabled } from "../../../../renderer/fixtures/routes";
@@ -14,7 +14,7 @@ const TYPES: Record<string, string> = {
 const inputs = import.meta.glob<string>(
   [
     "../../../../../../pipeline/fixtures/pages/*/page.oui",
-    "../../../../../../pipeline/fixtures/pages/*/{data,sources,copy}.json",
+    "../../../../../../pipeline/fixtures/pages/*/{data,sources,copy,page}.json",
   ],
   { query: "?raw", import: "default", eager: true },
 );
@@ -35,8 +35,9 @@ function pageFiles(): Record<string, Record<string, string>> {
         data: JSON.parse(f["data.json"] as string),
         sources: JSON.parse(f["sources.json"] as string),
         head: { flyTitle: copy.fly_title, headline: copy.headline, summary: copy.summary },
+        categories: JSON.parse(f["page.json"] as string).categories,
       });
-      return [page, files];
+      return [page, { ...files, "data.json": f["data.json"] as string }];
     }),
   );
 }

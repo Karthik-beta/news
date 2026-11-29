@@ -10,6 +10,7 @@ import { usePageData } from "../../renderer/data/context";
 import { Island } from "../../renderer/islands/Island";
 import { ChartFigure, hasValues } from "../ChartFigure/ChartFigure";
 import { periodSlots } from "../ChartFigure/model";
+import { seriesSubtitle } from "../ChartFigure/scale";
 import { type ChartNote, lineChartData, lineLegend, linePlot, type NumberedNote, numberedNotes } from "./geometry";
 import LineChartPlot from "./LineChartPlot.client";
 
@@ -57,7 +58,7 @@ export const LineChart: ComponentRenderer<LineChartProps> = ({ props, statementI
     <ChartFigure
       statementId={statementId}
       title={props.title}
-      subtitle={props.subtitle}
+      subtitle={seriesSubtitle(props.subtitle, chart.series)}
       legend={chart.series.length > 1 ? lineLegend(chart.series, opts) : []}
       model={chart.model}
     >

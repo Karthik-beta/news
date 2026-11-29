@@ -29,6 +29,8 @@ Link checks (C10, cached 24 h in `work/cache/proof-links.json`), axe (C13, every
 
 The byline, "Data as of", the sources list and the disclaimer are code's (the `news-brand` skill tells the writer not to write them). The brief's `rules.disclaimer` (`not-investment-advice`, `not-medical-advice`, set by Fixer from the categories and page type) goes to Plate as `disclaimer`, and the renderer puts the Disclaimer component after the sources. C9 then checks the visible text against the categories in `meta.json`, so a page whose brief and categories disagree fails.
 
+The renderer, not Press, adds the rest of the fixed base (`design/layout.md`, "Page templates"; FP-6): under the standfirst the byline, "Data as of" (the latest retrieval in `sources.json`) and the categories, which `news render` sends to Plate from `page.json` as `categories`; after the sources list the actions row with the page's `index.md` and `data.json`. A category that is not a slug is a render error, never an href.
+
 ### The templated fallback (D10)
 
 - Only for **Tier 2**: when the Copy fails the validators after the A2 repair, `news ai fallback` builds a Copy from the brief by code (`news_proof::fallback`): a page-type headline pattern with references, KeyFigures, the main chart and a data table, and no prose.

@@ -2,7 +2,7 @@
 title: "Quote: edge-cases"
 fly_title: "Component fixture"
 summary: "The Quote component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.0"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Quote: edge-cases
 
 The Quote component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 28 November 2026.
 
 > “The committee judged that the risks to achieving its employment and inflation goals were roughly in balance, that the economic outlook was uncertain, and that it would carefully assess incoming data, the evolving outlook and the balance of risks before considering any further adjustments to the target range, while remaining strongly committed to supporting maximum employment and returning inflation to its objective over the medium term.”
 >

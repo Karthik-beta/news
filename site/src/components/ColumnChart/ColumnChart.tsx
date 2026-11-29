@@ -25,7 +25,7 @@ import {
   tooltipSource,
   valueFell,
 } from "../ChartFigure/model";
-import { axisWidth, bareNumber, displayExponent, niceScale, withScale, xLabelPlan } from "../ChartFigure/scale";
+import { axisWidth, bareNumber, displayExponent, niceScale, seriesSubtitle, xLabelPlan } from "../ChartFigure/scale";
 import ColumnChartPlot, { type ColumnBand, type ColumnChartPlotProps } from "./ColumnChartPlot.client";
 
 export interface ColumnChartProps {
@@ -174,13 +174,11 @@ export const ColumnChart: ComponentRenderer<ColumnChartProps> = ({ props, statem
   const data = usePageData();
   const chart = columnChartData(props, data);
   const plotted = chart.model?.rows.some((r) => r.cells.some((c) => c.value !== null));
-  const first = chart.series[0];
-  const exponent = first ? displayExponent(valuesOf(chart.series), measureOf(first)) : 0;
   return (
     <ChartFigure
       statementId={statementId}
       title={props.title}
-      subtitle={withScale(props.subtitle, exponent)}
+      subtitle={seriesSubtitle(props.subtitle, chart.series)}
       legend={chart.series.length > 1 ? columnLegend(chart.series) : []}
       model={chart.model}
     >

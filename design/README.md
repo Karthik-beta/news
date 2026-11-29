@@ -60,6 +60,7 @@ When documents disagree, `tokens.json` wins for values and `principles.md` wins 
 | 14 Nov 2026 | Round 1 directions (Ledger, Bulletin, Claret) judged too far from FT/Economist |
 | 14 Nov 2026 | Round 2: Direction E (Economist school) chosen |
 | 14 Nov 2026 | Near-white paper kept (overrides the earlier "tinted paper" preference); crimson as brand only, never "down" |
+| 29 Nov 2026 | The renderer adds the article's fixed base (byline, "Data as of", categories, Markdown and JSON links) from bundle data, never the Copy (layout.md, "Page templates"; FP-6). A chart whose bare labels drop a scale names it in the subtitle ("…, billions") unless the subtitle already names it (all charts with scaled bare labels) |
 | 14 Nov 2026 | Crimson lightened from `#B8152F` to `#C8213A` |
 | 14 Nov 2026 | Chart palettes generated and validated by script for colour-vision deficiency and contrast, both themes |
 | 14 Nov 2026 | Home page becomes dynamic and agent-curated every 2–3 days (server-side data, no rebuild); an automatic "Latest" list added under the lead block (not yet in the mock-up) |

@@ -127,6 +127,26 @@ from the browser spec. FP-6 and O-1 to O-3 are not touched. One test helper chan
 shortens a written-out date ("29 October 2026" to "29 Oct 2026"), because day periods are now labelled as full dates
 in data.json and the step chart's event label stays short.
 
+**Fix round 2 (builder's claim, to be re-verified by the tester).** Claimed closed:
+
+- **FP-6.** The renderer adds the fixed base from bundle data, never the Copy: `PageMeta` under the standfirst (byline,
+  "Data as of" = the latest `retrieved_at` in sources.json, the page.json categories as hub links) and the sources
+  panel's actions row (Report an error, `index.md`, `data.json`, method) at the end of the sources list. `news render`
+  sends page.json's `categories` to Plate. Decision recorded in `design/layout.md` "Page templates" and ADR 0013.
+  The seven FP-6 tests are plain tests. Test changes: the "no digit left" test also removes `.page-meta` (code-made,
+  like the sources panel), and seven new FP-6 tests check that its date is the latest retrieval, that it holds no
+  other digit, and that the Markdown, JSON and report links are there. The "every link off the page is https" test also accepts the
+  fixed base's own links: `index.md` and `data.json` (read from the bundle, like chart downloads), `/report/`,
+  `/methodology/` and the page.json category hubs; any other site link still fails.
+- **FP-4, extended.** Every chart that writes bare scaled labels names the scale in its subtitle (LineChart,
+  StepLineChart, SmallMultiples, Heatmap, Histogram, ChoroplethMap, as ColumnChart already did), and none repeats a
+  scale the subtitle already names ("US$ bn" stays as written).
+- **FP-5 process gap.** An island hydrates only inside an article of the client's renderer version; another version's
+  island stays as its server HTML. Any island prop or markup change must bump `RENDERER_VERSION` (now 1.2.0).
+  Bundles re-rendered.
+
+Not touched: O-1 to O-3.
+
 Observations (minor, not blocking):
 
 | # | Where | Observation |

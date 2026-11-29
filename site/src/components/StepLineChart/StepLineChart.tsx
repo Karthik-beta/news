@@ -6,6 +6,7 @@ import type { ComponentRenderer } from "@openuidev/react-lang";
 import { usePageData } from "../../renderer/data/context";
 import { Island } from "../../renderer/islands/Island";
 import { ChartFigure, hasValues } from "../ChartFigure/ChartFigure";
+import { seriesSubtitle } from "../ChartFigure/scale";
 import { lineChartData, lineLegend, linePlot } from "../LineChart/geometry";
 import LineChartPlot from "../LineChart/LineChartPlot.client";
 
@@ -25,7 +26,7 @@ export const StepLineChart: ComponentRenderer<StepLineChartProps> = ({ props, st
     <ChartFigure
       statementId={statementId}
       title={props.title}
-      subtitle={props.subtitle}
+      subtitle={seriesSubtitle(props.subtitle, chart.series)}
       legend={chart.series.length > 1 ? lineLegend(chart.series, opts) : []}
       model={chart.model}
     >

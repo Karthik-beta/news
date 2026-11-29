@@ -38,6 +38,8 @@ export interface MarkdownHead {
   flyTitle: string;
   headline: string;
   summary: string;
+  /** The byline and meta lines (pageMetaMarkdown), under the summary. */
+  meta?: string;
 }
 
 /** The whole index.md: front matter, head, body and sources. */
@@ -70,6 +72,7 @@ export function pageMarkdown(
     "",
     escapeMarkdown(head.summary),
     "",
+    ...(head.meta ? [head.meta, ""] : []),
     ...(body.trim() ? [body.trim(), ""] : []),
     "## Sources",
     "",

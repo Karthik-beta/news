@@ -260,9 +260,10 @@ describe.each(PAGES)("fixture page %s", (page) => {
   it("no digit is left in the page's text that is not a reference's value, a period, a context line or a quote", () => {
     const copy = article?.cloneNode(true) as Element;
     // Code-made places: figures with a reference, their popovers, charts and tables (checked above), the sources
-    // panel (dates from sources.json, checked below).
+    // panel (dates from sources.json, checked below), the byline and "Data as of" (from sources.json, checked in
+    // "the fixed base of an article page").
     for (const el of copy.querySelectorAll(
-      "[popover], [data-ref], .source-ref, .cited, figure, .article__sources, svg, .key-figure__figure",
+      "[popover], [data-ref], .source-ref, .cited, figure, .article__sources, .page-meta, svg, .key-figure__figure",
     )) {
       el.remove();
     }
@@ -296,11 +297,18 @@ describe.each(PAGES)("fixture page %s", (page) => {
     }
   });
 
-  it("every link off the page is https; the rest are the bundle's own chart downloads", () => {
+  it("every link off the page is https; the rest are the bundle's own files and the fixed base's site pages", () => {
+    // Fix round 2 (FP-6): the fixed base links index.md and data.json, the report form, the method page and the
+    // page's category hubs (page.json). Nothing else on the site is linked.
+    const site = new Set([
+      "/report/",
+      "/methodology/",
+      ...json<{ categories: string[] }>(page, "page.json").categories.map((c) => `/${c}`),
+    ]);
     for (const a of doc.querySelectorAll("article a[href]")) {
       const href = a.getAttribute("href") ?? "";
-      if (href.startsWith("#")) continue;
-      if (/^charts\/[a-z0-9-]+\.(csv|json)$/.test(href)) {
+      if (href.startsWith("#") || site.has(href)) continue;
+      if (/^(charts\/[a-z0-9-]+\.(csv|json)|index\.md|data\.json)$/.test(href)) {
         readFileSync(join(PAGES_DIR, page, href)); // the file is in the bundle
         continue;
       }
@@ -377,10 +385,28 @@ describe("the fixed base of an article page", () => {
   // 'Data as of', the sources list and the disclaimer are code's". The rendered bundles carry the fly title, headline,
   // standfirst, sources and disclaimer, but no byline, "Data as of" (PageMeta) or links to the page's Markdown and
   // JSON, on any of the seven pages.
-  it.fails.each(PAGES)('FP-6 %s shows the byline and "Data as of" under the standfirst', (page) => {
+  it.each(PAGES)('FP-6 %s shows the byline and "Data as of" under the standfirst', (page) => {
     const head = dom(page).querySelector("article .article__head")?.textContent ?? "";
     expect(head).toMatch(/Data as of \d{1,2} [A-Z][a-z]+ \d{4}/);
   });
+  // Fix round 2 (builder): the date is code's, the latest retrieval in sources.json; the only digits .page-meta holds.
+  it.each(PAGES)(
+    'FP-6 %s dates "Data as of" by its latest source retrieval, and links its Markdown and JSON',
+    (page) => {
+      const doc = dom(page);
+      const latest = Object.values(
+        json<{ sources: Record<string, { retrieved_at: string }> }>(page, "sources.json").sources,
+      )
+        .map((s) => s.retrieved_at.slice(0, 10))
+        .sort()
+        .at(-1);
+      const meta = doc.querySelector("article .article__head .page-meta");
+      expect(meta?.querySelector("time")?.getAttribute("datetime")).toBe(latest);
+      expect((meta?.textContent ?? "").replace(/Data as of \d{1,2} [A-Z][a-z]+ \d{4}/, "")).not.toMatch(/\d/);
+      const hrefs = [...doc.querySelectorAll("article .article__sources a")].map((a) => a.getAttribute("href"));
+      expect(hrefs).toEqual(expect.arrayContaining(["index.md", "data.json", "/report/"]));
+    },
+  );
 });
 
 describe("chart labels state their scale", () => {
