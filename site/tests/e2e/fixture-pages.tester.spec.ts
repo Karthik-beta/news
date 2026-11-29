@@ -8,6 +8,8 @@
 // Space, Escape back to its trigger), click and tap, placed on screen; every chart's data table; the science
 // photograph when it fails to load; the social card of every chart. The bundle's numbers are checked against
 // data.json and the recorded sources in tests/unit/fixture-pages.tester.test.ts. Sign-off: pipeline/fixtures/SIGNOFF.md.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { SOCIAL, smallestTextPx, socialImage } from "../../scripts/social-image";
 import { expectInsideViewport, expectNoClippedText, expectPopoverPlacement, panelFor } from "./components/primitives";
@@ -347,6 +349,138 @@ test.describe("social cards", () => {
       });
     }
   }
+});
+
+// Re-test after fix round 2 (second tester): the fixed base (FP-6) in the browser, and the island version guard.
+const BUNDLES = join(process.cwd(), "..", "pipeline", "fixtures", "pages");
+const FIXED_BASE = "article .page-meta a, article .sources-panel__actions a";
+const TOPIC_HREFS = new Set(
+  Object.keys(PAGES).flatMap((p) =>
+    (JSON.parse(readFileSync(join(BUNDLES, p, "page.json"), "utf8")).categories as string[]).map((c) => `/${c}`),
+  ),
+);
+const LOCAL_HUBS = new Set(
+  (
+    JSON.parse(readFileSync(join(process.cwd(), "fixtures", "data", "normal", "items.json"), "utf8")) as {
+      type: string;
+      id: string;
+    }[]
+  )
+    .filter((i) => i.type === "taxonomy_node")
+    .map((i) => i.id),
+);
+
+test.describe("re-test: the fixed base", () => {
+  for (const name of Object.keys(PAGES)) {
+    test(`${name}: every link of the fixed base resolves on the site`, async ({ page }) => {
+      await gotoPage(page, url(name));
+      const hrefs = await page.locator(FIXED_BASE).evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+      expect(hrefs.length, "byline, topics and actions").toBeGreaterThanOrEqual(7);
+      const origin = new URL(page.url()).origin;
+      for (const href of hrefs.filter((h) => h.startsWith(origin))) {
+        const path = new URL(href).pathname;
+        // A category hub renders from the data layer: the local build serves the fixture data set, whose taxonomy is
+        // smaller than the production seed. Hubs it lacks are checked against the seed in the unit file (FP-7).
+        if (TOPIC_HREFS.has(path) && !LOCAL_HUBS.has(path.slice(1))) {
+          test.info().annotations.push({ type: "hub not in the local data set", description: path });
+          continue;
+        }
+        const res = await page.request.get(href);
+        expect(res.status(), href).toBeLessThan(400);
+        if (path.endsWith("/index.md")) {
+          expect(res.headers()["content-type"]).toMatch(/^text\/markdown/);
+          // biome-ignore lint/performance/useDomNodeTextContent: the headline as read, without its closed popovers
+          expect(await res.text()).toContain(`# ${(await page.locator("article h1").innerText()).trim()}`);
+        }
+        if (path.endsWith("/data.json")) {
+          expect(res.headers()["content-type"]).toMatch(/^application\/json/);
+          expect(await res.json()).toEqual(JSON.parse(readFileSync(join(BUNDLES, name, "data.json"), "utf8")));
+        }
+      }
+    });
+
+    test(`${name}: the fixed base's links take focus in reading order with a visible focus ring`, {
+      tag: "@interaction",
+    }, async ({ page, browserName }) => {
+      await gotoPage(page, url(name));
+      await hydrateAll(page);
+      const expected = await page
+        .locator(FIXED_BASE)
+        .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).textContent?.trim()));
+      await page.locator("article h1").evaluate((h) => {
+        h.setAttribute("tabindex", "-1");
+        (h as HTMLElement).focus();
+      });
+      const seen: string[] = [];
+      for (let step = 0; step < 400 && seen.length < expected.length; step++) {
+        // WebKit moves focus to links only with Option+Tab unless full keyboard access is on.
+        await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+        const focus = await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement | null;
+          if (!el?.matches(".page-meta a, .sources-panel__actions a")) return null;
+          const s = getComputedStyle(el);
+          const ring = s.outlineStyle !== "none" && Number.parseFloat(s.outlineWidth) >= 2;
+          return { text: el.textContent?.trim() ?? "", ring, visible: el.matches(":focus-visible") };
+        });
+        if (!focus) continue;
+        expect(focus.visible && focus.ring, `"${focus.text}" shows a 2px focus ring`).toBe(true);
+        seen.push(focus.text);
+      }
+      expect(seen).toEqual(expected);
+    });
+
+    test(`${name}: the byline and meta lines are Fira 13.5 in secondary ink, 3px apart`, async ({ page }) => {
+      await gotoPage(page, url(name));
+      const lines = page.locator("article .page-meta > .page-meta__line");
+      await expect(lines).toHaveCount(3);
+      const styles = await lines.evaluateAll((ls) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--color-ink-2)";
+        document.body.append(probe);
+        const ink2 = getComputedStyle(probe).color;
+        probe.remove();
+        return ls.map((l, i) => {
+          const s = getComputedStyle(l);
+          const prev = i > 0 ? ls[i - 1].getBoundingClientRect().bottom : null;
+          return {
+            font: s.fontFamily.split(",")[0].replace(/"/g, "").trim(),
+            size: s.fontSize,
+            ink2: s.color === ink2,
+            gap: prev === null ? null : Math.round(l.getBoundingClientRect().top - prev),
+          };
+        });
+      });
+      for (const s of styles) {
+        expect(s.font).toBe("Fira Sans");
+        expect(s.size).toBe("13.5px");
+        expect(s.ink2, "secondary ink").toBe(true);
+      }
+      expect(styles.slice(1).map((s) => s.gap)).toEqual([3, 3]);
+    });
+  }
+});
+
+test.describe("re-test: the island version guard", () => {
+  test("an island in an article another renderer version wrote stays as its server HTML, without errors", async ({
+    page,
+  }) => {
+    await page.route("**/fixtures/pages/policy-decision/", async (route) => {
+      const res = await route.fetch();
+      const body = (await res.text()).replace(
+        /data-renderer="news-renderer [\d.]+"/,
+        'data-renderer="news-renderer 1.1.0"',
+      );
+      await route.fulfill({ response: res, body });
+    });
+    await gotoPage(page, url("policy-decision"));
+    const island = page.locator("figure:has([id='path-title']) [data-island]");
+    await island.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await expect(island.locator("[data-hydrated='true']")).toHaveCount(0);
+    await expect(island.locator("svg").first()).toBeVisible();
+    await expect(page.locator("figure:has([id='path-title']) table")).toHaveCount(1);
+    await expectNoSidewaysScroll(page);
+  });
 });
 
 test.describe(() => {

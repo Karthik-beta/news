@@ -468,3 +468,247 @@ describe("data.json's points are the recorded source files' values", () => {
     expect(String(recorded), `${id} at ${path}`).toBe(p.value_text ?? p.value);
   });
 });
+
+// Re-test after fix rounds 1 and 2 (second tester, 29 November 2026). The fixed base (FP-6) is checked against the
+// spec's own words and the bundle's data, not against the renderer's constants; the bundles against a fresh render.
+describe("re-test: the bundles are what the renderer makes today", () => {
+  it.each(PAGES)("%s: index.html, index.md and every chart file equal a fresh render of its inputs", async (page) => {
+    const { renderPage } = await import("../../src/renderer/render");
+    const copy = json<{ copy: { fly_title: string; headline: string; summary: string } }>(page, "copy.json").copy;
+    const { files } = renderPage(
+      {
+        oui: read(page, "page.oui"),
+        data: json(page, "data.json"),
+        sources: json(page, "sources.json"),
+        head: { flyTitle: copy.fly_title, headline: copy.headline, summary: copy.summary },
+        categories: json<{ categories: string[] }>(page, "page.json").categories,
+      },
+      {
+        // As Plate is called: the brief's rules.disclaimer, which Fixer sets from the categories and page type.
+        disclaimer:
+          ({ "not-investment-advice": "investment", "not-medical-advice": "medical" }[
+            String(
+              JSON.parse(readFileSync(join(repoRoot, "pipeline/fixtures/briefs", `${page}.json`), "utf8")).rules
+                ?.disclaimer,
+            )
+          ] as "investment" | "medical" | undefined) ?? null,
+      },
+    );
+    expect(Object.keys(files)).toEqual(expect.arrayContaining(["index.html", "index.md"]));
+    for (const [file, body] of Object.entries(files)) expect(read(page, file), `${page}/${file}`).toBe(body);
+  });
+
+  it.each(PAGES)("%s is stamped with the current renderer version (the island guard's key)", async (page) => {
+    const { RENDERER_VERSION, rendererTag } = await import("../../src/renderer/version");
+    expect(dom(page).querySelector("article")?.getAttribute("data-renderer")).toBe(rendererTag());
+    expect(json<{ renderer_version: string }>(page, "meta.json").renderer_version).toBe(RENDERER_VERSION);
+  });
+});
+
+describe("re-test: the fixed base under the standfirst and after the sources (FP-6)", () => {
+  // The taxonomy seed, read from the Rust source the database is seeded from: (parent, slug, name).
+  const seed = [
+    ...readFileSync(join(repoRoot, "cli/crates/news-clerk/src/rules.rs"), "utf8").matchAll(
+      /\((None|Some\("([a-z-]+)"\)), "([a-z-]+)", "([^"]+)"\)/g,
+    ),
+  ].map((m) => ({ parent: m[2] ?? null, slug: m[3], name: m[4] }));
+
+  it("the taxonomy seed was read", () => {
+    expect(seed.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each(PAGES)("%s: the byline is the agreed wording and links the method page and the author", (page) => {
+    const meta = dom(page).querySelector("article .article__head .page-meta");
+    const line = meta?.querySelector(".page-meta__line");
+    // design/components.md, "Byline and meta", line 1, word for word.
+    expect(line?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+      "Built with Claude (AI) · Automated checks · Run by Karthik",
+    );
+    const links = [...(line?.querySelectorAll("a") ?? [])].map((a) => [a.textContent, a.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Built with Claude (AI) · Automated checks", "/methodology/"],
+      ["Karthik", expect.stringMatching(/^https:\/\//)],
+    ]);
+    // It sits under the standfirst, inside the head.
+    expect(meta?.previousElementSibling?.matches(".text-standfirst")).toBe(true);
+  });
+
+  it.each(PAGES)('%s: "Data as of" shows the latest retrieval date of the sources it lists, as a full date', (page) => {
+    const doc = dom(page);
+    const all = json<Sources>(page, "sources.json").sources;
+    const listed = [...doc.querySelectorAll(".article__source-list > li")].map((li) => li.id.replace(/^source-/, ""));
+    // content-style.md: the latest retrieval date of the *page's* sources. The renderer takes every source in
+    // sources.json, so the two agree only while sources.json holds exactly the sources the page lists.
+    expect(new Set(listed)).toEqual(new Set(Object.keys(all)));
+    const latest = listed
+      .map((id) => all[id].retrieved_at.slice(0, 10))
+      .sort()
+      .at(-1) as string;
+    const line = doc.querySelectorAll("article .page-meta .page-meta__line")[1];
+    expect(line?.textContent?.trim()).toBe(`Data as of ${longDate(latest)}.`);
+    expect(line?.querySelector("time")?.getAttribute("datetime")).toBe(latest);
+    // The reader can check it: it is the latest "Retrieved …" date the source popovers show.
+    const retrieved = [...doc.querySelectorAll("article .popover__meta")]
+      .map((m) => /^Retrieved (.+)$/.exec(m.textContent?.trim() ?? "")?.[1])
+      .filter(Boolean);
+    if (retrieved.length > 0) expect(retrieved).toContain(longDate(latest));
+  });
+
+  // FP-7: science's category "science/space" is not in the taxonomy seed (only "science" is), so its "Space" link
+  // points at a hub that the taxonomy does not have.
+  const hubsInSeed = PAGES.filter((p) => p !== "science");
+  it.fails("FP-7 science: its category is in the taxonomy seed, so its topic link has a hub", () => {
+    expectTopicsFromSeed("science");
+  });
+  it.each(hubsInSeed)("%s: the categories link to their hubs, named as the taxonomy seed names them", (page) => {
+    expectTopicsFromSeed(page);
+  });
+  function expectTopicsFromSeed(page: string) {
+    const categories = json<{ categories: string[] }>(page, "page.json").categories;
+    const topics = dom(page).querySelector("article .page-meta ul.page-meta__topics");
+    expect(topics?.getAttribute("aria-label")).toBe("Topics");
+    const links = [...(topics?.querySelectorAll("a") ?? [])].map((a) => ({
+      name: a.textContent,
+      href: a.getAttribute("href"),
+    }));
+    expect(links).toHaveLength(categories.length);
+    categories.forEach((slug, i) => {
+      const parts = slug.split("/");
+      const leaf = seed.find((t) => t.slug === parts.at(-1) && t.parent === (parts.at(-2) ?? null));
+      expect(leaf, `${slug} is in the taxonomy seed`).toBeDefined();
+      // ADR 0010: a category hub lives at /<slug>.
+      expect(links[i]).toEqual({ name: leaf?.name, href: `/${slug}` });
+    });
+  }
+
+  it.each(PAGES)("%s: the sources section ends with the actions row in the spec's order and words", (page) => {
+    const row = dom(page).querySelector("article .article__sources ul.sources-panel__actions");
+    // design/components.md, "Sources panel": "Report an error", "Read as Markdown", "Page data (JSON)", "How these
+    // pages are made"; the two files are this bundle's own, served beside index.html.
+    expect([...(row?.querySelectorAll("a") ?? [])].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Report an error", "/report/"],
+      ["Read as Markdown", "index.md"],
+      ["Page data (JSON)", "data.json"],
+      ["How these pages are made", "/methodology/"],
+    ]);
+    expect(row?.previousElementSibling?.matches(".article__source-list")).toBe(true);
+  });
+
+  it.each(PAGES)("%s: index.md carries the same byline, date and topics under its standfirst", (page) => {
+    const doc = dom(page);
+    const date = /Data as of (\d{1,2} [A-Z][a-z]+ \d{4})/.exec(
+      doc.querySelector("article .page-meta")?.textContent ?? "",
+    );
+    expect(date).not.toBeNull();
+    const topics = [...doc.querySelectorAll("article .page-meta__topics a")].map((a) => a.textContent).join(", ");
+    expect(read(page, "index.md")).toContain(
+      `\nBuilt with Claude (AI) · Automated checks · Run by Karthik\\\nData as of ${date?.[1]}.\\\n${topics}\n`,
+    );
+  });
+});
+
+describe('re-test: "Data as of" on the component fixture pages (coordinator\'s check)', () => {
+  // content-style.md: "Data as of" is the latest retrieval date of the *page's* sources; PageMeta's own prop says "of
+  // the sources the page cites". The renderer takes every source in sources.json (render.tsx:409). On the seven
+  // pages sources.json holds only the page's sources (checked above), but a component fixture page renders with the
+  // merged sources of every fixture bundle, so e.g. Waterfall/default cites one source retrieved 1 November 2024 and
+  // reads "Data as of 28 November 2026". FP-10.
+  it.fails("FP-10 every component fixture page dates its data by the sources it lists", async () => {
+    const { componentFixtures, componentFixtureData, renderComponentFixture } = await import(
+      "../../src/renderer/fixtures/component-pages"
+    );
+    const sources = (componentFixtureData().sources as Sources).sources;
+    const wrong: string[] = [];
+    for (const { component, fixture } of componentFixtures) {
+      const html = renderComponentFixture(component, fixture).files["index.html"] as string;
+      const doc = new JSDOM(html).window.document;
+      const shown = doc.querySelector("article .page-meta time")?.getAttribute("datetime");
+      const listed = [...doc.querySelectorAll(".article__source-list > li")].map((li) => li.id.replace(/^source-/, ""));
+      const latest =
+        listed
+          .map((id) => sources[id]?.retrieved_at.slice(0, 10))
+          .sort()
+          .at(-1) ?? null;
+      if ((shown ?? null) !== latest) wrong.push(`${component}/${fixture}: shows ${shown}, its sources ${latest}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+});
+
+describe("re-test: a percentage is never shown as money", () => {
+  // content-style.md: a change is "5.0%" or "0.1 points"; a currency symbol belongs to a money figure. FP-8: Fixer
+  // copies the first input's currency onto every derived value (cli/crates/news-fixer/src/page.rs:109), so once FP-3
+  // gave the World Bank point "USD", major-report's percent change reads "rose by $5.0".
+  function percentShownAsMoney(page: string): string[] {
+    const data = json<PageData>(page, "data.json");
+    const units = new Map<string, string>([
+      ...Object.entries(data.points).map(([id, p]) => [id, p.unit] as [string, string]),
+      ...Object.entries(data.derived).map(([id, d]) => [id, d.unit] as [string, string]),
+    ]);
+    const bad: string[] = [];
+    const doc = dom(page);
+    for (const el of doc.querySelectorAll("article [data-ref]")) {
+      const unit = units.get(el.getAttribute("data-ref") ?? "");
+      const text = ownText(el);
+      // Table cells and axis labels may be bare (the unit is in the head); a derived change in a sentence never is.
+      const change = (el.getAttribute("data-ref") ?? "").startsWith("dv_");
+      if (unit === "Percent" && (/[$€£¥₹₩]/.test(text) || (change && !/\d%/.test(text)))) bad.push(`${text} (${unit})`);
+      if (unit === "Percentage points" && (/[$€£¥₹₩%]/.test(text) || (change && !/\bpoints?\b/.test(text))))
+        bad.push(`${text} (${unit})`);
+    }
+    // The description and index.md carry the same standfirst as plain text.
+    for (const [id, d] of Object.entries(data.derived)) {
+      if (d.unit === "Percent" && d.currency !== null) bad.push(`data.json ${id}: Percent with currency ${d.currency}`);
+    }
+    return bad;
+  }
+  it.each(PAGES.filter((p) => p !== "major-report"))("%s shows every percentage as a percentage", (page) => {
+    expect(percentShownAsMoney(page)).toEqual([]);
+  });
+  it.fails("FP-8 major-report shows its GDP change as 5.0%, not $5.0", () => {
+    expect(percentShownAsMoney("major-report")).toEqual([]);
+    expect(read("major-report", "index.md")).toContain("rose by 5.0% from 2024");
+  });
+});
+
+describe("re-test: chart subtitles name one scale (FP-4 extended)", () => {
+  const SCALES: [string, RegExp][] = [
+    ["thousands", /\bthousands?\b|\bk\b/i],
+    ["millions", /\bmillions?\b|\bmn?\b/i],
+    ["billions", /\bbillions?\b|\bbn\b/i],
+    ["trillions", /\btrillions?\b|\btrn\b/i],
+  ];
+  const subtitles = PAGES.flatMap((page) =>
+    [...dom(page).querySelectorAll("article figure .figure-frame__subtitle")].map(
+      (s) => [page, (s.textContent ?? "").trim()] as const,
+    ),
+  );
+  it("there are chart and table subtitles to check", () => {
+    expect(subtitles.length).toBeGreaterThanOrEqual(9);
+  });
+  // The known edge: a Copy subtitle "US$ bn" on values the chart shows in trillions would read "US$ bn, trillions".
+  it.each(subtitles)("%s: %s names at most one scale", (_page, subtitle) => {
+    expect(SCALES.filter(([, re]) => re.test(subtitle)).map(([s]) => s)).toHaveLength(
+      SCALES.some(([, re]) => re.test(subtitle)) ? 1 : 0,
+    );
+  });
+  it.each(PAGES)("%s: every chart value drawn bare and scaled away from its data names the scale", (page) => {
+    const data = json<PageData>(page, "data.json");
+    for (const figure of dom(page).querySelectorAll("article figure:has([data-island])")) {
+      const subtitle = figure.querySelector(".figure-frame__subtitle")?.textContent ?? "";
+      const props = JSON.parse(figure.querySelector("[data-island]")?.getAttribute("data-props") ?? "{}");
+      const rows: { ref?: string; value?: string }[] = [
+        ...(props.rows ?? []),
+        ...(props.series ?? []).flatMap((s: { points?: { ref?: string; value?: string }[] }) => s.points ?? []),
+      ];
+      for (const row of rows) {
+        if (!row.ref || !row.value || !data.points[row.ref] || /\d\s*(trn|bn|m|k)\b/.test(row.value)) continue;
+        const shown = readFigure(row.value);
+        const value = Math.abs(Number(data.points[row.ref].value));
+        if (shown && Math.abs(shown.value - value) > shown.step) {
+          expect(subtitle, `${page}: "${row.value}" for ${value}`).toMatch(/trillion|trn|billion|bn|million|thousand/);
+        }
+      }
+    }
+  });
+});
