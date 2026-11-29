@@ -2,17 +2,30 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://news.karthik.nz/contracts/cli/ai/a12.judge.v1.schema.json",
   "title": "A12 judge",
-  "description": "Eval judge verdict, one judge per failure mode (Bureau §7.1 A12).",
+  "description": "Eval judge verdict, one judge per failure mode (Bureau §7.1 A12): `pass` when the text has none of that failure; `reason_code` is `none` with a pass and the judge's failure mode with a fail.",
   "type": "object",
   "properties": {
     "pass": {
       "type": "boolean"
     },
     "reason_code": {
-      "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*$"
+      "enum": ["none", "wrong_direction", "unsupported_claim", "attribution", "missing_context", "tone"]
     }
   },
   "required": ["pass", "reason_code"],
+  "oneOf": [
+    {
+      "properties": {
+        "pass": { "const": true },
+        "reason_code": { "const": "none" }
+      }
+    },
+    {
+      "properties": {
+        "pass": { "const": false },
+        "reason_code": { "enum": ["wrong_direction", "unsupported_claim", "attribution", "missing_context", "tone"] }
+      }
+    }
+  ],
   "additionalProperties": false
 }

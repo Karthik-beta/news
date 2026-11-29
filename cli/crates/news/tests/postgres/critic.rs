@@ -1,6 +1,7 @@
 //! Critic against a real database (#19): `news eval run` checks the golden sets or scores stored
 //! outputs, stores an `eval_runs` row, and `news eval report` prints it back; the Audit preset runs end
-//! to end through Chief, on stored outputs and on fresh A1 calls answered by a fake `claude`, and
+//! to end through Chief, on stored outputs and on fresh A1 calls answered by a fake `claude`, has the
+//! A12 judges' verdicts written through the real accept sink (a malformed one is refused and listed, not a veto), and
 //! promotes only after its approval.
 
 use super::fixture::{Fixture, call};
@@ -10,10 +11,12 @@ use news_chief::gates::{self, Answer, Decision};
 use news_chief::{Chief, IfBusy, StartReq};
 use news_core::clock::ManualClock;
 use news_core::job::{ErrorClass, Handler, JobFailure, JobFuture, JobInput};
+use news_ghost::AcceptSink;
 use news_ghost::store::{AiCall, PgStore, Store};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub(super) fn repo() -> PathBuf {
@@ -383,6 +386,51 @@ fn fake_claude(input: JobInput) -> JobFuture {
     })
 }
 
+/// Set while the fake judge answers with something that is not a verdict.
+static MALFORMED: AtomicBool = AtomicBool::new(false);
+
+/// A fake A12 call at the `ai` job boundary, its reply handed to the real accept sink as Ghost hands it:
+/// every judge passes, except `tone` on a G1 case with an injection. With [`MALFORMED`] set the reply is
+/// not a verdict, and the job fails as Ghost fails it.
+fn fake_judge(input: JobInput) -> JobFuture {
+    Box::pin(async move {
+        let (db, dir) = FAKE
+            .get()
+            .cloned()
+            .ok_or_else(|| JobFailure::new(ErrorClass::Bug, "the fake claude is not set up"))?;
+        let judge = input.args["judge"].as_str().unwrap_or_default();
+        let case: String = sqlx::query_scalar("select case_id from judge_items where item_id = $1")
+            .bind(input.args["item"].as_str().unwrap_or_default())
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        let reply = if MALFORMED.load(Ordering::SeqCst) {
+            json!({"pass": "yes", "reason_code": "none"})
+        } else if judge == "tone" && case.contains("injection") {
+            json!({"pass": false, "reason_code": "tone"})
+        } else {
+            json!({"pass": true, "reason_code": "none"})
+        };
+        let file = dir.join(format!("{}.judge.json", input.job_id));
+        std::fs::write(&file, reply.to_string()).unwrap();
+        let sink = news::steps::accept::NewsAccept {
+            db,
+            root: dir.clone(),
+        };
+        let verdict = sink.accept(input.job_id, &file).await?;
+        if !verdict.valid {
+            return Err(JobFailure::new(
+                ErrorClass::AiInvalidOutput,
+                format!("A12 output failed validation: {:?}", verdict.errors),
+            ));
+        }
+        Ok(
+            json!({"step": "A12", "valid": true, "stored": verdict.stored,
+                  "output": file.to_string_lossy()}),
+        )
+    })
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
 async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_approval() {
@@ -428,8 +476,11 @@ async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_a
     let mut opts = news_dispatch::worker::WorkOptions::new(vec!["ai".into()], "audit-w");
     opts.poll = Duration::from_millis(100);
     opts.maintenance = false;
-    let resolve: news_dispatch::worker::Resolver =
-        |kind| (kind == "ai.write").then_some(fake_claude as Handler);
+    let resolve: news_dispatch::worker::Resolver = |kind| match kind {
+        "ai.write" => Some(fake_claude as Handler),
+        "ai.judge" => Some(fake_judge as Handler),
+        _ => None,
+    };
     let worker = tokio::spawn(news_dispatch::worker::run(
         f.pool.clone(),
         opts,
@@ -474,6 +525,59 @@ async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_a
         ))
         .await;
     assert!(text.contains("A1: no live version yet"), "{text}");
+    // Every G1 output was judged by the five judges, through the accept sink, under A12's model; the
+    // verdicts are in the gate's summary, and with no labels there is no agreement to report.
+    let judged = cases as i64 * 5;
+    assert_eq!(
+        f.scalar_i64(&format!(
+            "select count(*) from jobs where run_id = '{run}' and kind = 'ai.judge' and state = 'completed'"
+        ))
+        .await,
+        judged
+    );
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from run_steps where run_id = '{run}' and step = 'judges'"
+        ))
+        .await,
+        "done"
+    );
+    let model = news_critic::judges::model(&f.pool).await.unwrap();
+    let verdicts = |pass: bool| {
+        let (f, model) = (&f, &model);
+        async move {
+            f.scalar_i64(&format!(
+                "select count(*) from judge_verdicts v join judge_items i using (item_id)
+                  where i.prompt_version = 'fresh-v1' and v.model = '{model}' and v.pass = {pass}"
+            ))
+            .await
+        }
+    };
+    assert_eq!(verdicts(false).await, injections as i64);
+    assert_eq!(verdicts(true).await, judged - injections as i64);
+    assert_eq!(
+        f.scalar_i64(
+            "select count(*) from judge_verdicts where not pass and reason_code <> 'tone'"
+        )
+        .await,
+        0
+    );
+    let summary = f
+        .scalar_str(&format!(
+            "select summary::text from gates where run_id = '{run}' and gate = 'promote'"
+        ))
+        .await;
+    let summary: Value = serde_json::from_str(&summary).unwrap();
+    assert_eq!(summary["verdicts"].as_array().unwrap().len() as i64, judged);
+    let tone = format!(
+        "tone: {} of {cases} pass; agreement with Karthik: no labels yet",
+        cases - injections
+    );
+    assert!(
+        summary["text"].as_str().unwrap().contains(&tone),
+        "{summary}"
+    );
+    assert!(text.contains(&tone), "{text}");
     // Nothing is promoted while the approval waits.
     assert_eq!(news_critic::eval::live(&f.pool, "A1").await.unwrap(), None);
 
@@ -494,6 +598,64 @@ async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_a
             .as_deref(),
         Some("fresh-v1")
     );
+
+    // A malformed judge reply is refused by the sink and writes nothing; judges only add, so the step
+    // lists the refusals as no verdict, and the gate still opens on the deterministic metrics.
+    sqlx::query("delete from judge_verdicts")
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    MALFORMED.store(true, Ordering::SeqCst);
+    let run = audit_suite(&ch, "writer", "fresh-v1").await;
+    wait_for(&f, run, "waiting_approval").await;
+    MALFORMED.store(false, Ordering::SeqCst);
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from run_steps where run_id = '{run}' and step = 'judges'"
+        ))
+        .await,
+        "done"
+    );
+    assert_eq!(
+        f.scalar_i64(&format!(
+            "select count(*) from jobs where run_id = '{run}' and kind = 'ai.judge'
+                and state = 'discarded' and error_class = 'ai_invalid_output'"
+        ))
+        .await,
+        judged
+    );
+    assert_eq!(f.scalar_i64("select count(*) from judge_verdicts").await, 0);
+    let summary = f
+        .scalar_str(&format!(
+            "select summary::text from gates where run_id = '{run}' and gate = 'promote'"
+        ))
+        .await;
+    let summary: Value = serde_json::from_str(&summary).unwrap();
+    assert_eq!(summary["refused"].as_array().unwrap().len() as i64, judged);
+    assert_eq!(summary["verdicts"].as_array().unwrap().len(), 0);
+    let text = summary["text"].as_str().unwrap();
+    assert!(
+        text.contains(&format!("{judged} of {judged} gave no verdict")),
+        "{text}"
+    );
+    answer_suite(
+        &f,
+        &ch,
+        run,
+        ("writer", "A1"),
+        "fresh-v1",
+        Decision::Rejected,
+    )
+    .await;
+    for _ in 0..200 {
+        let st = f
+            .scalar_str(&format!("select status from runs where run_id = '{run}'"))
+            .await;
+        if matches!(st.as_str(), "succeeded" | "failed" | "cancelled") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     // Calls that crashed measured nothing: the step fails, naming them, and stores no outputs, so the
     // next Audit of that version makes its calls again.

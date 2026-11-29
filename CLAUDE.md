@@ -18,3 +18,6 @@ Visual, fully sourced pages for major company, economic and science reports. One
 - Never commit secrets; `.env` is local. Cloud accounts and keys are Karthik's to handle.
 - Numbers on pages come from source data by code, never typed by a model; never convert currencies, units or fiscal periods.
 - Work on a branch and open a PR; `main` gets changes only through reviewed PRs.
+- Don't wait for Karthik: build everything that doesn't need his accounts, keys, `claude` login, human labels or page approvals; decide open design questions yourself and record each decision where he can overrule it.
+- Each PR gets one review round and one fix round (blockers and majors only), then merges when CI is green; ignore CodeRabbit's "fewer than 10 stars" notices.
+- No attribution lines in commits or PR bodies. Never force-push or rebase; bring `main` in with a merge commit.

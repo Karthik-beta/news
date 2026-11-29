@@ -176,9 +176,8 @@ pub async fn store(
         let inserted = sqlx::query(
             "insert into candidates (source_id, url, title, event_key, dp_count, entity_ids, page_type,
                page_type_by, categories, region, published_at, dp_ids, status)
-             select $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'new'
-              where not exists (select 1 from candidates where source_id = $1 and url = $2
-                                  and event_key is not distinct from $4)",
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'new')
+             on conflict do nothing",
         )
         .bind(&c.source_id)
         .bind(&c.draft.url)
