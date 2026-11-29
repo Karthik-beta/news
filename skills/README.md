@@ -33,6 +33,8 @@ Each AI step's contract (input, output schema, validator, fallback, budget) is i
 
 Ghost, the AI runner inside the Bureau service (Rust, Phase 7; ADR 0007), builds each page call's prompt prefix from: instructions (`news-reporter`), `news-brand`, the one page-type skill for the item, the component index and that page type's pre-selected component specs; the brief is the input. Keep the prefix identical across calls so prompt caching stays warm, and keep each skill short: every word is paid for on every page.
 
+A7 and A8 each run with their skill alone as the prefix (`news_fixer::prefix::build_step`); their input is only data.
+
 Page calls must not load the project's development plugins and skills, and get no tools at all. Run them with `--tools ""`, an explicit settings file that enables no plugins or hooks, and an empty strict MCP config (`--strict-mcp-config`) (see the Technical Design, "Keeping each claude -p call lean", and the [Bureau design §3.9](../News%20—%20Bureau%20Design.md#39-reporter)).
 
 ## Development skills

@@ -46,6 +46,21 @@ const SKILLS: [(&str, &str); 7] = [
     ),
 ];
 
+/// The AI steps with a prefix of their own beside the writer's (A7, A8): the step, its skill's name
+/// and the skill. The prefix is the skill alone; the step's per-call input is only its data.
+const STEP_SKILLS: [(&str, &str, &str); 2] = [
+    (
+        "A7",
+        "news-spot-check",
+        include_str!("../../../../skills/news-spot-check/SKILL.md"),
+    ),
+    (
+        "A8",
+        "news-home-curation",
+        include_str!("../../../../skills/news-home-curation/SKILL.md"),
+    ),
+];
+
 /// The page type (skill name without `page-`) for a candidate's page type (Clerk's rules, A3).
 pub fn skill_page_type(candidate: &str) -> Option<&'static str> {
     Some(match candidate {
@@ -241,16 +256,35 @@ pub fn build(page_type: &str, index: &[Component]) -> NewsResult<Prefix> {
         lines.join("\n"),
         specs.join("\n"),
     ));
+    Ok(hashed(page_type, text, missing))
+}
+
+fn hashed(name: &str, text: String, missing: Vec<String>) -> Prefix {
     let hash: String = Sha256::digest(text.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    Ok(Prefix {
-        page_type: page_type.to_owned(),
+    Prefix {
+        page_type: name.to_owned(),
         text,
         hash,
         missing,
-    })
+    }
+}
+
+/// The prefix of an AI step that is not a page call (`"A7"`, `"A8"`): its skill without the front
+/// matter, written like the writer's, as `<skill>.<hash12>.md` (`page_type` holds the skill's name).
+pub fn build_step(step: &str) -> NewsResult<Prefix> {
+    let (_, name, skill) = STEP_SKILLS
+        .iter()
+        .find(|(s, ..)| *s == step)
+        .ok_or_else(|| NewsError::validation(format!("{step:?} has no step prefix")))?;
+    let text = format!(
+        "{}
+",
+        body(&normalise(skill))
+    );
+    Ok(hashed(name, text, Vec::new()))
 }
 
 /// Write the prefix to `dir` under its hash name, unless that file is already there (content
@@ -367,6 +401,11 @@ mod tests {
             SKILLS
                 .iter()
                 .map(|(t, _)| build(t, &index()).unwrap().file_name())
+                .chain(
+                    STEP_SKILLS
+                        .iter()
+                        .map(|(s, ..)| build_step(s).unwrap().file_name()),
+                )
                 .collect::<Vec<_>>()
                 .join(" ")
         };
@@ -391,7 +430,27 @@ mod tests {
             .map(|(n, _)| n)
             .unwrap_or_else(|| panic!("the child run printed no names: {stdout}"));
         assert_eq!(child, names());
-        assert_eq!(child.split(' ').count(), SKILLS.len());
+        assert_eq!(child.split(' ').count(), SKILLS.len() + STEP_SKILLS.len());
+    }
+
+    #[test]
+    fn a7_and_a8_have_their_own_prefixes_named_by_hash() {
+        let a7 = build_step("A7").unwrap();
+        let a8 = build_step("A8").unwrap();
+        assert_eq!(a7, build_step("A7").unwrap(), "same inputs, same bytes");
+        assert_ne!(a7.hash, a8.hash);
+        assert!(a7.file_name().starts_with("news-spot-check.") && a7.file_name().ends_with(".md"));
+        assert!(
+            a8.file_name().starts_with("news-home-curation.") && a8.file_name().ends_with(".md")
+        );
+        // The skill's instructions are in the prefix; its loader front matter and CRLFs are not.
+        assert!(
+            a7.text
+                .starts_with("# Sample check a page against its brief (A7)")
+        );
+        assert!(a8.text.contains("## Untrusted text") && a8.text.contains("`news home check`"));
+        assert!(!a7.text.contains("description:") && !a8.text.contains("\x0d"));
+        assert!(a7.missing.is_empty() && build_step("A1").is_err());
     }
 
     #[test]
