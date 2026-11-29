@@ -244,6 +244,14 @@ fn fake_curator(input: JobInput) -> JobFuture {
         assert!(from["candidates"].as_array().is_some_and(|c| !c.is_empty()));
         let mut draft = super::home::draft();
         let round = &from["round"];
+        if round["kind"] == "changes" {
+            // The curator sees the draft Karthik reviewed, so "keep the rest" can be followed.
+            assert_eq!(round["previous_draft"]["slots"], draft["slots"]);
+        }
+        if round["kind"] == "fix" {
+            let e = &round["errors"][0];
+            assert!(e["rule"].is_string() && e["detail"].is_string() && e["code"].is_null());
+        }
         if round["kind"] != "fix" {
             draft["slots"]["side"][0] = json!({"page_id": "home-nope"});
         } else if !round["note"].is_null() {

@@ -174,7 +174,21 @@ fn read_draft(result: &Value, model: &str) -> Result<news_home::draft::Draft, St
 async fn draft(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     let (round, note) = changes(cx).await?;
     let mut errors = Value::Null;
+    // The step's own output is cleared when Karthik asks for changes, so the draft he reviewed is the
+    // run's latest saved one (this round has saved none yet).
     let mut previous = Value::Null;
+    if round > 0 {
+        let id: Option<i64> =
+            sqlx::query_scalar("select max(draft_id) from home_curations where run_id = $1")
+                .bind(cx.run_id)
+                .fetch_one(&cx.db)
+                .await
+                .map_err(db_err)?;
+        if let Some(id) = id {
+            let st = store::get(&cx.db, id).await.map_err(step_err)?;
+            previous = serde_json::to_value(&st.draft).unwrap_or(Value::Null);
+        }
+    }
     for fix in 0..=FIX_ROUNDS {
         let key = format!("curator:{round}:{fix}");
         let job: Option<(String, Option<Value>, Option<String>)> = sqlx::query_as(
@@ -187,7 +201,7 @@ async fn draft(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         .await
         .map_err(db_err)?;
         let Some((state, result, class)) = job else {
-            return queue(ctx, cx, &key, &note, &previous, &errors).await;
+            return queue(ctx, cx, &key, round, &note, &previous, &errors).await;
         };
         match state.as_str() {
             "completed" => {}
@@ -248,6 +262,7 @@ async fn queue(
     ctx: &Ctx,
     cx: &StepCx,
     key: &str,
+    round: u32,
     note: &Option<String>,
     previous: &Value,
     errors: &Value,
@@ -257,9 +272,21 @@ async fn queue(
         .get("candidates")
         .map_or(Value::Null, |c| c["candidates"]["items"].clone());
     // The input shape `news-home-curation` documents; the skill itself is the call's prefix.
-    let round = if !errors.is_null() {
+    // The skill documents errors as `{rule, detail}`.
+    let errors: Vec<Value> = errors.as_array().map_or_else(Vec::new, |list| {
+        list.iter()
+            .map(|e| {
+                let message = e["message"].as_str().unwrap_or_default();
+                let detail = e["path"]
+                    .as_str()
+                    .map_or_else(|| message.to_owned(), |p| format!("{message} ({p})"));
+                json!({"rule": e["code"], "detail": detail})
+            })
+            .collect()
+    });
+    let round = if !errors.is_empty() {
         json!({"kind": "fix", "previous_draft": previous, "errors": errors, "note": note})
-    } else if note.is_some() {
+    } else if round > 0 {
         json!({"kind": "changes", "previous_draft": previous, "note": note})
     } else {
         json!({"kind": "draft"})
