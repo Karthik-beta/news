@@ -259,40 +259,50 @@ async fn an_existing_but_unmigrated_schema_never_falls_back_to_public() {
         .unwrap();
 }
 
-/// A one-shot api on loopback for `news corrections pull`: answers one request and hands back the
-/// request line and headers it saw.
-fn one_shot_api(body: String) -> (String, std::thread::JoinHandle<String>) {
-    use std::io::{BufRead, BufReader, Write};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let origin = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-    let handle = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut reader = BufReader::new(stream.try_clone().unwrap());
-        let mut head = String::new();
-        loop {
-            let mut line = String::new();
-            reader.read_line(&mut line).unwrap();
-            if line == "\r\n" || line.is_empty() {
-                break;
-            }
-            head.push_str(&line);
-        }
-        let mut out = stream;
-        write!(
-            out,
-            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-            body.len()
-        )
-        .unwrap();
-        head
-    });
-    (origin, handle)
+/// The api's report listing, one page, for `news::errata::pull` called directly (the terminal's pull is
+/// gated).
+struct Listing(serde_json::Value);
+impl news::errata::ReportSource for Listing {
+    fn page<'a>(
+        &'a self,
+        _: Option<&'a str>,
+        _: u32,
+    ) -> news_chief::BoxFut<'a, news_core::NewsResult<serde_json::Value>> {
+        Box::pin(async move { Ok(self.0.clone()) })
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
-async fn corrections_pull_stores_reports_without_the_email_then_show_and_dismiss() {
+async fn corrections_pull_is_gated_in_the_terminal_and_show_and_dismiss_work_on_stored_reports() {
     let f = Fixture::migrated().await;
+    // `pull` from a terminal is refused before it builds a client: the api on loopback is never called.
+    let api = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    api.set_nonblocking(true).unwrap();
+    let origin = format!("http://127.0.0.1:{}", api.local_addr().unwrap().port());
+    let mut cmd = f.news();
+    cmd.env("NEWS_API_ORIGIN", &origin)
+        .env("NEWS_WRITE_API_KEY", "test-key-not-secret");
+    let (env, code, _, _) = super::fixture::call(&mut cmd, &["corrections", "pull"]);
+    assert_eq!(
+        (code, env["error"]["code"].as_str()),
+        (7, Some("gated")),
+        "{env}"
+    );
+    assert!(
+        env["error"]["hint"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Board"),
+        "{env}"
+    );
+    assert_eq!(
+        api.accept().map(|_| ()).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock,
+        "the terminal's pull reached the api"
+    );
+
+    // What Errata's pull step stores: the valid report, without the e-mail.
     let id = format!("r_{}", "e".repeat(32));
     let body = serde_json::json!({"reports": [
         {"id": id, "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
@@ -300,33 +310,16 @@ async fn corrections_pull_stores_reports_without_the_email_then_show_and_dismiss
          "created_at": "2026-11-21T10:00:00.250Z", "email": "reader@example.com"},
         {"id": "r_bad", "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
          "text": "Not a valid report id here.", "lang": "en-GB", "created_at": "2026-11-21T10:00:00Z"}
-    ], "next_after": null})
-    .to_string();
-    let (origin, seen) = one_shot_api(body);
-    let mut cmd = f.news();
-    cmd.env("NEWS_API_ORIGIN", &origin)
-        .env("NEWS_WRITE_API_KEY", "test-key-not-secret");
-    let (env, code, _, _) = super::fixture::call(&mut cmd, &["corrections", "pull"]);
-    assert_eq!(code, 0, "{env}");
-    assert_eq!(
-        env["data"],
-        serde_json::json!({"new": 1, "known": 0, "rejected": 1})
-    );
-    assert_eq!(env["warnings"].as_array().unwrap().len(), 1, "{env}");
-    let head = seen.join().unwrap();
-    let line = head.lines().next().unwrap_or_default();
-    assert_eq!(line, "GET /v1/reports?limit=200 HTTP/1.1");
-    // Credential Manager comes before the variable, so only the header's presence is checked (and never printed).
-    assert!(
-        head.to_lowercase().contains("authorization: bearer "),
-        "no bearer key was sent"
-    );
+    ], "next_after": null});
+    let got = news::errata::pull(&f.pool, &Listing(body), chrono::Utc::now())
+        .await
+        .unwrap();
+    assert_eq!((got.new, got.known, got.rejected.len()), (1, 0, 1));
     assert_eq!(
         f.scalar_i64("select count(*) from error_reports where row_to_json(error_reports)::text like '%example.com%'")
             .await,
         0
     );
-
     let (env, code, _, _) = f.call(&["corrections", "show", &id]);
     assert_eq!(code, 0, "{env}");
     assert_eq!(env["data"]["status"], "new");

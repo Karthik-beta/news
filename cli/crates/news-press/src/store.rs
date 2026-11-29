@@ -111,7 +111,7 @@ pub async fn stage_put_approved(
     let (run_id, item) = (auth.run_id, auth.item.clone().unwrap_or_default());
     let named: Option<String> = sqlx::query_scalar(
         "select summary->>'page_id' from gates
-          where run_id = $1 and round = $2 and subject_sha = $3 and gate like '%:' || $4",
+          where run_id = $1 and round = $2 and subject_sha = $3 and gate = 'report:' || $4",
     )
     .bind(run_id)
     .bind(a.round)
