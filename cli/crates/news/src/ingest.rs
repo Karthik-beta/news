@@ -589,9 +589,10 @@ async fn settle(ing: &Ingest, source: &str, pass: &Pass) -> Result<(), JobFailur
     for (item, _) in &pass.failed {
         let key = format!("fetch:{source}:{}", item.key);
         // One dead job per item: Salvage re-runs the one there is, so every pass does not add another.
+        // Only the newest counts: an older one a later job completed is superseded, and Salvage leaves it.
         let dead: bool = sqlx::query_scalar(
-            "select exists (select 1 from jobs where kind = 'doc.fetch' and unique_key = $1
-                              and state = 'discarded')",
+            "select coalesce((select state = 'discarded' from jobs where kind = 'doc.fetch' and unique_key = $1
+                                order by job_id desc limit 1), false)",
         )
         .bind(&key)
         .fetch_one(&ing.db)

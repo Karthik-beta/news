@@ -1,10 +1,11 @@
 //! Salvage (Bureau §8.8): the dead list, replayed. Karthik starts it from Board with an optional
 //! `class` and `since`.
 //!
-//! 1. `dead`: the discarded jobs in scope, grouped by class and message fingerprint, sorted into what
-//!    code retries, what is re-validated, and what is left with a suggested owner. A job of a run that
-//!    is still live is that run's, and a job whose key a later job completed is superseded: neither is
-//!    touched.
+//! 1. `dead`: the dead jobs in scope (discarded, or cancelled after a failure), grouped by class and
+//!    message fingerprint, sorted into what code retries, what is re-validated, and what is left with a
+//!    suggested owner. A job of a run that is still live is that run's, and a job whose key a later
+//!    job completed is superseded (for a page job, a later completed A1 or A2 of its story): neither
+//!    is touched.
 //! 2. `requeue_review`: more than [`REQUEUE_LIMIT`] code retries stop for the `requeue` approval.
 //! 3. `retry`: `transient` and `rate_limited` code jobs, and ingest jobs (`doc.fetch`, `doc.parse`)
 //!    that failed parsing, re-run as they are. Each dead job moves into this run's step
@@ -115,8 +116,8 @@ pub enum Plan {
 /// Audit's calls are not: the next Followup or Audit makes them afresh.
 pub fn page_job(kind: &str, args: &Value) -> bool {
     match kind {
-        "ai.write" => args["mode"] != "update" && args["audit"] != true,
-        "ai.repair" => args["audit"] != true,
+        "ai.write" => args["step"] == "A1" && args["mode"] != "update" && args["audit"] != true,
+        "ai.repair" => args["step"] == "A2" && args["audit"] != true,
         _ => false,
     }
 }
@@ -182,14 +183,21 @@ async fn dead(cx: &StepCx) -> Result<StepOutcome, StepError> {
             .map_err(|e| fail(ErrorClass::InvalidData, e))?;
     }
     let rows: Vec<DeadRow> = sqlx::query_as(
-        "select j.job_id, j.kind, coalesce(j.error_class, 'unknown') as error_class, j.args,
+        "select j.job_id, j.kind, coalesce(j.error_class, j.errors -> 0 ->> 'class', 'unknown') as error_class,
+                j.args,
                 left(regexp_replace(lower(coalesce(j.errors -> 0 ->> 'message', '')), '[0-9]+', '#', 'g'), 120)
                   as fingerprint,
-                exists (select 1 from jobs l where l.unique_key = j.unique_key and l.job_id > j.job_id
-                          and l.state = 'completed') as superseded
+                -- A page job (A1 `write:`, A2 `repair:`) is superseded by any later completed one of its story.
+                case when j.kind in ('ai.write', 'ai.repair') and j.item_ref is not null
+                  then exists (select 1 from jobs l where l.kind in ('ai.write', 'ai.repair')
+                                 and l.item_ref = j.item_ref and l.job_id > j.job_id and l.state = 'completed')
+                  else exists (select 1 from jobs l where l.unique_key = j.unique_key and l.job_id > j.job_id
+                                 and l.state = 'completed')
+                end as superseded
            from jobs j
-          where j.state = 'discarded'
-            and ($1::text is null or j.error_class = $1)
+          -- Dead: discarded, or cancelled after a failure (a re-run Salvage moved in, then cancelled).
+          where (j.state = 'discarded' or (j.state = 'cancelled' and jsonb_array_length(j.errors) > 0))
+            and ($1::text is null or coalesce(j.error_class, j.errors -> 0 ->> 'class') = $1)
             and ($2::text is null or j.finished_at >= $2::text::date)
             and not exists (select 1 from runs r where r.run_id = j.run_id
                               and r.status not in ('succeeded', 'failed', 'cancelled', 'skipped'))
@@ -210,7 +218,7 @@ async fn dead(cx: &StepCx) -> Result<StepOutcome, StepError> {
         if r.superseded {
             left.push(
                 json!({"job_id": r.job_id, "kind": r.kind, "class": r.error_class,
-                             "owner": "none", "why": "a later job with the same key succeeded"}),
+                             "owner": "none", "why": "a later job with the same key (or story) succeeded"}),
             );
             continue;
         }
@@ -436,6 +444,7 @@ async fn revalidate(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     let (mut accepted, mut rerun, mut left) = (Vec::new(), Vec::new(), Vec::new());
     let mut stories = BTreeSet::new();
     let mut rerun_stories: BTreeMap<i64, i64> = BTreeMap::new();
+    let w = pipeline::work(ctx);
     for id in ids {
         let row: Option<Outcome> = sqlx::query_as(
             "select job_id, kind, state, error_class, args, item_ref, result from jobs where job_id = $1",
@@ -461,14 +470,22 @@ async fn revalidate(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
             accepted.push(json!({"job_id": id, "story": story}));
             continue;
         }
-        if row.state != "discarded" {
+        if !matches!(row.state.as_str(), "discarded" | "cancelled") {
             continue; // re-run elsewhere meanwhile
+        }
+        // A newer job already stored this story's Copy: an older output must not replace it.
+        if news_proof::work::load(&w, &story.to_string())
+            .is_ok_and(|c| c.job.is_some_and(|j| j > id))
+        {
+            left.push(json!({"job_id": id, "kind": row.kind, "owner": "none",
+                             "why": "a newer job stored this story's Copy"}));
+            continue;
         }
         match first_valid(ctx, cx, &row).await? {
             Some(result) => {
                 sqlx::query(
                     "update jobs set state = 'completed', finished_at = now(), error_class = null, result = $2
-                      where job_id = $1 and state = 'discarded'",
+                      where job_id = $1 and state in ('discarded', 'cancelled')",
                 )
                 .bind(id)
                 .bind(&result)
@@ -484,8 +501,10 @@ async fn revalidate(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
             }
         }
     }
-    // A story whose Copy passed now needs no new call.
-    rerun.retain(|id| !stories.contains(&rerun_stories[id]));
+    // A story whose Copy passed now needs no new call; otherwise one call per story, its newest job.
+    let mut seen = BTreeSet::new();
+    rerun.sort_unstable_by(|a, b| b.cmp(a));
+    rerun.retain(|id| !stories.contains(&rerun_stories[id]) && seen.insert(rerun_stories[id]));
     let rerun_s: BTreeSet<i64> = rerun.iter().map(|id| rerun_stories[id]).collect();
     let all: Vec<i64> = stories.iter().chain(rerun_s.iter()).copied().collect();
     let pages = plan::page_ids(&cx.db, &all).await.map_err(step_err)?;
@@ -583,7 +602,7 @@ async fn rerun(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         return Ok(StepOutcome::Skip("nothing to re-execute".into()));
     }
     let args: BTreeMap<i64, Value> = sqlx::query_as::<_, (i64, Value)>(
-        "select job_id, args from jobs where job_id = any($1) and state = 'discarded'",
+        "select job_id, args from jobs where job_id = any($1) and state in ('discarded', 'cancelled')",
     )
     .bind(&ids)
     .fetch_all(&cx.db)
@@ -703,7 +722,13 @@ mod tests {
             Plan::Revalidate
         );
         assert_eq!(plan_for("ai.write", "transient", &a1), Plan::Revalidate);
-        assert_eq!(plan_for("ai.repair", "check_failed", &a1), Plan::Revalidate);
+        let a2 = json!({"step": "A2", "story": "81234"});
+        assert_eq!(plan_for("ai.repair", "check_failed", &a2), Plan::Revalidate);
+        // Frontpage's A8 is an `ai.write` too, but no page.
+        assert_eq!(
+            plan_for("ai.write", "ai_invalid_output", &json!({"step": "A8"})),
+            Plan::Left("prompt")
+        );
         let flip = json!({"mode": "update", "story": "81234"});
         assert_eq!(
             plan_for("ai.write", "ai_invalid_output", &flip),

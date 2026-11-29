@@ -1546,3 +1546,136 @@ async fn salvage_accepts_a_kept_output_without_a_call_and_retries_a_dead_code_jo
     );
     w.finish().await;
 }
+
+/// The output of a run's step, once it is done.
+async fn step_output(w: &World, run: Uuid, step: &str) -> Value {
+    for _ in 0..400 {
+        let out: Option<Value> = sqlx::query_scalar(
+            "select output from run_steps where run_id = $1 and step = $2 and status = 'done'",
+        )
+        .bind(run)
+        .bind(step)
+        .fetch_optional(&w.f.pool)
+        .await
+        .unwrap()
+        .flatten();
+        if let Some(out) = out {
+            return out;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("step {step} of run {run} never finished");
+}
+
+async fn cancel(w: &World, run: &Started) {
+    w.ch.cancel(&run.short_id).await.unwrap();
+    for _ in 0..400 {
+        w.ch.tick().await.unwrap();
+        if w.f
+            .scalar_str(&format!(
+                "select status from runs where run_id = '{}'",
+                run.run_id
+            ))
+            .await
+            == "cancelled"
+        {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    wait_status(&w.f, run.run_id, "cancelled").await;
+}
+
+/// A dead A2 repair, then a later A1 of the same story that completed (a different key, `write:` not
+/// `repair:`): the repair is superseded, so its older output never replaces the newer Copy and the
+/// published page is not sent again.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn salvage_leaves_a_dead_repair_that_a_later_write_of_its_story_superseded() {
+    let w = world().await;
+    let story = w.story.to_string();
+    let repair: i64 = sqlx::query_scalar(
+        "insert into jobs (kind, pool, item_ref, unique_key, args, state, error_class, errors, finished_at)
+         values ('ai.repair', 'ai', $1, 'repair:' || $1, $2, 'discarded', 'ai_invalid_output', $3, now())
+         returning job_id",
+    )
+    .bind(&story)
+    .bind(json!({"step": "A2", "story": story}))
+    .bind(json!([{"class": "ai_invalid_output", "message": "A2 output failed validation: C4"}]))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+    // What Ghost kept from it, which the current validators would pass.
+    let kept = w.root.join("work/ai/kept-repair.json");
+    std::fs::write(&kept, copy("Old repair").to_string()).unwrap();
+    sqlx::query(
+        "insert into ai_calls (at, job_id, step, model, validation, input_file, output_file)
+         values (now(), $1, 'A2', 'm', 'invalid:C4', 'in.json', $2)",
+    )
+    .bind(repair)
+    .bind(kept.to_string_lossy().as_ref())
+    .execute(&w.f.pool)
+    .await
+    .unwrap();
+    let flash = w.start("flash", json!({"keys": [KEY]})).await;
+    wait_status(&w.f, flash.run_id, "succeeded").await;
+    let applied = w.api.applied().len();
+
+    let run = w.start("salvage", json!({})).await;
+    wait_status(&w.f, run.run_id, "succeeded").await;
+    let dead = step_output(&w, run.run_id, "dead").await;
+    assert_eq!(dead["revalidate"], json!([]), "{dead}");
+    assert_eq!(dead["left"][0]["job_id"], json!(repair), "{dead}");
+    assert_eq!(
+        w.f.scalar_str(&format!("select state from jobs where job_id = {repair}"))
+            .await,
+        "discarded"
+    );
+    let stored = news_proof::work::load(&Work::new(w.root.join("work")), &story).unwrap();
+    assert_eq!(stored.copy["headline"], "Written");
+    assert_eq!(
+        w.f.scalar_str("select status || ':' || version::text from pages")
+            .await,
+        "published:1"
+    );
+    assert_eq!(w.api.applied().len(), applied, "nothing sent again");
+    w.finish().await;
+}
+
+/// A dead job a Salvage run moved in, cancelled with that run while it waited, stays on the dead list:
+/// the next Salvage lists it again.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_dead_job_cancelled_with_its_salvage_run_is_listed_by_the_next() {
+    let w = world().await;
+    // In a pool no worker here serves, so the re-run stays live until the cancel.
+    let job: i64 = sqlx::query_scalar(
+        "insert into jobs (kind, pool, args, state, error_class, errors, finished_at)
+         values ('story.detect', 'docling', '{}', 'discarded', 'transient', $1, now())
+         returning job_id",
+    )
+    .bind(json!([{"class": "transient", "message": "db busy"}]))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+    let first = w.start("salvage", json!({})).await;
+    let mine = format!(
+        "select state || ':' || (run_id = '{}')::text from jobs where job_id = {job}",
+        first.run_id
+    );
+    for _ in 0..400 {
+        if w.f.scalar_str(&mine).await == "available:true" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(w.f.scalar_str(&mine).await, "available:true");
+    cancel(&w, &first).await;
+    assert_eq!(w.f.scalar_str(&mine).await, "cancelled:true");
+
+    let second = w.start("salvage", json!({})).await;
+    let dead = step_output(&w, second.run_id, "dead").await;
+    assert_eq!(dead["retry"], json!([job]), "{dead}");
+    cancel(&w, &second).await;
+    w.finish().await;
+}
