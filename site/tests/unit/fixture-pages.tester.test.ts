@@ -1,0 +1,442 @@
+// Component tester's checks on the seven fixture pages of #17 (news-component-testing; Development Plan 3.5), on the
+// bundles Plate rendered into pipeline/fixtures/pages/<page>/. No build and no browser: the bundle's own files.
+//   Data fidelity  every figure on the page traces to data.json by value: the popover's full value is a data point
+//                  exactly, the figure next to it is that point rounded, every [data-ref] (cited figures, key figures,
+//                  table cells, chart rows) shows its own point, the chart CSVs hold the points as published, and no
+//                  digit is left in the text that is not a reference's value, a period, a context line or a quote.
+//   Source data    data.json's points are the recorded source files' values at their locators (SEC XBRL facts, BLS,
+//                  World Bank and Bank of Canada JSON), so no number was typed between the source and the page.
+//   Sources panel  every source cited is listed once, every #source- link lands, every link is https.
+//   Copy           the Copy's strings (page.oui, title, summary, fly title) hold no digit outside a {ref}.
+//   Formatting     true minus, dates and fiscal periods as design/content-style.md writes them, currency symbols.
+// Defects found are `it.fails` with their finding id (src/../pipeline/fixtures/SIGNOFF.md): fixing one flips the test
+// to a failure, so the fixer turns it into a plain `it`.
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { JSDOM } from "jsdom";
+import { describe, expect, it } from "vitest";
+import { repoRoot } from "../support/tokens";
+
+const PAGES_DIR = join(repoRoot, "pipeline", "fixtures", "pages");
+const CONNECTOR_FIXTURES = join(repoRoot, "cli", "crates", "news-connectors", "tests", "fixtures");
+const PAGES = ["earnings", "explainer", "macro-release", "major-report", "news-story", "policy-decision", "science"];
+
+interface Point {
+  label: string;
+  value: string | null;
+  value_text?: string | null;
+  unit: string;
+  currency: string | null;
+  period: string;
+  source: string;
+  locator?: Record<string, unknown>;
+}
+interface Derived {
+  label: string;
+  value: string;
+  unit: string;
+  currency: string | null;
+}
+interface PageData {
+  points: Record<string, Point>;
+  derived: Record<string, Derived>;
+  periods: Record<string, { label: string }>;
+  context: Record<string, { text: string }>;
+  quotes: Record<string, { text: string; source: string }>;
+  series: Record<string, { points: { period: string; point: string | null }[] }>;
+}
+interface Sources {
+  sources: Record<string, { title: string; url: string; publisher: string; retrieved_at: string; short: string }>;
+}
+
+const read = (page: string, file: string) => readFileSync(join(PAGES_DIR, page, file), "utf8");
+const json = <T>(page: string, file: string) => JSON.parse(read(page, file)) as T;
+const dom = (page: string) => new JSDOM(read(page, "index.html")).window.document;
+
+/** Every value a reference can show: data points and derived values, by id. */
+function values(data: PageData): Map<string, { label: string; value: number; unit: string; currency: string | null }> {
+  const out = new Map<string, { label: string; value: number; unit: string; currency: string | null }>();
+  for (const [id, p] of Object.entries(data.points)) {
+    if (p.value !== null) out.set(id, { label: p.label, value: Number(p.value), unit: p.unit, currency: p.currency });
+  }
+  for (const [id, d] of Object.entries(data.derived)) {
+    out.set(id, { label: d.label, value: Number(d.value), unit: d.unit, currency: d.currency });
+  }
+  return out;
+}
+
+const SCALE: Record<string, number> = { trn: 1e12, bn: 1e9, m: 1e6, k: 1e3 };
+
+/**
+ * A figure as the page shows it ("$391.0bn", "−$210.4bn", "4.1%", "337.511", "29,298,013,000,000 current US$") read
+ * back to a number and the step its last digit stands for. Null when the text holds no figure. Written here, apart
+ * from site/src/format, so the check does not trust the code it checks.
+ */
+function readFigure(text: string): { value: number; step: number; sign: -1 | 1 } | null {
+  const t = text.replace(/\u00a0/g, " ").trim();
+  // The first figure in the text: "Down 0.1 points on September 2026" reads as 0.1.
+  const m =
+    /(?<![\w.])([−+-])?\s*(?:[A-Z]{0,2}\$|[€£¥₹₩])?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*(trn|bn|m|k)?(?![a-z])/.exec(
+      t,
+    );
+  if (!m) return null;
+  const [, signText, whole, frac = "", suffix] = m;
+  const scale = suffix ? SCALE[suffix] : 1;
+  const value = Number(`${whole.replace(/,/g, "")}.${frac || "0"}`) * scale;
+  return { value, step: 10 ** -frac.length * scale, sign: signText === "−" || signText === "-" ? -1 : 1 };
+}
+
+/** The shown figure is the point rounded to the digits shown (half a step either way), sign aside. */
+function expectRoundedFrom(shown: string, value: number, where: string) {
+  const f = readFigure(shown);
+  expect(f, `${where}: "${shown}" is a figure`).not.toBeNull();
+  if (!f) return;
+  expect(Math.abs(f.value - Math.abs(value)), `${where}: "${shown}" is ${value} rounded`).toBeLessThanOrEqual(
+    f.step / 2 + Math.abs(value) * 1e-12,
+  );
+}
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+/** "2026-10-29" as "29 October 2026" (content-style.md, full dates); anything else unchanged. */
+function longDate(label: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : label;
+}
+/** "2026-10-29" as "29 Oct 2026" (short dates in tables, lists and axes). */
+function shortDate(label: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : label;
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Text of an element without its popover panels (the trigger's own figure). */
+function ownText(el: Element): string {
+  const copy = el.cloneNode(true) as Element;
+  for (const p of copy.querySelectorAll("[popover]")) p.remove();
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+describe.each(PAGES)("fixture page %s", (page) => {
+  const data = json<PageData>(page, "data.json");
+  const sources = json<Sources>(page, "sources.json");
+  const meta = json<{ title: string; summary: string; fly_title: string; data_ids: string[] }>(page, "meta.json");
+  const doc = dom(page);
+  const article = doc.querySelector("article");
+  const vals = values(data);
+
+  it("has one article with a headline, standfirst and sources panel", () => {
+    expect(article).not.toBeNull();
+    expect(doc.querySelectorAll("article h1")).toHaveLength(1);
+    expect(doc.querySelector("article .text-standfirst")).not.toBeNull();
+    expect(doc.querySelector("article .article__sources")).not.toBeNull();
+  });
+
+  it("every source popover's full value is a data point exactly, and its trigger shows that point rounded", () => {
+    const panels = [...doc.querySelectorAll("article [popover].popover")].filter((p) =>
+      p.querySelector(".popover__value"),
+    );
+    for (const panel of panels) {
+      const full = panel.querySelector(".popover__value")?.textContent ?? "";
+      const line = panel.querySelector(".popover__line")?.textContent ?? "";
+      const f = readFigure(full);
+      expect(f, `popover value "${full}"`).not.toBeNull();
+      if (!f) continue;
+      // The point whose label opens the popover's first line and whose value is the full value (sign as published).
+      const match = [...vals.entries()].filter(
+        ([, v]) => line.startsWith(v.label) && Math.abs(Math.abs(v.value) - f.value) <= f.step / 2,
+      );
+      expect(match.length, `"${full}" (${line}) is a value in data.json`).toBeGreaterThan(0);
+      const trigger = doc.querySelector(`[popovertarget="${panel.id}"]`);
+      expect(trigger, `trigger of ${panel.id}`).not.toBeNull();
+      if (trigger && match[0]) expectRoundedFrom(ownText(trigger), match[0][1].value, `trigger of ${panel.id}`);
+    }
+  });
+
+  it("every element with a data-ref shows its own reference's value", () => {
+    for (const el of doc.querySelectorAll("article [data-ref]")) {
+      const ref = el.getAttribute("data-ref") ?? "";
+      if (ref.startsWith("pd_")) {
+        // The period's label, or, for a dated label, the date as content-style.md writes it (chart events: "29 Oct
+        // 2026"). Whether an ISO label may be shown at all is FP-2, below.
+        const label = data.periods[ref]?.label ?? "";
+        expect(ownText(el), ref).toMatch(
+          new RegExp(`(${escapeRe(label)}|${escapeRe(longDate(label))}|${escapeRe(shortDate(label))})$`),
+        );
+        continue;
+      }
+      if (ref.startsWith("sr_")) {
+        // A sparkline: its name gives the series' first and last values ("… 3.7% to 4.1%").
+        const series = data.series[ref];
+        expect(series, `${ref} is in data.json`).toBeDefined();
+        const ends = (el.getAttribute("aria-label") ?? "").split(":").pop()?.split(" to ") ?? [];
+        const pts = (series?.points ?? []).filter((p) => p.point);
+        expect(ends).toHaveLength(2);
+        expectRoundedFrom(ends[0], Number(data.points[pts[0].point as string].value), `${ref} first`);
+        expectRoundedFrom(ends[1], Number(data.points[pts[pts.length - 1].point as string].value), `${ref} last`);
+        continue;
+      }
+      if (ref.startsWith("cx_")) {
+        expect(data.context[ref], `${ref} is in data.json`).toBeDefined();
+        expect(ownText(el)).toContain(data.context[ref]?.text);
+        continue;
+      }
+      if (ref.startsWith("q_")) {
+        expect(data.quotes[ref], `${ref} is in data.json`).toBeDefined();
+        expect(ownText(el).replace(/\s+/g, " ")).toContain(data.quotes[ref]?.text.replace(/\s+/g, " "));
+        continue;
+      }
+      const v = vals.get(ref);
+      expect(v, `${ref} is in data.json`).toBeDefined();
+      if (!v) continue;
+      // A period next to the figure ("October 2026 4.1%") is the period's label, not the figure.
+      let text = ownText(el);
+      for (const p of Object.values(data.periods)) text = text.split(p.label).join(" ").trim();
+      // Chart marks (bars, column fills) carry no text: their values are the island rows, checked below.
+      if (text === "" && /bar-chart__bar|column-chart__fill/.test(el.getAttribute("class") ?? "")) continue;
+      // Column labels are scaled to the chart's unit: FP-4, below.
+      if (el.matches(".column-chart__value")) continue;
+      expectRoundedFrom(text, v.value, ref);
+      // A change word agrees with the sign of the value it reports.
+      if (/^Up\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeGreaterThan(0);
+      if (/^Down\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeLessThan(0);
+      if (/^Unchanged\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBe(0);
+    }
+  });
+
+  it("every chart row an island draws shows its own data point", () => {
+    for (const island of doc.querySelectorAll("article [data-island][data-props]")) {
+      const props = JSON.parse(island.getAttribute("data-props") ?? "{}") as {
+        rows?: { ref?: string; value?: string }[];
+      };
+      for (const row of props.rows ?? []) {
+        if (!row.ref || !row.value) continue;
+        const v = vals.get(row.ref);
+        expect(v, `${row.ref} is in data.json`).toBeDefined();
+        if (v) expectRoundedFrom(row.value, v.value, `chart row ${row.ref}`);
+      }
+    }
+  });
+
+  it("every chart CSV holds data.json's values as published", () => {
+    let dir: string[] = [];
+    try {
+      dir = readdirSync(join(PAGES_DIR, page, "charts")).filter((f) => f.endsWith(".csv"));
+    } catch {
+      return; // no charts on this page
+    }
+    const published = new Set(
+      [...Object.values(data.points)].flatMap((p) => [p.value, p.value_text].filter((v): v is string => !!v)),
+    );
+    for (const v of Object.values(data.derived)) published.add(v.value);
+    for (const file of dir) {
+      const rows = read(page, `charts/${file}`).trim().split(/\r?\n/).slice(1);
+      expect(rows.length, file).toBeGreaterThan(0);
+      for (const row of rows) {
+        // The last fields are values; labels may be quoted and hold commas.
+        const cells =
+          row.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((c) => c.replace(/,$/, "").replace(/^"|"$/g, "")) ?? [];
+        for (const cell of cells.slice(1).filter((c) => /^-?\d/.test(c))) {
+          expect(published.has(cell), `${file}: ${cell} is a value in data.json`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("no digit is left in the page's text that is not a reference's value, a period, a context line or a quote", () => {
+    const copy = article?.cloneNode(true) as Element;
+    // Code-made places: figures with a reference, their popovers, charts and tables (checked above), the sources
+    // panel (dates from sources.json, checked below).
+    for (const el of copy.querySelectorAll(
+      "[popover], [data-ref], .source-ref, .cited, figure, .article__sources, svg, .key-figure__figure",
+    )) {
+      el.remove();
+    }
+    let rest = (copy.textContent ?? "").replace(/\s+/g, " ");
+    const allowed = [
+      ...Object.values(data.periods).map((p) => p.label),
+      ...Object.values(data.context).map((c) => c.text),
+      ...Object.values(data.quotes).map((q) => q.text.replace(/\s+/g, " ")),
+    ].sort((a, b) => b.length - a.length);
+    for (const s of allowed) rest = rest.split(s).join(" ");
+    expect(rest.match(/\S*\d\S*/g) ?? [], "digits not from a reference").toEqual([]);
+  });
+
+  it("the sources panel lists every cited source once, and every #source- link lands on it", () => {
+    const listed = [...doc.querySelectorAll(".article__source-list > li")].map((li) => li.id.replace(/^source-/, ""));
+    expect(new Set(listed).size, "each source once").toBe(listed.length);
+    for (const id of listed) expect(sources.sources[id], `${id} is in sources.json`).toBeDefined();
+    const cited = new Set([
+      ...meta.data_ids.map((id) => data.points[id]?.source).filter(Boolean),
+      ...Object.values(data.quotes).map((q) => q.source),
+    ]);
+    for (const id of cited) expect(listed, `cited source ${id} is listed`).toContain(id);
+    for (const a of doc.querySelectorAll('article a[href^="#"]')) {
+      const target = a.getAttribute("href")?.slice(1) ?? "";
+      expect(doc.getElementById(target), `#${target} exists`).not.toBeNull();
+    }
+    for (const li of doc.querySelectorAll(".article__source-list > li")) {
+      const src = sources.sources[li.id.replace(/^source-/, "")];
+      expect(li.querySelector("a")?.getAttribute("href")).toBe(src?.url);
+      expect(li.textContent).toContain(src?.publisher);
+    }
+  });
+
+  it("every link off the page is https; the rest are the bundle's own chart downloads", () => {
+    for (const a of doc.querySelectorAll("article a[href]")) {
+      const href = a.getAttribute("href") ?? "";
+      if (href.startsWith("#")) continue;
+      if (/^charts\/[a-z0-9-]+\.(csv|json)$/.test(href)) {
+        readFileSync(join(PAGES_DIR, page, href)); // the file is in the bundle
+        continue;
+      }
+      expect(href, "https link").toMatch(/^https:\/\//);
+    }
+  });
+
+  it("the document title is the headline, and the description the standfirst", () => {
+    const h1 = ownText(doc.querySelector("article h1") as Element);
+    expect(doc.title).toBe(h1);
+    const standfirst = ownText(doc.querySelector("article .text-standfirst") as Element);
+    expect(doc.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(standfirst);
+  });
+
+  it("the Copy has no digit outside a reference", () => {
+    const strings = [...read(page, "page.oui").matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+    for (const s of [...strings, meta.title, meta.summary, meta.fly_title]) {
+      const bare = s
+        .replace(/https:\/\/\S+/g, "")
+        .replace(/\{[a-z]+_[a-z0-9_]+\}/g, "")
+        .replace(/\b(dp|dv|sr|pd|q|cx)_[a-z0-9_]+\b/g, "");
+      expect(bare, `"${s}"`).not.toMatch(/\d/);
+    }
+  });
+
+  it("negative figures use the true minus sign, never a hyphen", () => {
+    const text = ownText(article as Element);
+    expect(text.match(/(^|[\s(])-\$?\d/g) ?? []).toEqual([]);
+  });
+});
+
+/** Visible text of an article without its tables (tables use short dates by design). */
+const proseText = (page: string) => {
+  const copy = dom(page).querySelector("article")?.cloneNode(true) as Element;
+  for (const el of copy.querySelectorAll("[popover], table, [data-props]")) el.remove();
+  return (copy.textContent ?? "").replace(/\s+/g, " ");
+};
+
+describe("dates and periods as design/content-style.md writes them", () => {
+  // "Full dates: day month year, no comma: 1 November 2024"; "Fiscal periods as the company labels them. Apple:
+  // 'fiscal 2024'". An ISO date or interval is never shown to a reader.
+  const clean = PAGES.filter((p) => p !== "earnings" && p !== "policy-decision");
+  it.each(clean)("%s shows no ISO date", (page) => {
+    expect(proseText(page).match(/\d{4}-\d{2}-\d{2}/g) ?? []).toEqual([]);
+  });
+  // FP-1: earnings shows its fiscal year as "2023-10-01/2024-09-28" (headline popovers, standfirst, prose, chart
+  // subtitles, table head) where content-style.md asks for "fiscal 2024".
+  it.fails("FP-1 earnings shows its fiscal year as Apple labels it, not an ISO interval", () => {
+    expect(proseText("earnings").match(/\d{4}-\d{2}-\d{2}/g) ?? []).toEqual([]);
+    expect(proseText("earnings")).toContain("fiscal 2024");
+  });
+  // FP-2: policy-decision shows "2025-10-30", "2026-10-29", "since 2023-07-13" (standfirst, decision, context line,
+  // timeline, chart subtitle) where content-style.md asks for "30 October 2025".
+  it.fails("FP-2 policy-decision shows its dates as day month year", () => {
+    expect(proseText("policy-decision").match(/\d{4}-\d{2}-\d{2}/g) ?? []).toEqual([]);
+  });
+});
+
+describe("currency figures carry their currency", () => {
+  // content-style.md, Currencies: a money figure always shows its currency. The World Bank's indicator is in current
+  // US dollars ("current US$"), but data.json's point has currency null, so the page shows "30.8trn" with no "$".
+  it.fails("FP-3 major-report shows America's GDP as a dollar figure", () => {
+    const h1 = dom("major-report").querySelector("article h1")?.textContent ?? "";
+    expect(h1).toMatch(/\$30\.8trn/);
+  });
+  it("earnings shows US dollar figures with $", () => {
+    expect(dom("earnings").querySelector("article h1")?.textContent).toMatch(/\$93\.7bn.*\$391\.0bn/);
+  });
+});
+
+describe("the fixed base of an article page", () => {
+  // design/layout.md, "Page templates": every article page shows fly title, headline, standfirst, byline, "Data as
+  // of", categories, key figures, sources panel, "Report an error", Markdown and JSON links. ADR 0013: "The byline,
+  // 'Data as of', the sources list and the disclaimer are code's". The rendered bundles carry the fly title, headline,
+  // standfirst, sources and disclaimer, but no byline, "Data as of" (PageMeta) or links to the page's Markdown and
+  // JSON, on any of the seven pages.
+  it.fails.each(PAGES)('FP-6 %s shows the byline and "Data as of" under the standfirst', (page) => {
+    const head = dom(page).querySelector("article .article__head")?.textContent ?? "";
+    expect(head).toMatch(/Data as of \d{1,2} [A-Z][a-z]+ \d{4}/);
+  });
+});
+
+describe("chart labels state their scale", () => {
+  // content-style.md: "The unit appears once, in the subtitle; axis ticks then carry bare numbers." The major-report
+  // column chart labels its columns "23.7" … "30.8" and its axis "10 20 30 40" (trillions of US dollars), but the
+  // subtitle says only "GDP, current US$, 2021 to 2025": read as written, GDP was 23.7 dollars.
+  it.fails("FP-4 major-report: a column label scaled away from the data names its scale in the subtitle", () => {
+    const doc = dom("major-report");
+    const data = json<PageData>("major-report", "data.json");
+    const figure = doc.querySelector("figure:has(.column-chart__value)") as Element;
+    const subtitle = figure.querySelector(".figure-frame__subtitle")?.textContent ?? "";
+    for (const label of figure.querySelectorAll(".column-chart__value[data-ref]")) {
+      const value = Number(data.points[label.getAttribute("data-ref") as string].value);
+      const shown = readFigure(label.textContent ?? "");
+      const scaled = shown && Math.abs(shown.value - value) > shown.step;
+      if (scaled) expect(subtitle, `"${label.textContent}" for ${value}`).toMatch(/trillion|trn|billion|bn|million/);
+    }
+  });
+});
+
+describe("data.json's points are the recorded source files' values", () => {
+  /** `$.a.b[0]['c']` on a parsed JSON value. Only the path forms the locators use. */
+  function at(root: unknown, path: string): unknown {
+    let cur: unknown = root;
+    for (const m of path.slice(1).matchAll(/\.([A-Za-z_$][\w$-]*)|\[(\d+)\]|\['([^']+)'\]/g)) {
+      const key = m[1] ?? m[3] ?? Number(m[2]);
+      cur = (cur as Record<string | number, unknown>)?.[key];
+    }
+    return cur;
+  }
+  // The recorded file each source's points were parsed from (cli/crates/news-fixer/tests/fixture_pages.rs).
+  const RECORDED: Record<string, string> = {
+    src_bls_cpi: "bls/CUUR0000SA0.json",
+    src_bls_cps: "bls/LNS14000000.json",
+    src_bls_ces: "bls/CES0000000001.json",
+    src_boc_rate: "boc-valet/B114039-history.json",
+    src_wb_wdi: "worldbank/GDP.USA-history.json",
+  };
+  const SEC = JSON.parse(readFileSync(join(repoRoot, "site/tests/support/sec/aapl-fy2024-companyfacts.json"), "utf8"));
+  const cases = PAGES.flatMap((page) =>
+    Object.entries(json<PageData>(page, "data.json").points).map(([id, p]) => [page, id, p] as const),
+  );
+  it.each(cases)("%s %s", (_page, id, p) => {
+    if (p.source === "src_aapl_10k") {
+      // SEC companyfacts as recorded (site/tests/support/sec/), which the Fixer test puts back in the API's shape.
+      const fact = SEC.facts[String(p.locator?.tag)];
+      expect(fact, `${p.locator?.tag} in the recorded companyfacts`).toBeDefined();
+      expect(String(fact.val), id).toBe(p.value);
+      expect(p.locator?.accn).toBe(SEC.accn);
+      return;
+    }
+    const file = RECORDED[p.source];
+    expect(file, `a recorded file for ${p.source}`).toBeDefined();
+    const raw = JSON.parse(readFileSync(join(CONNECTOR_FIXTURES, file), "utf8"));
+    const path = String(p.locator?.path ?? "");
+    const recorded = at(raw, path);
+    expect(recorded, `${id}: something at ${path}`).not.toBeUndefined();
+    // As published: the same digits (BLS and Valet send strings, the World Bank a number).
+    expect(String(recorded), `${id} at ${path}`).toBe(p.value_text ?? p.value);
+  });
+});
