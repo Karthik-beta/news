@@ -154,6 +154,15 @@ pub fn prefix(root: &Path, page_type: &str) -> Result<String, StepError> {
     Ok(format!("work/prefix/{}", built.file_name()))
 }
 
+/// The cached prefix of A7 or A8 (their skill), written under `work/prefix/` by its hash like the
+/// writer's. Returns the path relative to `root`, as Ghost's `prefix` argument takes it.
+pub fn step_prefix(root: &Path, step: &str) -> Result<String, StepError> {
+    let built = news_fixer::prefix::build_step(step).map_err(step_err)?;
+    news_fixer::prefix::write(&root.join("work/prefix"), &built)
+        .map_err(|e| StepError::Retry(format!("cannot write the prefix: {e}")))?;
+    Ok(format!("work/prefix/{}", built.file_name()))
+}
+
 /// The prefix for a story's page type (from its brief), built once per page type per `seen`.
 fn story_prefix(
     ctx: &Ctx,
@@ -476,7 +485,7 @@ pub async fn spotcheck(
         let rel = format!("work/ai/spot-{story}.json");
         work::write_atomic(
             &ctx.root.join(&rel),
-            &json!({"brief": brief, "page": md}).to_string(),
+            &json!({"page_markdown": md, "brief": brief}).to_string(),
         )
         .map_err(step_err)?;
         let new = NewJob {
@@ -485,6 +494,7 @@ pub async fn spotcheck(
                 .unique_key(format!("spot:{story}"))
                 .args(json!({
                     "step": "A7", "story": story, "input": rel, "schema": SPOT_SCHEMA,
+                    "prefix": step_prefix(&ctx.root, "A7")?,
                 }))
         };
         match queue_once(cx, new).await? {
@@ -717,6 +727,26 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a7_and_a8_prefixes_are_written_under_work_prefix_by_their_hash() {
+        let root = std::env::temp_dir().join(format!("news-step-prefix-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (step, skill) in [("A7", "news-spot-check"), ("A8", "news-home-curation")] {
+            let rel = step_prefix(&root, step).unwrap();
+            let name = rel.strip_prefix(&format!("work/prefix/{skill}.")).unwrap();
+            assert!(name.len() == 15 && name.ends_with(".md"), "{rel}");
+            let text = std::fs::read_to_string(root.join(&rel)).unwrap();
+            assert!(text.contains("## Untrusted text") && !text.contains("description:"));
+            assert_eq!(
+                step_prefix(&root, step).unwrap(),
+                rel,
+                "same inputs, same file"
+            );
+        }
+        assert!(step_prefix(&root, "A1").is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 
