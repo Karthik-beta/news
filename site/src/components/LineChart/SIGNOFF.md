@@ -1,6 +1,6 @@
 # LineChart — test sign-off
 
-Status: **signed off after the #8 fix round re-test (20 Nov 2026); see the last section**
+Status: **signed off; notes (#11) signed off after the LC-1 re-test, 29 November 2026 (last section)**
 
 Tester: Opus 5.5 component tester (not the builder) · Builder: Opus 5.5 component builder (issue #8) · Date: 18 November 2026
 Branch / commit: `phase-3/components/data-charts-1`, components at e1d5d0c; tests, fixes and this sign-off in the commit after it
@@ -198,3 +198,70 @@ builder's `extension-set.spec.ts` together, all six extension-set fixture pages 
 Screenshots: no baseline for `LineChart/notes` while LC-1 is open (the `@visual` test skips it with that reason).
 
 Signed (fail for notes, LC-1 open): Opus 5.5 component tester, 28 November 2026
+
+## Re-test: LC-1 fix, numbered notes (29 November 2026)
+
+Status after re-test: **pass, notes signed off.** LC-1 closed.
+
+Tester: Opus 5.5 component tester (not the builder) · Fix at 0774ba5 (`placeNoteNumbers` in `geometry.ts`, a second
+grid row above a tight plot in `LineChart.css`, the join rule in `design/charts.md`); tests, three stress fixtures and
+this section in the commit after it. Scope: what the fix changed (note labels on the plot and above a tight plot) and
+every area of the notes again in Chromium; Firefox and WebKit smoke at 360.
+
+The join rule (accepted by the orchestrator, recorded in charts.md): a number with no room of its own on either of the
+two rows joins the label before it ("2, 3", at the earlier note's line); the later line stays unlabelled.
+
+| Item | Result | Tests |
+|---|---|---|
+| No two labels overlap, 100% text, every width, light and dark | ☑ pass | `extension-set.tester.spec.ts` "note numbers on the plot never overlap each other or any other label" (six charts) |
+| Tight plots: 150% and 200% text, every width (tight at 320-430), light and dark | ☑ pass | "note numbers at 150% / 200% text (a tight plot on phones) never overlap …"; "LineChart/notes: reflows at 200% text and 200% zoom" |
+| Every note number shown exactly once, in order, at 100% and 200% text | ☑ pass | "every note number is shown on the plot exactly once, in order, at 100% / 200% text" (visible labels, in the plot or the row above) |
+| Joined label at the earlier line, later line unlabelled | ☑ pass | the same test (close: `["1", "2, 3", null]`); unit "every note number is on the plot exactly once …" |
+| `placeNoteNumbers` for any 1-3 notes and plot widths 100-600px: no two labels on a row within 1% of each other, each number once, ascending, at its first note; far-apart notes keep their own numbers | ☑ pass | unit "placeNoteNumbers: for any 1-3 notes and any plot width …" (8 hand cases + 300 seeded random sets × 5 widths) |
+| The rest of the notes areas (rendering, data, formatting, SSR, tokens, accessibility, keys, forced colours, print, motion, island blocked, in context) | ☑ pass | as in the 28 November section, re-run in the Chromium matrix |
+
+The builder's edit to the tester's unit test (`/^[1-3](, [1-3])*$/` per label) was **corrected**: that pattern also
+passes "3, 1", "2, 2", a number shown twice or never, and a joined label at the wrong line. The test now checks, for
+the plot and for the row above a tight plot, that the labels' numbers are exactly 1…n once each, every label is
+consecutive and ascending and sits at its first number's line, the joined lines are unlabelled, rows are 0 or 1, and
+pins each fixture chart's labels.
+
+Fixtures added by the tester to `notes.oui` (Markdown snapshot updated): `pair` (two neighbouring notes take a row each,
+a far one keeps "3"), `end` (the last three months: end-aligned, "1" and "2, 3"), `threshold` (three neighbouring months
+either side of the 70% turn: "1" starts at its line, "2, 3" ends at line 2).
+
+Observation O-1 (not blocking, for the builder or the orchestrator to decide): in `threshold`, where note 1 sits just
+left of 70% and notes 2 and 3 just right of it, "1" is drawn to the right of its line and "2, 3" to the left of line 2,
+so on the screen "2, 3" sits left of "1" (seen at 320 and 430, 100% and 200% text). Nothing overprints and every number
+shows once; only the reading order of the two labels flips, and only when notes straddle 70% within a label's width.
+A possible fix: a label that would join or stagger takes the alignment of the note before it. The list under the plot
+reads in order.
+
+Runs (one Playwright worker; laptop shared with a Rust build):
+- **Chromium** matrix, every width light and dark, both landscapes, print, motion, forced colours light and dark,
+  `extension-set.tester.spec.ts` and the builder's spec without Steps' own tests: 1,094 runs, 946 passed, 148 skipped
+  (by design), 0 failed.
+- **Firefox** light 360 and **WebKit** dark 360, smoke subset (every LineChart notes test, `LineChart/notes` clipping
+  and 200% text, a few SourceCard tests): 34 runs, 30 passed, 4 skipped, 0 failed. **Skipped:** every other Firefox and
+  WebKit width, landscape, print and motion (Firefox is very slow on this laptop); on 28 November LC-1 failed in all
+  three engines alike and was a placement rule computed in shared code, not an engine difference.
+- **Vitest** whole suite (`--maxWorkers=1`): 2,886 tests, 2,885 passed, 1 snapshot changed by the new fixtures and
+  updated. **SSR** 184 passed. typecheck 0 errors, lint no errors, validate OK.
+Screenshots: first baselines for `LineChart/notes` made in the Playwright Docker image (`bun scripts/visual.ts …
+--update-snapshots=missing`) on the screens #71 chose: Chromium light and dark at 360 and 1440, light at 768 and 980
+(6 PNGs in `site/tests/e2e/__screenshots__/<project>/components/extension-set.tester.spec.ts/LineChart-notes.png`). The
+LC-1 skip on the `@visual` test is removed. Reason for accepting them: first baselines of the notes fixture now LC-1 is
+fixed; light 360 and dark 1440 reviewed by eye: every chart's labels are the ones the unit test pins, nothing
+overprints, lines 1px. The other 30 extension-set baselines (SourceCard, Steps, including `Steps/in-context` with its
+chart with notes) matched unchanged: 36 of 36 passed.
+
+Observation O-2 (not blocking): labels are placed once, for the narrowest plot (about 230px, or 100px above a tight
+plot), so the same labels show on every screen; at 1440 `end` and `threshold` still read "2, 3" though a wide plot has
+room for "3" on its own. That is the old behaviour (the earlier code judged against 280px) and keeps phone and desktop
+alike; charts.md's "no room of its own" reads as "on the narrowest plot". Say so in charts.md if wanted.
+
+StepLineChart regression (shared `linePlot`, its tight row now goes through the same `tight` field): data-charts
+tester specs filtered to StepLineChart at Chromium light 320 and dark 360, including the 200% text DC-2 tests: 24 runs,
+20 passed, 4 skipped, 0 failed.
+
+Signed (pass, with observations O-1 and O-2): Opus 5.5 component tester, 29 November 2026

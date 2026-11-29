@@ -7,7 +7,13 @@
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import type { z } from "zod/v4";
-import { type ChartNote, lineChartData, linePlot, numberedNotes } from "../../src/components/LineChart/geometry";
+import {
+  type ChartNote,
+  lineChartData,
+  linePlot,
+  numberedNotes,
+  placeNoteNumbers,
+} from "../../src/components/LineChart/geometry";
 import lineChartSpec from "../../src/components/LineChart/spec";
 import sourceCardSpec from "../../src/components/SourceCard/spec";
 import stepsSpec from "../../src/components/Steps/spec";
@@ -177,6 +183,21 @@ describe("SourceCard", () => {
     });
     expect(md).toContain("Primary. Filing, Apple Inc.\n");
     expect(md).not.toContain("..");
+  });
+
+  // SC-1 re-test: the shared sentence() closes the meta sentence however the record ends.
+  it.each([
+    ["Apple Inc.", null, "Primary. Filing, Apple Inc."],
+    ["Apple Inc.", "2024-11-01", "Primary. Filing, Apple Inc., published 1 November 2024."],
+    ["Yahoo!", null, "Primary. Filing, Yahoo!"],
+    ["Who? Ltd", null, "Primary. Filing, Who? Ltd."],
+    ["Trailing space  ", null, "Primary. Filing, Trailing space."],
+    ["Test Publisher", null, "Primary. Filing, Test Publisher."],
+  ])("Markdown meta sentence for publisher %j, published %j, ends with one stop", (publisher, published_at, want) => {
+    const { md } = render(`root = Page([c])\nc = SourceCard("src_test_card")`, {
+      sources: { src_test_card: { ...SOURCE, type: "filing", publisher, published_at } },
+    });
+    expect(md.split("\n")).toContainEqual(want);
   });
 
   // Accepted (SIGNOFF.md): a preprint's badge and its type both say Preprint, the same as in the sources panel.
@@ -409,18 +430,111 @@ describe("LineChart notes", () => {
     expect(withNotes.doc.querySelector("table")?.outerHTML).toBe(without.doc.querySelector("table")?.outerHTML);
   });
 
-  it('every plot label is a number from 1 to 3, or numbers joined ("2, 3"), in a row the plot draws (row 0 or 1)', () => {
+  // LC-1 fix: a number with no room joins the one before it ("2, 3"). The builder loosened this test to
+  // /^[1-3](, [1-3])*$/, which also passes "3, 1", "2, 2" or a number shown twice or never; the rule is stricter.
+  type Placed = { label: string | null; row: number };
+  /** Every number shown exactly once, labels ascending and consecutive, each at the first note of its group. */
+  const expectEachNumberOnce = (placed: Placed[], where: string) => {
+    const shown: number[] = [];
+    placed.forEach((p, i) => {
+      expect([0, 1], where).toContain(p.row);
+      if (p.label === null) {
+        // An unlabelled line belongs to the label before it.
+        expect(i, `${where}: the first note always has a label`).toBeGreaterThan(0);
+        return;
+      }
+      expect(p.label, where).toMatch(/^[1-3](, [1-3])*$/);
+      const nums = p.label.split(", ").map(Number);
+      // The label sits at its first number's own line; the joined numbers follow it without gaps.
+      expect(nums[0], `${where}: label at the earlier note's line`).toBe(i + 1);
+      nums.forEach((n, k) => {
+        expect(n, `${where}: consecutive`).toBe(i + 1 + k);
+      });
+      for (let k = 1; k < nums.length; k++) expect(placed[i + k]?.label, `${where}: joined line unlabelled`).toBeNull();
+      shown.push(...nums);
+    });
+    expect(shown, `${where}: each number exactly once`).toEqual(placed.map((_, i) => i + 1));
+  };
+
+  it('every note number is on the plot exactly once, alone or joined ("2, 3") at the earlier line, row 0 or 1', () => {
     const f = renderComponentFixture("LineChart", "notes");
     const d = new JSDOM(f.article).window.document;
+    const byChart: Record<string, { plot: (string | null)[]; above: (string | null)[] }> = {};
     for (const island of d.querySelectorAll("[data-island='LineChartPlot']")) {
       const props = JSON.parse(island.getAttribute("data-props") ?? "{}") as {
-        events: { label: string | null; row: number; phone: boolean }[];
+        events: (Placed & { phone: boolean; tight?: Placed | null })[];
       };
-      for (const e of props.events) {
-        // LC-1: a number with no room of its own joins the one before it; that note's line stays unlabelled.
-        if (e.label !== null) expect(e.label).toMatch(/^[1-3](, [1-3])*$/);
-        expect([0, 1]).toContain(e.row);
-        expect(e.phone).toBe(true);
+      const id =
+        island
+          .closest("figure")
+          ?.querySelector("[id$='-title']")
+          ?.id.replace(/-title$/, "") ?? "?";
+      const notes = island.closest("figure")?.querySelectorAll(".line-chart__notes li").length ?? 0;
+      expect(props.events, id).toHaveLength(notes);
+      for (const e of props.events) expect(e.phone).toBe(true);
+      expectEachNumberOnce(props.events, `${id} plot`);
+      // Above a tight plot: the same rule, for the same notes.
+      const above = props.events.map((e) => e.tight ?? { label: null, row: 0 });
+      expectEachNumberOnce(above, `${id} above a tight plot`);
+      byChart[id] = { plot: props.events.map((e) => e.label), above: above.map((e) => e.label) };
+    }
+    expect(byChart).toEqual({
+      cpi: { plot: ["1", "2", "3"], above: ["1", "2", "3"] },
+      close: { plot: ["1", "2, 3", null], above: ["1", "2, 3", null] },
+      odd: { plot: ["1"], above: ["1"] },
+      pair: { plot: ["1", "2", "3"], above: ["1", "2", "3"] },
+      end: { plot: ["1", "2, 3", null], above: ["1", "2, 3", null] },
+      // Either side of the 70% turn: "1" starts at its line, "2, 3" ends at line 2.
+      threshold: { plot: ["1", "2, 3", null], above: ["1", "2, 3", null] },
+    });
+  });
+
+  it("placeNoteNumbers: for any 1-3 notes and any plot width, labels on a row never touch and each number shows once", () => {
+    // A small deterministic generator, so a failure reproduces.
+    let seed = 7;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed / 2 ** 31;
+    };
+    const cases: number[][] = [
+      [0],
+      [100],
+      [0, 0.5],
+      [99.5, 100],
+      [69, 70, 71],
+      [70, 71, 72],
+      [0, 1.7, 3.4],
+      [96.6, 98.3, 100],
+    ];
+    for (let n = 0; n < 300; n++) {
+      const k = 1 + Math.floor(rand() * 3);
+      cases.push(
+        Array.from({ length: k }, () => Math.round(rand() * 1000) / 10)
+          .sort((a, b) => a - b)
+          .filter((x, i, a) => i === 0 || x > (a[i - 1] as number)),
+      );
+    }
+    for (const xs of cases) {
+      for (const px of [100, 160, 230, 320, 600]) {
+        const placed = placeNoteNumbers(xs, px);
+        const where = `[${xs}] at ${px}px`;
+        expectEachNumberOnce(placed, where);
+        const spans = placed.flatMap((p, i) => {
+          if (p.label === null) return [];
+          const x = xs[i] as number;
+          const w = ((p.label.length * 7.5 + 8) / px) * 100;
+          return [{ row: p.row, from: x > 70 ? x - w : x, to: x > 70 ? x : x + w }];
+        });
+        for (const a of spans)
+          for (const b of spans)
+            if (a !== b && a.row === b.row) expect(a.to + 1 < b.from || b.to + 1 < a.from, where).toBe(true);
+        // A lone note, or notes far apart, keep their own numbers.
+        if (xs.every((x, i) => i === 0 || x - (xs[i - 1] as number) > 40)) {
+          expect(
+            placed.map((p) => p.label),
+            where,
+          ).toEqual(xs.map((_, i) => String(i + 1)));
+        }
       }
     }
   });

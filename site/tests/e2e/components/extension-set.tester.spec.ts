@@ -266,7 +266,6 @@ for (const p of PAGES) {
   test(`${p}: matches its screenshot baseline`, { tag: ["@visual", "@smoke"] }, async ({ page }, info) => {
     test.skip(!process.env.NEWS_VISUAL, "screenshots compare only inside the Playwright Docker image");
     test.skip(!hasBaselines(info.project.name), "no baselines on this screen for this engine");
-    test.skip(p === "LineChart/notes", "LC-1 open: no baseline of overlapping note numbers (SIGNOFF.md)");
     await gotoPage(page, url(p));
     await hydrateVisible(page);
     await page.evaluate(() => window.scrollTo(0, 0));
@@ -539,20 +538,63 @@ test.describe("LineChart notes", () => {
   const PATH = url("LineChart/notes");
   const figure = (page: Page, s: string) => page.locator(`figure:has([id="${s}-title"])`);
 
+  const CHARTS = ["cpi", "close", "odd", "pair", "end", "threshold"];
+
+  /** The note numbers a reader sees on the plot (in it, or in the row above a tight plot), each label split. */
+  const shownNumbers = (page: Page, s: string) =>
+    figure(page, s).evaluate((fig) => {
+      const visible = (el: Element) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+      };
+      const labels = [...fig.querySelectorAll(".line-chart__event-label, .line-chart__events-label")].filter(visible);
+      return {
+        labels: labels.map((l) => l.textContent?.trim() ?? ""),
+        notes: fig.querySelectorAll(".line-chart__notes li").length,
+      };
+    });
+
   test("note numbers on the plot never overlap each other or any other label", async ({ page }) => {
     await gotoPage(page, PATH);
     await hydrateVisible(page);
-    for (const s of ["cpi", "close", "odd"]) expect(await collisions(figure(page, s)), s).toEqual([]);
+    for (const s of CHARTS) expect(await collisions(figure(page, s)), s).toEqual([]);
   });
 
-  test("note numbers on a tight plot (200% text) never overlap each other or any other label", {
-    tag: "@zoom",
-  }, async ({ page }) => {
-    await gotoPage(page, PATH);
-    await hydrateVisible(page);
-    await setTextSize(page, 200);
-    for (const s of ["cpi", "close", "odd"]) expect(await collisions(figure(page, s)), s).toEqual([]);
-  });
+  for (const size of [150, 200]) {
+    test(`note numbers at ${size}% text (a tight plot on phones) never overlap each other or any other label`, {
+      tag: "@zoom",
+    }, async ({ page }) => {
+      await gotoPage(page, PATH);
+      await hydrateVisible(page);
+      await setTextSize(page, size);
+      for (const s of CHARTS) expect(await collisions(figure(page, s)), s).toEqual([]);
+    });
+  }
+
+  // LC-1 fix: a number with no room joins the one before it ("2, 3"), so every number still shows, once.
+  for (const size of [100, 200]) {
+    test(`every note number is shown on the plot exactly once, in order, at ${size}% text`, {
+      tag: "@zoom",
+    }, async ({ page }) => {
+      await gotoPage(page, PATH);
+      await hydrateVisible(page);
+      if (size !== 100) await setTextSize(page, size);
+      for (const s of CHARTS) {
+        const { labels, notes } = await shownNumbers(page, s);
+        for (const l of labels) expect(l, s).toMatch(/^[1-3](, [1-3])*$/);
+        const nums = labels.flatMap((l) => l.split(", ").map(Number));
+        expect(nums, `${s}: ${JSON.stringify(labels)}`).toEqual(Array.from({ length: notes }, (_, i) => i + 1));
+      }
+      // The joined label sits at the earlier note's line and the later line has none (the close fixture).
+      const close = figure(page, "close");
+      if (await close.locator(".line-chart__event-label").first().isVisible()) {
+        const events = await close
+          .locator(".line-chart__event")
+          .evaluateAll((els) => els.map((e) => e.querySelector(".line-chart__event-label")?.textContent ?? null));
+        expect(events).toEqual(["1", "2, 3", null]);
+      }
+    });
+  }
 
   test("each note is a 1px ink-3 line at its period and its number is in the list under the plot", async ({
     page,
