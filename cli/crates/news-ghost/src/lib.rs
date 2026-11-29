@@ -45,6 +45,7 @@ pub const KINDS: &[&str] = &[
     "ai.storymatch",
     "ai.condense",
     "ai.spotcheck",
+    "ai.judge",
 ];
 
 /// A call that has not finished by now is killed and retried (`transient`): well inside the AI lease
@@ -214,6 +215,7 @@ pub fn default_step(kind: &str) -> Option<&'static str> {
         "ai.storymatch" => "A4",
         "ai.condense" => "A5",
         "ai.spotcheck" => "A7",
+        "ai.judge" => "A12",
         _ => return None,
     })
 }

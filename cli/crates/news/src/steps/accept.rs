@@ -7,6 +7,9 @@
 //!   the brief it was given (`args.input`) and never stored: Ghost keeps the output file, which the job's
 //!   result names, and Audit scores it.
 //! * A7 (spot check): the verdict and issues shape; the step reads the file Ghost kept.
+//! * A12 (an Audit judge, #19): checked by `news_critic::judges::parse` against the judge the job names,
+//!   then written to `judge_verdicts` under A12's model. A reply of any other shape is refused and writes
+//!   nothing.
 //! * A8 (the curator's home draft): `home-draft.v1`, parsed by `news_home::ops::parse_draft`; the Frontpage
 //!   step saves and checks it.
 //! * Every other step: nothing to validate here (not stored).
@@ -151,6 +154,37 @@ impl NewsAccept {
     }
 }
 
+impl NewsAccept {
+    /// An A12 verdict: checked, then stored by code under A12's model. Nothing a judge says reaches a page.
+    async fn judge(&self, args: &Value, reply: &Value) -> Result<Verdict, JobFailure> {
+        let (item, judge) = (
+            args["item"].as_str().unwrap_or_default(),
+            args["judge"].as_str().unwrap_or_default(),
+        );
+        let (pass, reason) = match news_critic::judges::parse(judge, reply) {
+            Ok(v) => v,
+            Err(e) => return Ok(invalid(vec![problem("schema", e)])),
+        };
+        let model = news_critic::judges::model(&self.db)
+            .await
+            .map_err(|e| JobFailure::new(ErrorClass::Transient, e.message))?;
+        news_critic::judges::store(&self.db, item, judge, &model, (pass, &reason))
+            .await
+            .map_err(|e| {
+                let class = if e.retryable {
+                    ErrorClass::Transient
+                } else {
+                    ErrorClass::Bug
+                };
+                JobFailure::new(
+                    class,
+                    format!("the verdict on {item:?} was not stored: {}", e.message),
+                )
+            })?;
+        Ok(valid(true))
+    }
+}
+
 fn from_rule(e: RuleError) -> Problem {
     Problem {
         rule: e.rule,
@@ -184,6 +218,7 @@ impl AcceptSink for NewsAccept {
             match step.as_str() {
                 "A8" => Ok(home_draft(value)),
                 "A7" => Ok(spotcheck(&value)),
+                "A12" => self.judge(&job.args, &value).await,
                 // TODO(#103): Audit's fresh G1 calls queue these; whoever merges second checks that its
                 // `critic::audit_makes_fresh_a1_calls...` test runs through this branch (the real sink).
                 "A1" | "A2" if job.args["audit"] == true => {

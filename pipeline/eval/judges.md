@@ -1,6 +1,6 @@
 # A12 judges
 
-One binary judge per failure mode (Bureau Design §9.1, A12 in §7). A judge is trusted in Audit only after its true-positive and true-negative rates against about 100 of Karthik's labels are recorded here. Until then Audit's `judges` step is skipped and reports rest on the deterministic metrics.
+One binary judge per failure mode (Bureau Design §9.1, A12 in §7). A judge is trusted in Audit only after its true-positive and true-negative rates against about 100 of Karthik's labels are recorded here. Until then Audit's `judges` step still asks the judges (`skills/news-judge`), so they have verdicts to measure, but its report and the promote gate show the verdicts as advisory and rest on the deterministic metrics.
 
 ## How the rates are made
 
