@@ -1001,8 +1001,9 @@ pub async fn status(
     .await
     .map_err(map_err)?;
     let dead: Vec<(String, i64)> = sqlx::query_as(
-        "select coalesce(error_class, 'unknown'), count(*) from jobs
-          where state = 'discarded' and ($1::timestamptz is null or finished_at > $1)
+        "select coalesce(error_class, errors -> 0 ->> 'class', 'unknown'), count(*) from jobs
+          where (state = 'discarded' or (state = 'cancelled' and jsonb_array_length(errors) > 0))
+            and ($1::timestamptz is null or finished_at > $1)
           group by 1 order by 2 desc, 1",
     )
     .bind(last_salvage.as_ref().map(|s| s.1))

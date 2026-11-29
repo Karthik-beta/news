@@ -5,7 +5,9 @@
 
 use chrono::Utc;
 use news_chief::BoxFut;
+use news_core::job::JobFailure;
 use news_core::{NewsError, NewsResult};
+use news_ghost::{AcceptSink, Verdict};
 use news_press::store::Drained;
 use news_proof::axe::BunAxe;
 use news_proof::bundle::Bundle;
@@ -49,6 +51,23 @@ pub trait PageTools: Send + Sync {
         work: &'a Work,
         story: &'a str,
     ) -> BoxFut<'a, NewsResult<Check>>;
+    /// `news ai accept` on a model output Ghost kept (Salvage re-validates stored outputs with the
+    /// current validators): Ghost's own sink, which stores a Copy that passes.
+    fn accept<'a>(
+        &'a self,
+        db: &'a PgPool,
+        root: &'a Path,
+        job_id: i64,
+        file: &'a Path,
+    ) -> BoxFut<'a, Result<Verdict, JobFailure>> {
+        Box::pin(async move {
+            let sink = super::accept::NewsAccept {
+                db: db.clone(),
+                root: root.to_path_buf(),
+            };
+            sink.accept(job_id, file).await
+        })
+    }
 }
 
 /// Sends the outbox rows of one run.

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 /// Above this many jobs, `jobs retry --class` is not a terminal command: it runs only as Salvage's
 /// approved step (G tier) or as a Board action over the Hotline (H tier), both inside the service (§6.4).
-pub const RETRY_BATCH_LIMIT: usize = 50;
+pub const RETRY_BATCH_LIMIT: usize = news::steps::salvage::REQUEUE_LIMIT;
 
 pub async fn run(cmd: JobsCmd, shape: &Shape) -> NewsResult<Reply> {
     // Validate arguments before touching the database, so usage errors never depend on it.

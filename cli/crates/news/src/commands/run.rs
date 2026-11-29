@@ -64,9 +64,36 @@ pub async fn standing(cmd: StandingCmd) -> NewsResult<Reply> {
     }
 }
 
+/// Where PostgreSQL is: the environment, or, when `DATABASE_URL` is not set there (the SCM gives the
+/// service no shell environment), `DATABASE_URL` and `NEWS_DB_SCHEMA` from the repository's `.env`
+/// (ADR 0007 decision 11: `.env` keeps the bootstrap values). Nothing else is read from the file and
+/// nothing is put in the process environment, so tool children still never see it.
+fn db_config() -> NewsResult<news_store::DbConfig> {
+    use news_store::{DbConfig, URL_VAR, dotenv_value};
+    if std::env::var(URL_VAR).is_ok_and(|v| !v.is_empty()) {
+        return DbConfig::from_env();
+    }
+    let path = news::registry::service_root()
+        .map(|r| r.join(".env"))
+        .map_err(|m| {
+            NewsError::precondition(format!(
+                "{URL_VAR} is not set and there is no repository .env to read it from: {m}"
+            ))
+        })?;
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    if dotenv_value(&text, URL_VAR).is_none_or(|v| v.is_empty()) {
+        return Err(NewsError::precondition(format!(
+            "{URL_VAR} is not set in the environment or in {}",
+            path.display()
+        ))
+        .with_hint("run `bun run setup` in the repository, then start the service again"));
+    }
+    DbConfig::from_lookup(|k| dotenv_value(&text, k))
+}
+
 /// Run the Bureau service until `shutdown` resolves; `true` when it stopped for an update restart.
 async fn host(shutdown: impl std::future::Future<Output = ()>) -> NewsResult<bool> {
-    let cfg = news_store::DbConfig::from_env()?;
+    let cfg = db_config()?;
     let mut opts = news_service::host::Options::new(cfg, news::registry::resolve);
     opts.handlers = news::registry::step_handlers();
     opts.on_connect = Some(std::sync::Arc::new(news::registry::install_service_ai));
@@ -87,12 +114,27 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
         Err(_) => return 1,
     };
     let _guard = news_telemetry::init_tracing();
+    // The SCM keeps only the exit code; the message goes where Board's offline banner reads it.
+    let root = news_win::recorded_root();
+    if let Some(r) = &root {
+        news_win::clear_last_error(r);
+    }
     match rt.block_on(host(async move {
         let _ = stop.wait_for(|s| *s).await;
     })) {
         Ok(true) => news_service::update::RESTART_EXIT_CODE,
         Ok(false) => 0,
-        Err(_) => 1,
+        Err(e) => {
+            let message = match &e.hint {
+                Some(h) => format!("{} ({h})", e.message),
+                None => e.message.clone(),
+            };
+            tracing::error!("the service stopped: {}", news_win::redact_urls(&message));
+            if let Some(r) = &root {
+                let _ = news_win::write_last_error(r, &message);
+            }
+            news_win::ERROR_EXIT_CODE
+        }
     }
 }
 

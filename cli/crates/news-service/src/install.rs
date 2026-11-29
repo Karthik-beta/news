@@ -26,7 +26,7 @@ pub const SERVICE_NAME: &str = news_win::SERVICE_NAME;
 pub const DISPLAY_NAME: &str = "News Bureau";
 
 /// The file in the install folder that holds the repository root, for the service to read.
-const ROOT_FILE: &str = "repo-root";
+const ROOT_FILE: &str = news_win::ROOT_FILE;
 
 pub const DESCRIPTION: &str =
     "News Bureau: Chief, Rota and the Dispatch workers. Controlled from Board.";
@@ -58,8 +58,7 @@ pub fn install_paths() -> InstallPaths {
 /// The repository root `install` recorded (the service starts in `C:\Windows\System32`, so it cannot
 /// find one from its working directory), if any.
 pub fn recorded_root() -> Option<PathBuf> {
-    let text = std::fs::read_to_string(install_paths().dir.join(ROOT_FILE)).ok()?;
-    Some(PathBuf::from(text.trim())).filter(|p| !p.as_os_str().is_empty())
+    news_win::root_in(&install_paths().dir)
 }
 
 /// `exe` is the installed binary, never the one `install` was run from.
@@ -539,7 +538,10 @@ pub fn status() -> Result<Value, NewsError> {
             json!({"installed": false, "text": format!("{SERVICE_NAME} is not installed. Run `news service install`.")})
         }
         Some(s) => {
-            let reason = s.exit_code.map(news_win::explain_exit_code);
+            let root = recorded_root();
+            let reason = s
+                .exit_code
+                .map(|c| news_win::explain_service_exit(c, root.as_deref()));
             json!({"installed": true, "state": s.state, "running": s.running, "pid": s.pid,
             "last_error": reason,
             "text": match &reason {
