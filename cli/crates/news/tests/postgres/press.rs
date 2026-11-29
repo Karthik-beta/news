@@ -886,7 +886,7 @@ async fn a_kill_after_the_2xx_leaves_the_rows_ready_and_the_resend_in_order_is_a
     let died = store::drain(&f.pool, &c, &dir, None).await;
     assert!(died.is_err(), "the kill must surface, not be swallowed");
     // The API accepted p-a; Press never recorded it, and never went on to p-b.
-    assert_eq!(api.applied(), [ka.clone()]);
+    assert_eq!(api.applied(), std::slice::from_ref(&ka));
     assert_eq!(api.requests().len(), 1);
     assert_eq!(row_state(&f, "p-a").await, "to_send");
     assert_eq!(row_state(&f, "p-b").await, "to_send");
@@ -954,7 +954,7 @@ async fn a_kill_between_the_row_update_and_the_page_update_rolls_both_back() {
         "the row must not be sent while its page is still ready"
     );
     assert_eq!(page_status(&f, "p-one").await, "ready");
-    assert_eq!(api.applied(), [key.clone()]);
+    assert_eq!(api.applied(), std::slice::from_ref(&key));
 
     revive(&f, "pages").await;
     assert_eq!(store::drain(&f.pool, &c, &dir, None).await.unwrap().sent, 1);
@@ -1007,7 +1007,7 @@ async fn a_kill_while_a_revision_is_being_sent_keeps_the_live_version_until_the_
     assert_eq!(page_status(&f, "p-rev").await, "published");
     assert_eq!(f.scalar_i64("select count(*) from page_drafts").await, 1);
     assert_eq!(row_state(&f, "p-rev").await, "to_send");
-    assert_eq!(api.applied(), [key.clone()]);
+    assert_eq!(api.applied(), std::slice::from_ref(&key));
 
     revive(&f, "pages").await;
     assert_eq!(store::drain(&f.pool, &c, &dir, None).await.unwrap().sent, 1);
@@ -1058,7 +1058,7 @@ async fn a_kill_after_a_withdrawal_or_an_index_promotion_was_accepted_resends_it
 
         kill_when(&f, "publish_outbox", "new.sent_at is not null").await;
         assert!(store::drain(&f.pool, &c, &dir, None).await.is_err(), "{op}");
-        assert_eq!(api.applied(), [key.clone()], "{op}");
+        assert_eq!(api.applied(), std::slice::from_ref(&key), "{op}");
         assert_eq!(
             f.scalar_str(both).await,
             "published/noindex",
@@ -1097,7 +1097,7 @@ async fn answers_lost_on_every_attempt_leave_the_row_unknown_and_the_next_drain_
     assert_eq!((out.sent, out.unknown, out.dead), (0, 1, 0));
     assert_eq!(
         api.applied(),
-        [key.clone()],
+        std::slice::from_ref(&key),
         "applied by the first send, not five times"
     );
     assert_eq!(row_state(&f, "p-one").await, "no_answer");
