@@ -5,8 +5,10 @@
 //! A version is audited from the outputs stored under `pipeline/eval/<set>/outputs/<version>.jsonl`.
 //! When the writer suite's (G1) are missing, step 3 makes them: one Ghost `ai.write` job per case with
 //! the candidate's prefix, then the calls are written there for `report` to score. Other suites still
-//! need their outputs stored. No A12 judge has been checked against Karthik's labels yet, so step 4 is
-//! skipped and the report rests on the deterministic metrics alone (the fallback in Bureau §9.1).
+//! need their outputs stored. Step 4 asks the A12 judges about the writer and spotcheck suites' outputs
+//! ([`crate::judges`]) and adds their verdicts to the report and the promote gate's summary; no judge
+//! has been checked against Karthik's labels yet, so the verdicts are advisory and the gate's pass,
+//! fail and regressions rest on the deterministic metrics alone (Bureau §9.1).
 
 use crate::eval;
 use crate::golden;
@@ -169,9 +171,7 @@ impl StepHandler for Audit {
                     }
                     fresh_writer(cx, root, &version).await
                 }
-                Step::Judges => Ok(StepOutcome::Skip(
-                    "no A12 judge has been checked against Karthik's labels yet; deterministic metrics only".into(),
-                )),
+                Step::Judges => crate::judges::step(cx, root, &suite, &version).await,
                 Step::Report => report(cx, root, &suite, &version).await,
                 Step::Review => {
                     let r = &cx.outputs["report"];
@@ -179,8 +179,11 @@ impl StepHandler for Audit {
                         gate: "promote".into(),
                         subject: json!({"suite": suite, "prompt_version": version,
                                         "eval_run": r["eval_run"], "steps": r["steps"]}),
+                        // The judges' verdicts are in the summary, so the approval's hash covers them.
                         summary: json!({"text": r["text"], "passed": r["passed"],
-                                        "failed": r["failed"], "regressions": r["regressions"]}),
+                                        "failed": r["failed"], "regressions": r["regressions"],
+                                        "judges": cx.outputs["judges"]["judges"],
+                                        "verdicts": cx.outputs["judges"]["verdicts"]}),
                         preview: None,
                         // Promotion acts on the whole suite, not on items.
                         whole_subject: true,
@@ -406,6 +409,9 @@ async fn report(
                 }
             }
         }
+    }
+    if let Some(judges) = cx.outputs["judges"]["text"].as_str() {
+        text.push_str(judges);
     }
     // A re-entered step reuses this run's row instead of adding a second one.
     let existing: Option<i64> = sqlx::query_scalar(

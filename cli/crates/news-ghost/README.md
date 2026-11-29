@@ -13,7 +13,7 @@ Ghost runs every `ai.*` job (Bureau Design §3.9, §7; ADR 0007, ADR 0008), insi
 | One `ai_calls` row per call (PostgreSQL, migration `0750`), mirrored to ClickHouse `news.ai_calls` | `store::PgStore` |
 | Batches enqueued grouped by prefix file, so the prompt cache stays warm | `order_by_prefix` |
 
-Job arguments, paths relative to the repository root (no absolute paths or `..`; `input` must resolve under `work/`, `prefix` under `work/prefix/`, `schema` under `contracts/`): `{"input", "schema", "prefix"?, "step"?}`; the step defaults from the kind (`ai.write` A1, `ai.repair` A2, `ai.classify` A3, `ai.storymatch` A4, `ai.condense` A5, `ai.spotcheck` A7). The model comes from Standing (`models.main`, `models.light`, `models.curator`).
+Job arguments, paths relative to the repository root (no absolute paths or `..`; `input` must resolve under `work/`, `prefix` under `work/prefix/`, `schema` under `contracts/`): `{"input", "schema", "prefix"?, "step"?}`; the step defaults from the kind (`ai.write` A1, `ai.repair` A2, `ai.classify` A3, `ai.storymatch` A4, `ai.condense` A5, `ai.spotcheck` A7, `ai.judge` A12). The model comes from Standing (`models.main`, `models.light`, `models.curator`).
 
 The usage-limit reply's shape is not settled (ADR 0008 §1). `claude::classify` reads it conservatively and is the one place to fix it after the first real limit.
 
