@@ -233,7 +233,7 @@ fn point_fact(p: &Point) -> Fact {
         label: p.label.clone(),
         value: p.value_text.clone(),
         unit: unit_text(p),
-        period: Some(p.period_label.clone()),
+        period: Some(p.period_name()),
         derived: None,
     }
 }
@@ -261,10 +261,10 @@ fn change(a: &Point, b: &Point, cmp: Comparison) -> Option<(Fact, DerivedRef)> {
     Some((
         Fact {
             reference: d.dp_id.clone(),
-            label: format!("{}, change from {}", a.label, b.period_label),
+            label: format!("{}, change from {}", a.label, b.period_name()),
             value: d.value.clone(),
             unit: d.unit.clone(),
-            period: Some(a.period_label.clone()),
+            period: Some(a.period_name()),
             derived: Some(name.clone()),
         },
         DerivedRef {
@@ -604,8 +604,8 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
                 label: format!(
                     "{}, {} to {}",
                     a.label,
-                    window[0].period_label,
-                    window[window.len() - 1].period_label
+                    window[0].period_name(),
+                    window[window.len() - 1].period_name()
                 ),
                 points: u32::try_from(window.len()).unwrap_or(u32::MAX),
             };
@@ -673,14 +673,14 @@ impl Plan<'_> {
                 refs.periods.insert(
                     r.clone(),
                     PeriodRef {
-                        label: p.period_label.clone(),
+                        label: p.period_name(),
                         start: p.period_start,
                         end: p.period_end,
                     },
                 );
                 periods.push(Period {
                     reference: r.clone(),
-                    label: p.period_label.clone(),
+                    label: p.period_name(),
                 });
             }
             r
@@ -907,6 +907,27 @@ mod tests {
             fiscal_period: None,
             vintage: Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
         }
+    }
+
+    #[test]
+    fn a_period_is_named_as_the_company_labels_it_and_a_day_as_a_full_date() {
+        use PeriodType::*;
+        let mut fy = pt("dp_a", (2023, 10, 1), (2024, 9, 28), Duration);
+        fy.period_label = "2023-10-01/2024-09-28".into();
+        assert_eq!(fy.period_name(), "2023-10-01/2024-09-28");
+        (fy.fiscal_year, fy.fiscal_period) = (Some(2024), Some("FY".into()));
+        assert_eq!(fy.period_name(), "fiscal 2024");
+        fy.fiscal_period = Some("Q4".into());
+        assert_eq!(fy.period_name(), "fourth quarter of fiscal 2024");
+        fy.fiscal_period = Some("H1".into());
+        assert_eq!(fy.period_name(), "2023-10-01/2024-09-28");
+        let mut day = pt("dp_b", (2025, 10, 30), (2025, 10, 30), Duration);
+        day.period_label = "2025-10-30".into();
+        assert_eq!(day.period_name(), "30 October 2025");
+        // A month labelled by its first day (FRED) is not a day: left as the source writes it.
+        let mut month = pt("dp_c", (2026, 10, 1), (2026, 10, 31), Duration);
+        month.period_label = "2026-10-01".into();
+        assert_eq!(month.period_name(), "2026-10-01");
     }
 
     #[test]

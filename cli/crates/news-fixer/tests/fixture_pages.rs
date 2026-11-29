@@ -885,12 +885,17 @@ fn the_committed_bundles_pass_c1_to_c14() {
     }
 }
 
-/// A Plate for this test, or None (with a note) when Bun or the site's packages are missing.
+/// A Plate for this test, or None (with a note) when Bun or the site's packages are missing. On CI
+/// a missing Bun fails instead: a skipped re-render let stale bundles through (FP-5).
 async fn plate() -> Option<Plate> {
     let bun = std::process::Command::new("bun").arg("--version").output();
     if !bun.is_ok_and(|o| o.status.success())
         || !repo().join("node_modules/@openuidev/react-lang").is_dir()
     {
+        assert!(
+            std::env::var_os("CI").is_none(),
+            "CI must re-render the fixture bundles: install Bun and run `bun install` first"
+        );
         eprintln!("skipped: Plate needs Bun and `bun install` at the repository root");
         return None;
     }

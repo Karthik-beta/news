@@ -1,18 +1,18 @@
 ---
-title: "The World Bank puts America's GDP at 30.8trn in 2025"
+title: "The World Bank puts America's GDP at $30.8trn in 2025"
 fly_title: "America's economy"
-summary: "GDP in current US dollars rose by 5.0% from 2024, when it was 29.3trn, according to the World Bank's World Development Indicators."
+summary: "GDP in current US dollars rose by $5.0 from 2024, when it was $29.3trn, according to the World Bank's World Development Indicators."
 generator: "news-renderer 1.1.0"
 ---
 
 America's economy
 
-# The World Bank puts America's GDP at 30.8trn in 2025
+# The World Bank puts America's GDP at $30.8trn in 2025
 
-GDP in current US dollars rose by 5.0% from 2024, when it was 29.3trn, according to the World Bank's World Development Indicators.
+GDP in current US dollars rose by $5.0 from 2024, when it was $29.3trn, according to the World Bank's World Development Indicators.
 
-- **GDP, current US$:** 30.8trn, up 5.0% on 2024
-- **The year before:** 29.3trn
+- **GDP, current US$:** $30.8trn, up $5.0 on 2024
+- **The year before:** $29.3trn
 
 Source: The World Bank, World Development Indicators.
 
@@ -20,7 +20,7 @@ Source: The World Bank, World Development Indicators.
 
 GDP, current US$, 2021 to 2025
 
-| Period | GDP (current US$), 2021 to 2025 (current US$) |
+| Period | GDP (current US$), 2021 to 2025 (US$) |
 | --- | ---: |
 | 2021 | 23725645000000 |
 | 2022 | 26054614000000 |
@@ -34,7 +34,7 @@ The World Bank reports GDP in current US dollars, the measure its indicator name
 
 GDP, current US$, 2021 to 2025
 
-| Period | GDP (current US$), 2021 to 2025 (current US$) |
+| Period | GDP (current US$), 2021 to 2025 (US$) |
 | --- | ---: |
 | 2021 | 23725645000000 |
 | 2022 | 26054614000000 |

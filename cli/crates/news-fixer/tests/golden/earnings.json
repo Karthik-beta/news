@@ -38,66 +38,66 @@
     },
     {
       "label": "Earnings Per Share, Diluted",
-      "period": "2025-09-28/2026-09-26",
+      "period": "fiscal 2026",
       "ref": "dp_3khm4dm4sqqxqm66",
       "unit": "USD/shares",
       "value": "8.10"
     },
     {
       "label": "Net Income (Loss) Attributable to Parent",
-      "period": "2025-09-28/2026-09-26",
+      "period": "fiscal 2026",
       "ref": "dp_rurnaplntzkg2tzo",
       "unit": "USD",
       "value": "118500000000"
     },
     {
       "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
-      "period": "2025-09-28/2026-09-26",
+      "period": "fiscal 2026",
       "ref": "dp_kjfhexdo774vzbdy",
       "unit": "USD",
       "value": "440000000000"
     },
     {
       "derived": "pct_change",
-      "label": "Earnings Per Share, Diluted, change from 2024-09-29/2025-09-27",
-      "period": "2025-09-28/2026-09-26",
+      "label": "Earnings Per Share, Diluted, change from fiscal 2025",
+      "period": "fiscal 2026",
       "ref": "dv_pm7a6pdcvbd7opg6",
       "unit": "Percent",
       "value": "8.6"
     },
     {
       "derived": "pct_change",
-      "label": "Net Income (Loss) Attributable to Parent, change from 2024-09-29/2025-09-27",
-      "period": "2025-09-28/2026-09-26",
+      "label": "Net Income (Loss) Attributable to Parent, change from fiscal 2025",
+      "period": "fiscal 2026",
       "ref": "dv_ybnfbllfvrimgdn5",
       "unit": "Percent",
       "value": "5.8"
     },
     {
       "derived": "pct_change",
-      "label": "Revenue from Contract with Customer, Excluding Assessed Tax, change from 2024-09-29/2025-09-27",
-      "period": "2025-09-28/2026-09-26",
+      "label": "Revenue from Contract with Customer, Excluding Assessed Tax, change from fiscal 2025",
+      "period": "fiscal 2026",
       "ref": "dv_p2i5dzw4nh7n65e6",
       "unit": "Percent",
       "value": "5.7"
     },
     {
       "label": "Earnings Per Share, Diluted",
-      "period": "2024-09-29/2025-09-27",
+      "period": "fiscal 2025",
       "ref": "dp_zs3q4ryr6qdpeoso",
       "unit": "USD/shares",
       "value": "7.46"
     },
     {
       "label": "Net Income (Loss) Attributable to Parent",
-      "period": "2024-09-29/2025-09-27",
+      "period": "fiscal 2025",
       "ref": "dp_4naomxhk45ywoxbi",
       "unit": "USD",
       "value": "111990000000"
     },
     {
       "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
-      "period": "2024-09-29/2025-09-27",
+      "period": "fiscal 2025",
       "ref": "dp_r4zwqi6pratb2pgl",
       "unit": "USD",
       "value": "416161000000"
@@ -126,15 +126,15 @@
       "ref": "pd_2026_09_26"
     },
     {
-      "label": "2025-09-28/2026-09-26",
+      "label": "fiscal 2026",
       "ref": "pd_20250928_20260926"
     },
     {
-      "label": "2024-09-29/2025-09-27",
+      "label": "fiscal 2025",
       "ref": "pd_20240929_20250927"
     },
     {
-      "label": "2023-10-01/2024-09-28",
+      "label": "fiscal 2024",
       "ref": "pd_20231001_20240928"
     }
   ],
@@ -146,7 +146,7 @@
   },
   "series": [
     {
-      "label": "Revenue from Contract with Customer, Excluding Assessed Tax, 2023-10-01/2024-09-28 to 2025-09-28/2026-09-26",
+      "label": "Revenue from Contract with Customer, Excluding Assessed Tax, fiscal 2024 to fiscal 2026",
       "points": 3,
       "ref": "sr_5n6kwkwjqlfc"
     }

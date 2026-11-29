@@ -1,50 +1,50 @@
 {
-  "bundle_sha256": "06166437a1b88642ae7dc9caf2e14b66dba57ccf732482037b9e765e901ae06f",
+  "bundle_sha256": "af30f9614e95940d3ac171c649667ac3a13fdc519d2b8c2ffbdd87df034d58ce",
   "files": [
     {
-      "bytes": 127,
+      "bytes": 117,
       "path": "charts/costs.csv",
-      "sha256": "ef931fa24f56e63988b309c91d815f98300cc0fc86ffe1f5095c4fa27a62d3c1"
+      "sha256": "574c7fe30aa73300ea0ecaf6bcd37901d66ddb69c50f49bc36cbc93cfc922f54"
     },
     {
-      "bytes": 973,
+      "bytes": 941,
       "path": "charts/costs.json",
-      "sha256": "f01d4c94434442fae8a20584b9b720b33c6ebd49042f9bf5bae6282b32d11033"
+      "sha256": "5bb5a21ba3e02d6ea225c77888cce0f584c07dcf763ad4da5a25b2b181d67feb"
     },
     {
-      "bytes": 362,
+      "bytes": 352,
       "path": "charts/profit.csv",
-      "sha256": "c113b8583535ac3d217e88d6ef06e071d5142b9a8468be76b34ebdb9eaa3a2ad"
+      "sha256": "b5d2fa2d84ed71016834a18ae0f7b46e3407516f2b1100622fd67f46b4ea319e"
     },
     {
-      "bytes": 1584,
+      "bytes": 1552,
       "path": "charts/profit.json",
-      "sha256": "d2338bb1992369a77407741ba7ff5394f5594ecffd609b7310dee305ab3a1184"
+      "sha256": "0f8ea72a0da8ec31dc5cf9f0614db528baa3ed76ed0b348db66a9e2efb99b91c"
     },
     {
-      "bytes": 7383,
+      "bytes": 7373,
       "path": "data.json",
-      "sha256": "ac2edd9ae8537c81707fa867094d7a23332b943a4231d6974ed9da37e9690b88"
+      "sha256": "b4ca7b602598be65928325a506a2b1592c05ce81e34c8e4b61fc4f6c0c5c972f"
     },
     {
-      "bytes": 36748,
+      "bytes": 36436,
       "path": "index.html",
-      "sha256": "4327dfb02770bfe3f1a9dd0984e0e956c86368ddf4b8fbdee62eccd2bec36ec3"
+      "sha256": "b223fe99e003e93effe60b857d658a77f42d359336837a82ff4c60f0dd071c25"
     },
     {
-      "bytes": 2522,
+      "bytes": 2380,
       "path": "index.md",
-      "sha256": "827c8407fd60dcfa8a283311f06f973299c8697d6dd7f4de1920cae9e2e83102"
+      "sha256": "22c95fe9d6bf7577297bf58eef9b8b30f4d062cbef570aa401ee914d1f6f6723"
     },
     {
-      "bytes": 1249,
+      "bytes": 1233,
       "path": "meta.json",
-      "sha256": "6a47d9b423ba6f37a6aa774866e61bd8bd3fb8870e1a924e85b6744ba1ed6e3a"
+      "sha256": "c9eeb87ed1728a8ad26d2d1341a3dad5deee8349c2b9a689a9c989468ca55787"
     },
     {
-      "bytes": 2408,
+      "bytes": 2368,
       "path": "page.oui",
-      "sha256": "47e1121cf76d365403b45de3124998360b372e56a358d6fb4041a9590b3ddb2e"
+      "sha256": "767c5ac725c1d2b32fcd8f11c41bf064ad88950069fea47f52eefa25fd4fbb87"
     },
     {
       "bytes": 605,

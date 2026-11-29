@@ -55,14 +55,6 @@ for (const [name, charts] of Object.entries(PAGES)) {
   const path = url(name);
 
   test.describe(`fixture page ${name}`, () => {
-    // FP-5: the policy-decision bundle was rendered before #107 changed the line chart island's props, so its step
-    // chart fails to hydrate (React #418) and React redraws it on the client. That error is allowed here so the other
-    // areas are still tested on the redrawn page; the test after this block fails on it until the bundle is rendered
-    // again.
-    if (name === "policy-decision") {
-      test.use({ allowedConsoleErrors: [[/island hydration error LineChartPlot/], { scope: "test" }] as never });
-    }
-
     test("reads at this screen size", async ({ page }) => {
       await gotoPage(page, path);
       await hydrateAll(page);
@@ -144,7 +136,7 @@ for (const [name, charts] of Object.entries(PAGES)) {
     test.describe(() => {
       test.use({
         allowedConsoleErrors: [
-          [/\/fonts\//, /^Failed to load resource/, /downloadable font/i, /island hydration error LineChartPlot/],
+          [/\/fonts\//, /^Failed to load resource/, /downloadable font/i],
           { scope: "test" },
         ] as never,
       });
@@ -309,7 +301,6 @@ function escapeRe(s: string): string {
 }
 
 test("FP-5 every chart island hydrates without a mismatch on every fixture page", async ({ page }) => {
-  test.fail(true, "FP-5: the policy-decision bundle predates #107's line chart island props (React #418)");
   for (const name of Object.keys(PAGES)) {
     await gotoPage(page, url(name));
     await hydrateAll(page);
@@ -359,7 +350,6 @@ test.describe("social cards", () => {
 });
 
 test.describe(() => {
-  test.use({ allowedConsoleErrors: [[/island hydration error LineChartPlot/], { scope: "test" }] as never }); // FP-5
   test("every fixture page loads and passes axe", { tag: "@smoke" }, async ({ page }) => {
     for (const name of Object.keys(PAGES)) {
       await gotoPage(page, url(name));

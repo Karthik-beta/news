@@ -428,8 +428,9 @@ fn worldbank_unit_comes_from_the_indicator_name_and_values_are_exact() {
     assert_eq!(y.value_text, "29298013000000");
     assert_eq!(y.unit, "current US$");
     assert_eq!(
-        y.currency, None,
-        "the currency is stated in the unit text, never added"
+        y.currency.as_deref(),
+        Some("USD"),
+        "the currency is the one the unit text states (FP-3), nothing converted"
     );
     assert_eq!(y.period_end.unwrap().to_string(), "2024-12-31");
     assert_eq!(

@@ -128,6 +128,15 @@ export function displayExponent(values: readonly string[], measure: Measure): nu
 }
 
 /**
+ * The subtitle with the scale bare labels are written in ("…, trillions" when 30.8trn shows as "30.8"), so the chart
+ * states it by code (content-style.md: the unit appears once, in the subtitle). Unchanged for exponent 0.
+ */
+export function withScale(subtitle: string, exponent: number): string {
+  const scale = (Object.keys(SCALE_EXPONENT) as Scale[]).find((s) => s !== "units" && SCALE_EXPONENT[s] === exponent);
+  return scale ? `${subtitle}, ${scale}` : subtitle;
+}
+
+/**
  * A value as a bare number in the axis's display unit, for value labels next to marks: "391.0" (bn), "2.4" (%),
  * "4.50" (a rate). One decimal place for m/bn/trn; everything else keeps the digits the source published.
  */

@@ -96,7 +96,7 @@ pub fn lines<'a>(series: &[&'a Point], policy: bool) -> Vec<Found<'a>> {
             // "Since" needs observations in between that it beat, and a year or more.
             Some(p) if skipped > 0 && days(p, last) >= MIN_GAP_DAYS => out.push(Found {
                 rule: since_rule,
-                text: format!("{}: {word} since {}", last.label, p.period_label),
+                text: format!("{}: {word} since {}", last.label, p.period_name()),
                 since: Some(p),
             }),
             None if earlier
@@ -108,7 +108,8 @@ pub fn lines<'a>(series: &[&'a Point], policy: bool) -> Vec<Found<'a>> {
                     rule: record_rule,
                     text: format!(
                         "{}: {word} of every observation held, which begin in {}",
-                        last.label, first.period_label
+                        last.label,
+                        first.period_name()
                     ),
                     since: Some(first),
                 });
@@ -131,7 +132,11 @@ pub fn lines<'a>(series: &[&'a Point], policy: bool) -> Vec<Found<'a>> {
             {
                 out.push(Found {
                     rule,
-                    text: format!("{}: first {word} since {}", last.label, s[k].0.period_label),
+                    text: format!(
+                        "{}: first {word} since {}",
+                        last.label,
+                        s[k].0.period_name()
+                    ),
                     since: Some(s[k].0),
                 });
             }

@@ -115,10 +115,12 @@ function longDate(label: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : label;
 }
-/** "2026-10-29" as "29 Oct 2026" (short dates in tables, lists and axes). */
+/** "2026-10-29" or "29 October 2026" as "29 Oct 2026" (short dates in tables, lists and axes). */
 function shortDate(label: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(label);
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}` : label;
+  if (m) return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1].slice(0, 3)} ${m[1]}`;
+  const w = /^(\d{1,2}) ([A-Z][a-z]+) (\d{4})$/.exec(label);
+  return w && MONTHS.includes(w[2]) ? `${w[1]} ${w[2].slice(0, 3)} ${w[3]}` : label;
 }
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -346,13 +348,13 @@ describe("dates and periods as design/content-style.md writes them", () => {
   });
   // FP-1: earnings shows its fiscal year as "2023-10-01/2024-09-28" (headline popovers, standfirst, prose, chart
   // subtitles, table head) where content-style.md asks for "fiscal 2024".
-  it.fails("FP-1 earnings shows its fiscal year as Apple labels it, not an ISO interval", () => {
+  it("FP-1 earnings shows its fiscal year as Apple labels it, not an ISO interval", () => {
     expect(proseText("earnings").match(/\d{4}-\d{2}-\d{2}/g) ?? []).toEqual([]);
     expect(proseText("earnings")).toContain("fiscal 2024");
   });
   // FP-2: policy-decision shows "2025-10-30", "2026-10-29", "since 2023-07-13" (standfirst, decision, context line,
   // timeline, chart subtitle) where content-style.md asks for "30 October 2025".
-  it.fails("FP-2 policy-decision shows its dates as day month year", () => {
+  it("FP-2 policy-decision shows its dates as day month year", () => {
     expect(proseText("policy-decision").match(/\d{4}-\d{2}-\d{2}/g) ?? []).toEqual([]);
   });
 });
@@ -360,7 +362,7 @@ describe("dates and periods as design/content-style.md writes them", () => {
 describe("currency figures carry their currency", () => {
   // content-style.md, Currencies: a money figure always shows its currency. The World Bank's indicator is in current
   // US dollars ("current US$"), but data.json's point has currency null, so the page shows "30.8trn" with no "$".
-  it.fails("FP-3 major-report shows America's GDP as a dollar figure", () => {
+  it("FP-3 major-report shows America's GDP as a dollar figure", () => {
     const h1 = dom("major-report").querySelector("article h1")?.textContent ?? "";
     expect(h1).toMatch(/\$30\.8trn/);
   });
@@ -385,7 +387,7 @@ describe("chart labels state their scale", () => {
   // content-style.md: "The unit appears once, in the subtitle; axis ticks then carry bare numbers." The major-report
   // column chart labels its columns "23.7" … "30.8" and its axis "10 20 30 40" (trillions of US dollars), but the
   // subtitle says only "GDP, current US$, 2021 to 2025": read as written, GDP was 23.7 dollars.
-  it.fails("FP-4 major-report: a column label scaled away from the data names its scale in the subtitle", () => {
+  it("FP-4 major-report: a column label scaled away from the data names its scale in the subtitle", () => {
     const doc = dom("major-report");
     const data = json<PageData>("major-report", "data.json");
     const figure = doc.querySelector("figure:has(.column-chart__value)") as Element;

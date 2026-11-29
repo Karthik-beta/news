@@ -1,5 +1,5 @@
 {
-  "bundle_sha256": "850c58925efd61020be46a2d021c63493dfdf006efcf9b6e068124bdc21f7b01",
+  "bundle_sha256": "b919a48d5f2a634774f72d69402f10ae19d7f478e140804a0ec59e04e13a1ff1",
   "files": [
     {
       "bytes": 664,
@@ -27,9 +27,9 @@
       "sha256": "fd9e10f41403cc0f7dde152b618ebac287efa5e960b3ef584fdd4769ae8ee085"
     },
     {
-      "bytes": 49545,
+      "bytes": 49546,
       "path": "index.html",
-      "sha256": "a6b3a898ea3563eceeb317ce8b2f1dcc3cadf1a9a5f1e045ee483a6466068fc7"
+      "sha256": "f2f584317f75e3f639732cd63ed0c8463721c2fa00d8ce6cd2973f25935ff095"
     },
     {
       "bytes": 3824,

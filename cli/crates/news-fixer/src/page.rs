@@ -208,7 +208,7 @@ pub fn data(inputs: &Inputs, built: &Built, prov: &Provenance) -> NewsResult<Val
 }
 
 fn period(p: &Point) -> Value {
-    let mut v = json!({"label": p.period_label, "start": p.period_start, "end": p.period_end});
+    let mut v = json!({"label": p.period_name(), "start": p.period_start, "end": p.period_end});
     if p.fiscal_period.is_some() {
         v["fiscal"] = json!(true);
     }

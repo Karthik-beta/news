@@ -36,7 +36,7 @@
   "region": "north-america",
   "renderer_version": "1.1.0",
   "schema": "meta.v1",
-  "summary": "Operating income was {dp_ofcoxo3c6abfoo53} in the fiscal year {pd_20231001_20240928}, after the cost of sales and operating expenses, as Apple reported to the SEC.",
+  "summary": "Operating income was {dp_ofcoxo3c6abfoo53} in {pd_20231001_20240928}, after the cost of sales and operating expenses, as Apple reported to the SEC.",
   "tags": [
     "apple",
     "earnings"

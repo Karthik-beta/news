@@ -25,7 +25,7 @@ import {
   tooltipSource,
   valueFell,
 } from "../ChartFigure/model";
-import { axisWidth, bareNumber, displayExponent, niceScale, xLabelPlan } from "../ChartFigure/scale";
+import { axisWidth, bareNumber, displayExponent, niceScale, withScale, xLabelPlan } from "../ChartFigure/scale";
 import ColumnChartPlot, { type ColumnBand, type ColumnChartPlotProps } from "./ColumnChartPlot.client";
 
 export interface ColumnChartProps {
@@ -54,6 +54,10 @@ export function columnChartData(props: ColumnChartProps, data: PageDataResolver)
   return { series, model };
 }
 
+const measureOf = (s: OkSeries): Measure => ({ unit: s.unit, currency: s.currency, scale: s.scale });
+const valuesOf = (series: OkSeries[]) =>
+  series.flatMap((s) => s.points.map((p) => p.value).filter((v): v is string => v !== null));
+
 /** Geometry and labels for the island, all computed here so the client only draws and responds. */
 export function columnPlot(
   { series, model }: { series: OkSeries[]; model: TableModel },
@@ -62,11 +66,9 @@ export function columnPlot(
   /** Small multiples: every panel's periods and values, so all panels share one x axis and one value axis. */
   shared?: { slots: PeriodSlot[]; values: string[] },
 ): ColumnChartPlotProps {
-  const first = series[0] as OkSeries;
-  const measure: Measure = { unit: first.unit, currency: first.currency, scale: first.scale };
+  const measure = measureOf(series[0] as OkSeries);
   const slots = shared?.slots ?? periodSlots(series);
-  const values =
-    shared?.values ?? series.flatMap((s) => s.points.map((p) => p.value).filter((v): v is string => v !== null));
+  const values = shared?.values ?? valuesOf(series);
   const exponent = displayExponent(values, measure);
   const scale = niceScale(
     values.map((v) => Number(v)),
@@ -172,11 +174,13 @@ export const ColumnChart: ComponentRenderer<ColumnChartProps> = ({ props, statem
   const data = usePageData();
   const chart = columnChartData(props, data);
   const plotted = chart.model?.rows.some((r) => r.cells.some((c) => c.value !== null));
+  const first = chart.series[0];
+  const exponent = first ? displayExponent(valuesOf(chart.series), measureOf(first)) : 0;
   return (
     <ChartFigure
       statementId={statementId}
       title={props.title}
-      subtitle={props.subtitle}
+      subtitle={withScale(props.subtitle, exponent)}
       legend={chart.series.length > 1 ? columnLegend(chart.series) : []}
       model={chart.model}
     >

@@ -111,7 +111,11 @@ export const Series = z
   })
   .strict();
 
-/** pd_…: a period label exactly as the source writes it ("fiscal 2024", "October 2026", "Q4 FY26"). */
+/**
+ * pd_…: a period as the page names it: the source's label ("October 2026"), the company's fiscal label from the
+ * filing ("fiscal 2024", not the XBRL interval), or a one-day period's date written out ("30 October 2025"). Fixer
+ * writes it (`Point::period_name`); the Ledger keeps the source's label.
+ */
 export const Period = z
   .object({
     label: z.string().min(1),

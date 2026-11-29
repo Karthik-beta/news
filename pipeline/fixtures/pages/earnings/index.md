@@ -1,7 +1,7 @@
 ---
 title: "Apple kept $93.7bn of its $391.0bn of net sales as net income"
 fly_title: "Apple's annual results"
-summary: "Operating income was $123.2bn in the fiscal year 2023-10-01/2024-09-28, after the cost of sales and operating expenses, as Apple reported to the SEC."
+summary: "Operating income was $123.2bn in fiscal 2024, after the cost of sales and operating expenses, as Apple reported to the SEC."
 generator: "news-renderer 1.1.0"
 ---
 
@@ -9,7 +9,7 @@ Apple's annual results
 
 # Apple kept $93.7bn of its $391.0bn of net sales as net income
 
-Operating income was $123.2bn in the fiscal year 2023-10-01/2024-09-28, after the cost of sales and operating expenses, as Apple reported to the SEC.
+Operating income was $123.2bn in fiscal 2024, after the cost of sales and operating expenses, as Apple reported to the SEC.
 
 - **Net sales:** $391.0bn
 - **Operating income:** $123.2bn
@@ -17,13 +17,13 @@ Operating income was $123.2bn in the fiscal year 2023-10-01/2024-09-28, after th
 
 Source: U.S. Securities and Exchange Commission, Apple Inc., annual report.
 
-Apple reported net sales of $391.0bn for the fiscal year 2023-10-01/2024-09-28. The cost of sales was $210.4bn, which left a gross margin of $180.7bn.
+Apple reported net sales of $391.0bn for fiscal 2024. The cost of sales was $210.4bn, which left a gross margin of $180.7bn.
 
 ### The cost of sales was the largest deduction from Apple's net sales
 
-Statement of operations, fiscal year 2023-10-01/2024-09-28, US$
+Statement of operations, fiscal 2024, US$
 
-| Item | 2023-10-01/2024-09-28 (US$) |
+| Item | fiscal 2024 (US$) |
 | --- | ---: |
 | Net sales | 391035000000 |
 | Cost of sales | 210352000000 |
@@ -40,9 +40,9 @@ Operating expenses came to $57.5bn: research and development cost $31.4bn, and s
 
 ### Research and development was the larger of Apple's operating expenses
 
-Operating expenses, fiscal year 2023-10-01/2024-09-28, US$
+Operating expenses, fiscal 2024, US$
 
-| Category | 2023-10-01/2024-09-28 (US$) |
+| Category | fiscal 2024 (US$) |
 | --- | ---: |
 | Research and development | 31370000000 |
 | Selling, general and administrative | 26097000000 |
