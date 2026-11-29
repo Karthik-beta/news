@@ -125,7 +125,9 @@ pub fn explain_exit_code(code: u32) -> String {
     }
 }
 
+mod startup;
 mod tool;
+pub use startup::*;
 pub use tool::*;
 
 #[cfg(windows)]
