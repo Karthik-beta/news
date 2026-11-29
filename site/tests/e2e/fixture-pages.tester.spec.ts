@@ -178,14 +178,20 @@ for (const [name, charts] of Object.entries(PAGES)) {
       await hydrateAll(page);
       expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
       for (const chart of charts) await expect(page.locator(`[id="${chart}-title"]`)).toBeVisible();
-      await expect(page.locator("article .source-ref").first().or(page.locator("article h1"))).toBeVisible();
+      await expect(page.locator("article h1")).toBeVisible();
+      for (const trigger of await page.locator("article .source-ref").all()) await expect(trigger).toBeVisible();
       await expectAccessible(page);
     });
 
     test("prints the article: headline, figures, sources; no popover open", { tag: "@print" }, async ({ page }) => {
       await gotoPage(page, path);
       await hydrateAll(page);
+      await page.emulateMedia({ media: "print" });
       expect(await page.evaluate(() => matchMedia("print").matches)).toBe(true);
+      // design/layout.md, "Print": on white paper, charts in their light colours.
+      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toMatch(
+        /rgba\(0, 0, 0, 0\)|transparent|rgb\(255, 255, 255\)/,
+      );
       await expect(page.locator("article h1")).toBeVisible();
       await expect(page.locator(".article__sources")).toBeVisible();
       for (const chart of charts) await expect(page.locator(`[id="${chart}-title"]`)).toBeVisible();
