@@ -89,6 +89,7 @@ async fn finish_inner(
     if status == Status::Cancelled {
         drop_unsent(conn, run.run_id, now).await?;
     }
+    news_dispatch::queue::discard_failed_leftovers(conn, run.run_id).await?;
     let steps: Vec<Value> = sqlx::query(
         "select seq, step, status, output from run_steps where run_id = $1 order by seq",
     )

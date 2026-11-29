@@ -17,6 +17,7 @@ pub mod pipeline;
 pub mod plan;
 pub mod reprint;
 pub mod revise;
+pub mod salvage;
 pub mod tools;
 
 use chrono::{DateTime, Utc};
@@ -91,6 +92,7 @@ pub fn register(h: Handlers, ctx: Ctx) -> Handlers {
     let h = flash::register(h, ctx.clone());
     let h = catchup::register(h, ctx.clone());
     let h = reprint::register(h, ctx.clone());
+    let h = salvage::register(h, ctx.clone());
     frontpage::register(h, ctx)
 }
 
@@ -117,6 +119,7 @@ pub fn register_unset(h: Handlers, message: String) -> Handlers {
     let h = flash::register_unset(h, unset.clone());
     let h = catchup::register_unset(h, unset.clone());
     let h = reprint::register_unset(h, unset.clone());
+    let h = salvage::register_unset(h, unset.clone());
     frontpage::register_unset(h, unset)
 }
 

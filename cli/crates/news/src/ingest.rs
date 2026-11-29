@@ -195,6 +195,7 @@ impl Pass {
             t.candidates_inserted += s.candidates_inserted;
             t.missing += s.missing;
             t.needs_human += s.needs_human;
+            t.conflicts += s.conflicts;
         }
         t
     }
@@ -571,7 +572,8 @@ fn news_failure(e: NewsError) -> JobFailure {
 
 /// After a service pass: every event whose candidate the pass stored is captured, and each item that
 /// failed with a class a retry cannot fix gets its own `doc.fetch` job, which fails the same way and
-/// reaches the dead list (Salvage, Board) instead of staying in this job's result.
+/// reaches the dead list (Salvage, Board) instead of staying in this job's result. An item that already
+/// has a dead `doc.fetch` gets no second one.
 async fn settle(ing: &Ingest, source: &str, pass: &Pass) -> Result<(), JobFailure> {
     let keys: BTreeSet<&str> = pass
         .items
@@ -585,8 +587,22 @@ async fn settle(ing: &Ingest, source: &str, pass: &Pass) -> Result<(), JobFailur
             .map_err(transient)?;
     }
     for (item, _) in &pass.failed {
+        let key = format!("fetch:{source}:{}", item.key);
+        // One dead job per item: Salvage re-runs the one there is, so every pass does not add another.
+        // Only the newest counts: an older one a later job completed is superseded, and Salvage leaves it.
+        let dead: bool = sqlx::query_scalar(
+            "select coalesce((select state = 'discarded' from jobs where kind = 'doc.fetch' and unique_key = $1
+                                order by job_id desc limit 1), false)",
+        )
+        .bind(&key)
+        .fetch_one(&ing.db)
+        .await
+        .map_err(transient)?;
+        if dead {
+            continue;
+        }
         let job = NewJob::new("doc.fetch")
-            .unique_key(format!("fetch:{source}:{}", item.key))
+            .unique_key(key)
             .args(json!({"source_id": source, "item": item}));
         news_dispatch::queue::enqueue(&ing.db, &job)
             .await

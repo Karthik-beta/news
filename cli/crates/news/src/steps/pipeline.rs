@@ -267,7 +267,7 @@ fn expected(work: &Work, story: &str) -> Option<(String, i32)> {
 /// The page this folder would publish, when this run already registered it as a draft (or it is
 /// further on): its render and check passed in an earlier entry of this step. Another run's draft is
 /// rendered and checked again, so this run publishes only what it checked itself.
-async fn registered(
+pub async fn registered(
     cx: &StepCx,
     work: &Work,
     story: &str,
