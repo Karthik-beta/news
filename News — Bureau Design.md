@@ -1404,7 +1404,7 @@ Declared in Rust; `news run presets` prints this table as JSON, and Board builds
 | Catchup (`catchup`) | `from`, `to`, `page_types`, `sources`, `chunk` | yes | publishes pages | `plan` | the `plan` approval | 8.5 |
 | Frontpage (`frontpage`) | — | no | publishes the home curation | `publish` | the `publish` approval | 8.6 |
 | Rollcall (`rollcall`) | `source` | no | source state, development-task drafts | `actions` | the `actions` approval | 8.7 |
-| Salvage (`salvage`) | `class`, `since` | yes | re-queues jobs, publishes pages | `reexecute`; `requeue` above 50 jobs | the run's start for code retries (≤ 50 jobs); the `reexecute` and `requeue` approvals | 8.8 |
+| Salvage (`salvage`) | `class`, `since` | yes | re-queues jobs, publishes pages | `reexecute`; `requeue` above 50 jobs | the run's start for code retries (≤ 50 jobs) and, when nothing needs re-executing, for publishing the re-validated pages; the `reexecute` and `requeue` approvals | 8.8 |
 | Followup (`followup`) | `source` | yes | publishes page updates | `bulk` above 100 pages | the run's start; the `bulk` approval above 100 pages | 8.9 |
 | Errata (`errata`) | — | no | publishes corrected pages | one per report (`report:<id>`) | that report's approval | 8.10 |
 | Audit (`audit`) | `suite`, `prompt_version` | yes | eval results; promotes a prompt | `promote` | the `promote` approval | 8.11 |

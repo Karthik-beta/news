@@ -70,7 +70,11 @@
             "revisions": { "type": "integer" },
             "candidates_inserted": { "type": "integer" },
             "missing": { "type": "integer" },
-            "needs_human": { "type": "integer" }
+            "needs_human": { "type": "integer" },
+            "conflicts": {
+              "type": "integer",
+              "description": "Points already stored under the same id with a different value: never overwritten, shown by Salvage."
+            }
           },
           "required": [
             "points_inserted",
@@ -78,7 +82,8 @@
             "revisions",
             "candidates_inserted",
             "missing",
-            "needs_human"
+            "needs_human",
+            "conflicts"
           ],
           "additionalProperties": false
         }

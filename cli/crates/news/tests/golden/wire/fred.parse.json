@@ -21,6 +21,7 @@
   "points": 6,
   "stored": {
     "candidates_inserted": 1,
+    "conflicts": 0,
     "missing": 1,
     "needs_human": 0,
     "points_inserted": 6,

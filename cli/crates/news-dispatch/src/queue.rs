@@ -626,6 +626,37 @@ pub async fn retry(db: &PgPool, job_id: i64) -> Result<i64, NewsError> {
     }
 }
 
+/// Salvage's re-run of one dead job: a discarded job of another run (or of none) moves into `run_id`'s
+/// step `step_seq` and goes back to `available` with a fresh set of attempts, so the claim (which takes
+/// only jobs of live runs) picks it up and the step waits for it. `args`, when given, replace the job's.
+/// `false` when the job is no longer discarded, already belongs to this run (it failed again here), or
+/// a live job holds its unique key.
+pub async fn retry_in_run(
+    conn: &mut PgConnection,
+    job_id: i64,
+    run_id: Uuid,
+    step_seq: i16,
+    args: Option<&Value>,
+) -> Result<bool, NewsError> {
+    let r = sqlx::query(
+        "update jobs set state = 'available', attempt = 0, run_after = now(), finished_at = null,
+                error_class = null, lease_until = null, locked_by = null, lease_id = null,
+                run_id = $2, step_seq = $3, args = coalesce($4, args)
+          where job_id = $1 and state = 'discarded' and run_id is distinct from $2
+            and (unique_key is null or not exists (
+                  select 1 from jobs l where l.unique_key = jobs.unique_key
+                     and l.state not in ('completed', 'discarded', 'cancelled')))",
+    )
+    .bind(job_id)
+    .bind(run_id)
+    .bind(step_seq)
+    .bind(args)
+    .execute(&mut *conn)
+    .await
+    .map_err(map_err)?;
+    Ok(r.rows_affected() == 1)
+}
+
 /// Discarded job ids with this error class, oldest first.
 pub async fn dead_ids(db: &PgPool, class: ErrorClass) -> Result<Vec<i64>, NewsError> {
     sqlx::query_scalar(

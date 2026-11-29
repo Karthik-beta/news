@@ -85,8 +85,41 @@ fn copy(headline: &str) -> Value {
            "oui": "root = Page([a])", "refs_used": [], "components_used": ["Page"], "angle": "fixture"})
 }
 
+/// Runs whose writer calls fail as invalid output (a Salvage test's earlier run), and the calls made
+/// per run.
+static FAIL_WRITES: Mutex<Option<HashSet<Uuid>>> = Mutex::new(None);
+static CALLS: Mutex<Option<HashMap<Uuid, usize>>> = Mutex::new(None);
+
+fn calls(run: Uuid) -> usize {
+    CALLS
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|m| m.get(&run).copied())
+        .unwrap_or(0)
+}
+
 fn fake_claude(input: JobInput) -> JobFuture {
     Box::pin(async move {
+        if let Some(run) = input.run_id {
+            *CALLS
+                .lock()
+                .unwrap()
+                .get_or_insert_default()
+                .entry(run)
+                .or_default() += 1;
+            let failing = FAIL_WRITES
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|s| s.contains(&run));
+            if failing && input.kind == "ai.write" {
+                return Err(news_core::job::JobFailure::new(
+                    news_core::job::ErrorClass::AiInvalidOutput,
+                    "A1 output failed validation after 1 repair(s): C4",
+                ));
+            }
+        }
         let root = root_of(input.run_id);
         let story = input.args["story"].as_str().unwrap_or_default().to_owned();
         let work = Work::new(root.join("work"));
@@ -239,6 +272,36 @@ impl PageTools for FakeTools {
             } else {
                 // What Proof's check reads: the story folder's files, hashed by the manifest's rule.
                 Check::Pass(news_proof::bundle::Bundle::load(&work.page(story)).bundle_sha256())
+            })
+        })
+    }
+
+    /// Ghost's sink on a kept output: a Copy with a headline passes now and is stored for its story.
+    fn accept<'a>(
+        &'a self,
+        db: &'a news_store::PgPool,
+        root: &'a Path,
+        job_id: i64,
+        file: &'a Path,
+    ) -> BoxFut<'a, Result<news_ghost::Verdict, news_core::job::JobFailure>> {
+        Box::pin(async move {
+            let copy: Value =
+                serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+            let valid = copy["headline"].is_string();
+            if valid {
+                let story: String =
+                    sqlx::query_scalar("select args->>'story' from jobs where job_id = $1")
+                        .bind(job_id)
+                        .fetch_one(db)
+                        .await
+                        .unwrap();
+                let work = Work::new(root.join("work"));
+                save(&work, &story, copy, vec![], "ai", Some(job_id), now()).unwrap();
+            }
+            Ok(news_ghost::Verdict {
+                valid,
+                errors: vec![],
+                stored: valid,
             })
         })
     }
@@ -429,6 +492,11 @@ async fn world_with(
 
 impl World {
     async fn start(&self, preset: &str, args: Value) -> Started {
+        self.start_with(preset, args, false).await
+    }
+
+    /// Start a run; with `fail_writes` its writer calls fail as invalid output (they go to the dead list).
+    async fn start_with(&self, preset: &str, args: Value, fail_writes: bool) -> Started {
         let args: Map<String, Value> = args.as_object().cloned().unwrap_or_default();
         let run = self
             .ch
@@ -446,6 +514,13 @@ impl World {
             .unwrap()
             .get_or_insert_default()
             .insert(run.run_id, self.root.clone());
+        if fail_writes {
+            FAIL_WRITES
+                .lock()
+                .unwrap()
+                .get_or_insert_default()
+                .insert(run.run_id);
+        }
         self.ch.ensure_drivers().await.unwrap();
         started
     }
@@ -1303,5 +1378,171 @@ async fn a_refused_new_page_goes_back_to_draft_and_a_later_run_publishes_it() {
         "published"
     );
     assert_eq!(w.api.applied().len(), 1);
+    w.finish().await;
+}
+
+// ---- Salvage ------------------------------------------------------------------------------------------
+
+/// A Flash whose writer call failed as invalid output: its job is on the dead list. Returns the job.
+async fn dead_writer(w: &World) -> i64 {
+    let flash = w.start_with("flash", json!({"keys": [KEY]}), true).await;
+    wait_status(&w.f, flash.run_id, "succeeded").await;
+    assert_eq!(w.n("select count(*) from pages").await, 0);
+    w.n("select job_id from jobs where kind = 'ai.write' and state = 'discarded' and error_class = 'ai_invalid_output'")
+        .await
+}
+
+async fn wrap_counts(w: &World, run: Uuid) -> Value {
+    let wrap: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select summary from runs where run_id = '{run}'"
+    )))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+    wrap["counts"].clone()
+}
+
+/// The writer call that failed is re-executed after the `reexecute` approval: the dead job itself runs
+/// again (no second job), under Salvage's run, and the page is published.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn salvage_reexecutes_a_dead_writer_call_after_approval_and_publishes_the_page() {
+    let w = world().await;
+    let job = dead_writer(&w).await;
+    let run = w.start("salvage", json!({})).await;
+    wait_status(&w.f, run.run_id, "waiting_approval").await;
+    let g = open_gate(&w.f, run.run_id).await;
+    assert_eq!(g.0, "reexecute");
+    let summary: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select summary from gates where run_id = '{}'",
+        run.run_id
+    )))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        summary["subject_items"],
+        json!(["macro-us-t-2026-06"]),
+        "{summary}"
+    );
+    assert_eq!(summary["jobs"], 1, "{summary}");
+    assert_eq!(calls(run.run_id), 0, "no call before the approval");
+    answer(&w.ch, &run.short_id, &g, Decision::Approved, None).await;
+    wait_status(&w.f, run.run_id, "succeeded").await;
+
+    assert_eq!(
+        w.f.scalar_str(&format!(
+            "select state || ':' || (run_id = '{}')::text from jobs where job_id = {job}",
+            run.run_id
+        ))
+        .await,
+        "completed:true"
+    );
+    assert_eq!(
+        w.n("select count(*) from jobs where kind = 'ai.write'")
+            .await,
+        1,
+        "the dead job re-ran; none was added"
+    );
+    assert_eq!(calls(run.run_id), 1);
+    assert_eq!(
+        w.f.scalar_str("select status from pages").await,
+        "published"
+    );
+    let counts = wrap_counts(&w, run.run_id).await;
+    assert_eq!(
+        (&counts["reexecute_succeeded"], &counts["published"]),
+        (&json!(1), &json!(1)),
+        "{counts}"
+    );
+    w.finish().await;
+}
+
+/// A kept output that the current validators pass is stored with no call, a dead code job is re-run,
+/// and with nothing to re-execute there is no gate: the start covers publishing the page.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn salvage_accepts_a_kept_output_without_a_call_and_retries_a_dead_code_job() {
+    let w = world().await;
+    let job = dead_writer(&w).await;
+    let flash_run =
+        w.f.scalar_str(&format!(
+            "select run_id::text from jobs where job_id = {job}"
+        ))
+        .await;
+    // What Ghost kept from the call that older validators refused.
+    let kept = w.root.join(format!("work/ai/kept-{job}.json"));
+    std::fs::write(&kept, copy("Kept").to_string()).unwrap();
+    sqlx::query(
+        "insert into ai_calls (at, run_id, job_id, step, model, validation, input_file, output_file)
+         values (now(), $1::uuid, $2, 'A1', 'm', 'invalid:C4', 'in.json', $3)",
+    )
+    .bind(&flash_run)
+    .bind(job)
+    .bind(kept.to_string_lossy().as_ref())
+    .execute(&w.f.pool)
+    .await
+    .unwrap();
+    // A detection that ran out of attempts on a busy database.
+    let detect: i64 = sqlx::query_scalar(
+        "insert into jobs (kind, pool, args, state, error_class, errors, finished_at)
+         values ('story.detect', 'cpu', '{}', 'discarded', 'transient', $1, now())
+         returning job_id",
+    )
+    .bind(json!([{"message": "db busy"}]))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+
+    let run = w.start("salvage", json!({})).await;
+    wait_status(&w.f, run.run_id, "succeeded").await;
+    assert_eq!(
+        w.n(&format!(
+            "select count(*) from gates where run_id = '{}'",
+            run.run_id
+        ))
+        .await,
+        0,
+        "nothing to re-execute, nothing above the requeue limit"
+    );
+    assert_eq!(calls(run.run_id), 0, "accepted without a call");
+    let (state, result): (String, Value) =
+        sqlx::query_as("select state, result from jobs where job_id = $1")
+            .bind(job)
+            .fetch_one(&w.f.pool)
+            .await
+            .unwrap();
+    assert_eq!(state, "completed");
+    assert_eq!(
+        (&result["revalidated"], &result["salvaged_by"]),
+        (&json!(true), &json!(run.short_id)),
+        "{result}"
+    );
+    let stored =
+        news_proof::work::load(&Work::new(w.root.join("work")), &w.story.to_string()).unwrap();
+    assert_eq!(stored.copy["headline"], "Kept");
+    assert_eq!(
+        w.f.scalar_str("select status from pages").await,
+        "published"
+    );
+    assert_eq!(
+        w.f.scalar_str(&format!(
+            "select state || ':' || (run_id = '{}')::text from jobs where job_id = {detect}",
+            run.run_id
+        ))
+        .await,
+        "completed:true",
+        "the dead code job re-ran under Salvage"
+    );
+    let counts = wrap_counts(&w, run.run_id).await;
+    assert_eq!(
+        (
+            &counts["revalidated"],
+            &counts["retry_succeeded"],
+            &counts["published"]
+        ),
+        (&json!(1), &json!(1), &json!(1)),
+        "{counts}"
+    );
     w.finish().await;
 }
