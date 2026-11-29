@@ -183,7 +183,8 @@ impl StepHandler for Audit {
                         summary: json!({"text": r["text"], "passed": r["passed"],
                                         "failed": r["failed"], "regressions": r["regressions"],
                                         "judges": cx.outputs["judges"]["judges"],
-                                        "verdicts": cx.outputs["judges"]["verdicts"]}),
+                                        "verdicts": cx.outputs["judges"]["verdicts"],
+                                        "refused": cx.outputs["judges"]["refused"]}),
                         preview: None,
                         // Promotion acts on the whole suite, not on items.
                         whole_subject: true,

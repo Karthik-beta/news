@@ -1,7 +1,7 @@
 //! Critic against a real database (#19): `news eval run` checks the golden sets or scores stored
 //! outputs, stores an `eval_runs` row, and `news eval report` prints it back; the Audit preset runs end
 //! to end through Chief, on stored outputs and on fresh A1 calls answered by a fake `claude`, has the
-//! A12 judges' verdicts written through the real accept sink (or fails closed on a malformed one), and
+//! A12 judges' verdicts written through the real accept sink (a malformed one is refused and listed, not a veto), and
 //! promotes only after its approval.
 
 use super::fixture::{Fixture, call};
@@ -599,36 +599,22 @@ async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_a
         Some("fresh-v1")
     );
 
-    // A malformed judge reply fails closed: the sink refuses it, no verdict is written, and the step
-    // fails instead of reporting the judges without it.
+    // A malformed judge reply is refused by the sink and writes nothing; judges only add, so the step
+    // lists the refusals as no verdict, and the gate still opens on the deterministic metrics.
     sqlx::query("delete from judge_verdicts")
         .execute(&f.pool)
         .await
         .unwrap();
     MALFORMED.store(true, Ordering::SeqCst);
     let run = audit_suite(&ch, "writer", "fresh-v1").await;
-    let mut status = String::new();
-    for _ in 0..1200 {
-        status = f
-            .scalar_str(&format!("select status from runs where run_id = '{run}'"))
-            .await;
-        if matches!(status.as_str(), "succeeded" | "failed" | "cancelled") {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+    wait_for(&f, run, "waiting_approval").await;
     MALFORMED.store(false, Ordering::SeqCst);
-    assert_eq!(status, "failed");
-    let err = f
-        .scalar_str(&format!(
-            "select error->>'message' from run_steps where run_id = '{run}' and step = 'judges'"
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from run_steps where run_id = '{run}' and step = 'judges'"
         ))
-        .await;
-    assert!(
-        err.contains(&format!(
-            "{judged} of {judged} A12 judge calls gave no verdict"
-        )),
-        "{err}"
+        .await,
+        "done"
     );
     assert_eq!(
         f.scalar_i64(&format!(
@@ -639,13 +625,37 @@ async fn audit_makes_fresh_a1_calls_with_a_fake_claude_and_promotes_only_after_a
         judged
     );
     assert_eq!(f.scalar_i64("select count(*) from judge_verdicts").await, 0);
-    assert_eq!(
-        f.scalar_i64(&format!(
-            "select count(*) from gates where run_id = '{run}'"
+    let summary = f
+        .scalar_str(&format!(
+            "select summary::text from gates where run_id = '{run}' and gate = 'promote'"
         ))
-        .await,
-        0
+        .await;
+    let summary: Value = serde_json::from_str(&summary).unwrap();
+    assert_eq!(summary["refused"].as_array().unwrap().len() as i64, judged);
+    assert_eq!(summary["verdicts"].as_array().unwrap().len(), 0);
+    let text = summary["text"].as_str().unwrap();
+    assert!(
+        text.contains(&format!("{judged} of {judged} gave no verdict")),
+        "{text}"
     );
+    answer_suite(
+        &f,
+        &ch,
+        run,
+        ("writer", "A1"),
+        "fresh-v1",
+        Decision::Rejected,
+    )
+    .await;
+    for _ in 0..200 {
+        let st = f
+            .scalar_str(&format!("select status from runs where run_id = '{run}'"))
+            .await;
+        if matches!(st.as_str(), "succeeded" | "failed" | "cancelled") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
 
     // Calls that crashed measured nothing: the step fails, naming them, and stores no outputs, so the
     // next Audit of that version makes its calls again.

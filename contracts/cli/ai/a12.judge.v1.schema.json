@@ -13,5 +13,19 @@
     }
   },
   "required": ["pass", "reason_code"],
+  "oneOf": [
+    {
+      "properties": {
+        "pass": { "const": true },
+        "reason_code": { "const": "none" }
+      }
+    },
+    {
+      "properties": {
+        "pass": { "const": false },
+        "reason_code": { "enum": ["wrong_direction", "unsupported_claim", "attribution", "missing_context", "tone"] }
+      }
+    }
+  ],
   "additionalProperties": false
 }

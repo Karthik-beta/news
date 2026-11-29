@@ -4,7 +4,7 @@
 //! Audit's `judges` step stores the suite's outputs as judge items (as `news eval draft` does), then
 //! queues one `ai.judge` job per item and failure mode the model of A12 has not judged yet. Each reply
 //! goes to the accept sink, which checks it with [`parse`] and writes the verdict with [`store`]; a
-//! reply of any other shape is refused and stored as nothing, and the step then fails. A judge only
+//! reply of any other shape is refused and stored as nothing, and the step lists it as no verdict. A judge only
 //! scores: its verdict never reaches a page, and until its rates against Karthik's labels are recorded
 //! in `pipeline/eval/judges.md` it moves no metric and no regression. The step's report gives each
 //! judge's pass count and its agreement with Karthik's labels so far.
@@ -13,7 +13,6 @@ use crate::audit::step_err;
 use crate::golden;
 use crate::labels::{self, JUDGES, Rates, rates};
 use news_chief::driver::{StepCx, StepError, StepOutcome};
-use news_core::job::ErrorClass;
 use news_core::{NewsError, NewsResult};
 use news_dispatch::queue::NewJob;
 use news_store::{PgPool, map_err};
@@ -240,22 +239,6 @@ pub(crate) async fn step(
     .fetch_all(&cx.db)
     .await
     .map_err(db_err)?;
-    if !refused.is_empty() {
-        // Fail closed: the verdicts that were valid are stored, so the next Audit asks only these again.
-        return Err(StepError::Fail {
-            class: ErrorClass::AiInvalidOutput,
-            message: format!(
-                "{} of {asked} A12 judge calls gave no verdict, so the judges' report is incomplete; start Audit again: {}",
-                refused.len(),
-                refused
-                    .iter()
-                    .take(5)
-                    .map(|(what, why)| format!("{what}: {}", why.as_deref().unwrap_or("no reply")))
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            ),
-        });
-    }
     let case: HashMap<&str, &str> = items
         .iter()
         .map(|(i, _, c, _)| (i.as_str(), c.as_str()))
@@ -296,13 +279,25 @@ pub(crate) async fn step(
                            "agreement": {"labelled": r.judged, "tpr": r.tpr, "tnr": r.tnr,
                                          "passes": r.passes, "fails": r.fails}}));
     }
-    let unjudged = asked.saturating_sub(rows.len());
+    // A refused or cancelled call is no verdict, like a budget-skipped one: the gate opens on the
+    // deterministic metrics, and re-asking the same question would be refused the same way.
+    let unjudged = asked.saturating_sub(rows.len() + refused.len());
     if unjudged > 0 {
         let _ = writeln!(
             text,
             "  {unjudged} of {asked} not judged: the run's AI budget ran out"
         );
     }
+    if !refused.is_empty() {
+        let _ = writeln!(text, "  {} of {asked} gave no verdict:", refused.len());
+        for (what, why) in &refused {
+            let _ = writeln!(text, "    {what}: {}", why.as_deref().unwrap_or("no reply"));
+        }
+    }
+    let refused: Vec<Value> = refused
+        .iter()
+        .map(|(what, why)| json!({"call": what, "message": why}))
+        .collect();
     let verdicts: Vec<Value> = rows
         .iter()
         .map(|(item, judge, pass, reason)| {
@@ -311,7 +306,8 @@ pub(crate) async fn step(
         })
         .collect();
     Ok(StepOutcome::Done(json!({
-        "model": model, "judges": judges, "verdicts": verdicts, "unjudged": unjudged, "text": text,
+        "model": model, "judges": judges, "verdicts": verdicts, "unjudged": unjudged,
+        "refused": refused, "text": text,
         "summary": {"text": format!("{} A12 verdicts from {model}", rows.len())},
     })))
 }
