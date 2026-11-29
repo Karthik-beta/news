@@ -80,7 +80,7 @@ pub fn step_handlers() -> news_chief::driver::Handlers {
 }
 
 /// The repository root the service works in ([`audit_root`] from this process's setting).
-fn service_root() -> Result<PathBuf, String> {
+pub fn service_root() -> Result<PathBuf, String> {
     let env = std::env::var_os("NEWS_ROOT");
     let recorded = news_service::install::recorded_root();
     audit_root(env, recorded, news_critic::golden::find_root)
