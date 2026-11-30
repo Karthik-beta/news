@@ -248,6 +248,10 @@ mod stub {
         unsupported()
     }
     pub fn detach_console_if_alone() {}
+    /// Nothing to refuse: junctions are a Windows feature.
+    pub fn refuse_untrusted_junctions() -> io::Result<()> {
+        Ok(())
+    }
 }
 #[cfg(not(windows))]
 pub use stub::*;

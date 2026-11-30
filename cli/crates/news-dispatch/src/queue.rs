@@ -657,11 +657,21 @@ pub async fn retry_in_run(
     Ok(r.rows_affected() == 1)
 }
 
-/// Discarded job ids with this error class, oldest first.
+/// What makes a job dead, as a `where` condition on an unaliased `jobs`; `$1` is an optional error
+/// class (`text`, null for every class). Dead: discarded, or cancelled after a failure (Salvage moved it
+/// into a run that was then cancelled), and in no live run. Its class is its error class or, once a
+/// re-run has cleared that, its latest error's. Salvage, `jobs dead` and `jobs retry --class` share it.
+pub const DEAD_JOB: &str = "(jobs.state = 'discarded'
+            or (jobs.state = 'cancelled' and jsonb_array_length(jobs.errors) > 0))
+        and ($1::text is null or coalesce(jobs.error_class, jobs.errors -> 0 ->> 'class') = $1)
+        and not exists (select 1 from runs r where r.run_id = jobs.run_id
+                          and r.status not in ('succeeded', 'failed', 'cancelled', 'skipped'))";
+
+/// Dead job ids ([`DEAD_JOB`]) with this error class, oldest first.
 pub async fn dead_ids(db: &PgPool, class: ErrorClass) -> Result<Vec<i64>, NewsError> {
-    sqlx::query_scalar(
-        "select job_id from jobs where state = 'discarded' and error_class = $1 order by job_id",
-    )
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select job_id from jobs where {DEAD_JOB} order by job_id"
+    )))
     .bind(class.as_str())
     .fetch_all(db)
     .await
@@ -833,21 +843,19 @@ pub struct DeadGroup {
     pub last_at: Option<DateTime<Utc>>,
 }
 
-/// Dead jobs (discarded, or cancelled after a failure) grouped by error class and message fingerprint,
-/// biggest group first.
+/// Dead jobs ([`DEAD_JOB`]) grouped by error class and message fingerprint, biggest group first.
 pub async fn dead(db: &PgPool, class: Option<ErrorClass>) -> Result<Vec<DeadGroup>, NewsError> {
-    sqlx::query_as(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select coalesce(error_class, errors -> 0 ->> 'class', 'unknown') as error_class,
                 left(regexp_replace(lower(coalesce(errors -> 0 ->> 'message', '')), '[0-9]+', '#', 'g'), 120) as fingerprint,
                 count(*) as count,
                 (array_agg(job_id order by job_id))[1:5] as job_ids,
                 max(finished_at) as last_at
            from jobs
-          where (state = 'discarded' or (state = 'cancelled' and jsonb_array_length(errors) > 0))
-            and ($1::text is null or coalesce(error_class, errors -> 0 ->> 'class') = $1)
+          where {DEAD_JOB}
           group by 1, 2
-          order by count desc, 1, 2",
-    )
+          order by count desc, 1, 2"
+    )))
     .bind(class.map(ErrorClass::as_str))
     .fetch_all(db)
     .await

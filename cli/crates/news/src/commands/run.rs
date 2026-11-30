@@ -143,6 +143,11 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
 pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
     match cmd {
         ServiceCmd::Run { console } => {
+            // The service runs elevated and writes under `work/`, which unelevated processes can
+            // write: a junction planted there must not redirect it. Older Windows lacks the policy.
+            if let Err(e) = news_win::refuse_untrusted_junctions() {
+                tracing::warn!("cannot refuse untrusted junctions (Redirection Guard): {e}");
+            }
             if !console {
                 // Started by the SCM this blocks until Stop; from a terminal it fails with 1063 and
                 // the service runs in this console instead.
