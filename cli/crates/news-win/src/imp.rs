@@ -1031,46 +1031,6 @@ mod tests {
     use super::*;
 
     #[test]
-    #[allow(unsafe_code)]
-    fn an_unelevated_users_junction_is_not_followed_once_refused() {
-        use windows_sys::Win32::System::Threading::{
-            GetProcessMitigationPolicy, ProcessRedirectionTrustPolicy,
-        };
-        let base = std::env::temp_dir().join(format!("news-win-junction-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(base.join("target")).unwrap();
-        std::fs::write(base.join("target").join("f.txt"), "x").unwrap();
-        let link = base.join("link");
-        let made = std::process::Command::new("cmd")
-            .args(["/c", "mklink", "/J"])
-            .arg(&link)
-            .arg(base.join("target"))
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
-        assert!(link.join("f.txt").exists());
-
-        refuse_untrusted_junctions().unwrap();
-        let mut flags = 0u32;
-        // SAFETY: `flags` is the whole policy struct, of the size passed.
-        let ok = unsafe {
-            GetProcessMitigationPolicy(
-                GetCurrentProcess(),
-                ProcessRedirectionTrustPolicy,
-                std::ptr::from_mut(&mut flags).cast(),
-                size_of::<u32>(),
-            )
-        };
-        assert_ne!(ok, 0, "{}", last());
-        assert_eq!(flags & 1, 1, "enforced");
-        // A junction made by an elevated process (CI runs elevated) is trusted and still followed.
-        if !crate::is_elevated() {
-            assert!(std::fs::read(link.join("f.txt")).is_err());
-        }
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
     fn arguments_are_quoted_as_the_msvc_runtime_splits_them() {
         let a = ["", "a b", r#"{"x":1}"#, r"C:\dir\", r#"a\"b"#, "c d\\"].map(String::from);
         assert_eq!(

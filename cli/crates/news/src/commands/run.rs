@@ -64,14 +64,54 @@ pub async fn standing(cmd: StandingCmd) -> NewsResult<Reply> {
     }
 }
 
-/// Where PostgreSQL is: the environment, or, when `DATABASE_URL` is not set there (the SCM gives the
-/// service no shell environment), `DATABASE_URL` and `NEWS_DB_SCHEMA` from the repository's `.env`
-/// (ADR 0007 decision 11: `.env` keeps the bootstrap values). Nothing else is read from the file and
-/// nothing is put in the process environment, so tool children still never see it.
-fn db_config() -> NewsResult<news_store::DbConfig> {
-    use news_store::{DbConfig, URL_VAR, dotenv_value};
+/// Why Redirection Guard is off, when it is: set once by `news service run`, before anything else.
+static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+/// Where PostgreSQL is, and warnings for the service log. Once `news service install` has recorded
+/// the settings (`news_win::DB_FILE` in the admin-only install folder) only those are used: the
+/// environment and the repository's `.env` can be written at the user's unelevated level, so they
+/// must not choose the database the elevated service trusts (`.env` is read only to say when it
+/// names another database). Without them the SCM's service refuses; a console run (`scm` false)
+/// takes the environment, or, when `DATABASE_URL` is not set there, `DATABASE_URL` and
+/// `NEWS_DB_SCHEMA` from the repository's `.env` (ADR 0007 decision 11: `.env` keeps the bootstrap
+/// values). Nothing else is read from the files and nothing is put in the process environment, so
+/// tool children still never see it.
+fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
+    use news_store::{DbConfig, SCHEMA_VAR, URL_VAR, dotenv_value};
+    let installed = news_win::install_paths()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p.dir.join(news_win::DB_FILE)).ok());
+    if let Some(text) = installed {
+        let cfg = DbConfig::from_lookup(|k| dotenv_value(&text, k))?;
+        let dotenv = news::registry::service_root()
+            .ok()
+            .and_then(|r| std::fs::read_to_string(r.join(".env")).ok())
+            .unwrap_or_default();
+        let changed = [URL_VAR, SCHEMA_VAR].iter().any(|k| {
+            let now = dotenv_value(&dotenv, k);
+            now.is_some() && now != dotenv_value(&text, k)
+        });
+        let warnings = changed
+            .then(|| {
+                "The repository's .env names another database than `news service install` \
+                 recorded; the service uses the recorded one. Run `news service install` again to \
+                 use the new settings."
+                    .to_owned()
+            })
+            .into_iter()
+            .collect();
+        return Ok((cfg, warnings));
+    }
+    if scm {
+        return Err(NewsError::precondition(
+            "the database settings `news service install` records are missing",
+        )
+        .with_hint(
+            "run `news service install` again in the repository (it asks for administrator rights)",
+        ));
+    }
     if std::env::var(URL_VAR).is_ok_and(|v| !v.is_empty()) {
-        return DbConfig::from_env();
+        return DbConfig::from_env().map(|c| (c, vec![]));
     }
     let path = news::registry::service_root()
         .map(|r| r.join(".env"))
@@ -88,15 +128,66 @@ fn db_config() -> NewsResult<news_store::DbConfig> {
         ))
         .with_hint("run `bun run setup` in the repository, then start the service again"));
     }
-    DbConfig::from_lookup(|k| dotenv_value(&text, k))
+    DbConfig::from_lookup(|k| dotenv_value(&text, k)).map(|c| (c, vec![]))
+}
+
+/// Under the SCM, `NEWS_ROOT` and `NEWS_WORK_DIR` must not be set: they come from the user's
+/// environment, which his unelevated processes can change, and would move the service's writes away
+/// from the root it holds (the one `news service install` recorded).
+fn refuse_root_settings() -> NewsResult<()> {
+    match ["NEWS_ROOT", "NEWS_WORK_DIR"]
+        .into_iter()
+        .find(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()))
+    {
+        None => Ok(()),
+        Some(var) => Err(NewsError::precondition(format!(
+            "{var} is set in the service's environment; the service works only in the root \
+             `news service install` recorded"
+        ))
+        .with_hint(format!(
+            "remove {var} from your user environment variables, then start the service again"
+        ))),
+    }
+}
+
+/// Make the held `root`'s `work/` the elevated service's before anything is written there, and
+/// record (or clear) the note beside the last error; returns the warnings for the service log.
+/// Elevated, `work/` and everything in it become admin-only (`news_win::make_tree_admin_only`), so
+/// the user's unelevated processes can read it but plant nothing in it; unelevated there is nothing
+/// to protect.
+fn prepare(root: &std::path::Path) -> NewsResult<Vec<String>> {
+    let work = root.join("work");
+    if news_win::is_elevated() {
+        // shortcut: resets every file's access list at each start; if work/ grows big enough to
+        // slow starts, skip it when work/ is already owned by Administrators with a protected list.
+        news_win::make_tree_admin_only(&work).map_err(|e| {
+            NewsError::precondition(format!("cannot make {} admin-only: {e}", work.display()))
+        })?;
+    }
+    news_win::clear_note(root);
+    let warnings: Vec<String> = GUARD_OFF.get().cloned().flatten().into_iter().collect();
+    if let Some(w) = warnings.first() {
+        let _ = news_win::write_note(root, w);
+    }
+    Ok(warnings)
 }
 
 /// Run the Bureau service until `shutdown` resolves; `true` when it stopped for an update restart.
-async fn host(shutdown: impl std::future::Future<Output = ()>) -> NewsResult<bool> {
-    let cfg = db_config()?;
+/// `warnings` go to the service log once it is connected.
+async fn host(
+    shutdown: impl std::future::Future<Output = ()>,
+    scm: bool,
+    mut warnings: Vec<String>,
+) -> NewsResult<bool> {
+    let (cfg, db_warnings) = db_config(scm)?;
+    warnings.extend(db_warnings);
     let mut opts = news_service::host::Options::new(cfg, news::registry::resolve);
     opts.handlers = news::registry::step_handlers();
-    opts.on_connect = Some(std::sync::Arc::new(news::registry::install_service_ai));
+    opts.on_connect = Some(std::sync::Arc::new(move |db, job| {
+        let mut w = news::registry::install_service_ai(db, job);
+        w.extend(warnings.iter().cloned());
+        w
+    }));
     let update = opts.update.clone();
     news_service::host::run(opts, shutdown).await?;
     Ok(update.restart_requested())
@@ -114,14 +205,31 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
         Err(_) => return 1,
     };
     let _guard = news_telemetry::init_tracing();
-    // The SCM keeps only the exit code; the message goes where Board's offline banner reads it.
+    // The SCM keeps only the exit code; the message goes where Board's offline banner reads it, once
+    // the root and its work/ are held. If they cannot be, nothing is written under them.
     let root = news_win::recorded_root();
+    let _held = match root.as_deref().map(news_win::hold_work).transpose() {
+        Ok(held) => held,
+        Err(e) => {
+            tracing::error!("the service refused to start: {e}");
+            return news_win::LINK_EXIT_CODE;
+        }
+    };
     if let Some(r) = &root {
         news_win::clear_last_error(r);
     }
-    match rt.block_on(host(async move {
-        let _ = stop.wait_for(|s| *s).await;
-    })) {
+    let ran = refuse_root_settings()
+        .and_then(|()| root.as_deref().map(prepare).transpose())
+        .and_then(|warnings| {
+            rt.block_on(host(
+                async move {
+                    let _ = stop.wait_for(|s| *s).await;
+                },
+                true,
+                warnings.unwrap_or_default(),
+            ))
+        });
+    match ran {
         Ok(true) => news_service::update::RESTART_EXIT_CODE,
         Ok(false) => 0,
         Err(e) => {
@@ -143,11 +251,19 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
 pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
     match cmd {
         ServiceCmd::Run { console } => {
-            // The service runs elevated and writes under `work/`, which unelevated processes can
-            // write: a junction planted there must not redirect it. Older Windows lacks the policy.
-            if let Err(e) = news_win::refuse_untrusted_junctions() {
-                tracing::warn!("cannot refuse untrusted junctions (Redirection Guard): {e}");
+            // The service runs elevated and writes under folders the user's unelevated processes
+            // could prepare: a junction planted there by one must not redirect it. Older Windows
+            // lacks the policy; the note says so in `news service status` and Board's service log.
+            let off = news_win::refuse_untrusted_junctions().err().map(|e| {
+                format!(
+                    "Redirection Guard is off ({e}): the service would follow a junction an \
+                     unelevated process made."
+                )
+            });
+            if let Some(w) = &off {
+                tracing::warn!("{w}");
             }
+            let _ = GUARD_OFF.set(off);
             if !console {
                 // Started by the SCM this blocks until Stop; from a terminal it fails with 1063 and
                 // the service runs in this console instead.
@@ -168,9 +284,23 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
                     }
                 }
             }
-            let restart = host(async {
-                let _ = tokio::signal::ctrl_c().await;
-            })
+            let root = news::registry::service_root().ok();
+            let _held = root
+                .as_deref()
+                .map(news_win::hold_work)
+                .transpose()
+                .map_err(|e| NewsError::precondition(format!("refusing to start: {e}")))?;
+            let warnings = match &root {
+                Some(r) => prepare(r)?,
+                None => vec![],
+            };
+            let restart = host(
+                async {
+                    let _ = tokio::signal::ctrl_c().await;
+                },
+                false,
+                warnings,
+            )
             .await?;
             Ok(Reply::new(json!({"stopped": true, "updated": restart})))
         }

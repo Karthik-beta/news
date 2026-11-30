@@ -377,13 +377,14 @@ pub fn detach_console_if_alone() {
 
 // ---- Security descriptors --------------------------------------------------------------------------
 
-/// A security descriptor from a constant SDDL string, freed on drop. Never built from input: a SID
-/// from outside goes through `ConvertStringSidToSidW` and `SetEntriesInAclW` instead.
+/// A security descriptor from SDDL, freed on drop. Never built from input: a SID from outside goes
+/// through `ConvertStringSidToSidW` and `SetEntriesInAclW` instead, and the only SID put into a string
+/// is one [`check_user_sid`] passed (only digits and dashes).
 struct Descriptor(windows_sys::Win32::Security::PSECURITY_DESCRIPTOR);
 
 impl Descriptor {
     #[allow(unsafe_code)]
-    fn from_sddl(sddl: &'static str) -> io::Result<Self> {
+    fn from_sddl(sddl: &str) -> io::Result<Self> {
         use windows_sys::Win32::Security::Authorization::{
             ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
         };
@@ -571,6 +572,126 @@ pub fn make_admin_only(path: &Path, dir: bool) -> io::Result<()> {
             OWNER_SECURITY_INFORMATION
                 | DACL_SECURITY_INFORMATION
                 | PROTECTED_DACL_SECURITY_INFORMATION,
+            owner,
+            null_mut(),
+            dacl,
+            null(),
+        )
+    };
+    if st != 0 {
+        return Err(io::Error::from_raw_os_error(st as i32));
+    }
+    Ok(())
+}
+
+/// The SDDL of [`make_admin_only`] for a folder.
+const ADMIN_ONLY_DIR: &str = "O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+
+/// [`make_admin_only`] for folder `path` and everything in it: `path` gets the admin-only access
+/// list, and every file and folder below gets owner Administrators and only the entries it inherits
+/// (explicit and protected lists are reset), so nothing the user created there before keeps the
+/// owner's right to change its access list. Links below are reset themselves, never followed. The
+/// service's `work/`: the user's unelevated processes (Administrators deny-only) read it but cannot
+/// create, change or delete anything in it. Needs an elevated process.
+#[allow(unsafe_code)]
+pub fn make_tree_admin_only(path: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Security::Authorization::{
+        ProgressInvokeNever, SE_FILE_OBJECT, TREE_SEC_INFO_RESET, TreeSetNamedSecurityInfoW,
+    };
+    use windows_sys::Win32::Security::{
+        DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    };
+    let sd = Descriptor::from_sddl(ADMIN_ONLY_DIR)?;
+    let (owner, dacl) = (sd.owner()?, sd.dacl()?);
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `name` is NUL-terminated; the owner and DACL point into `sd`, alive for the call; no
+    // progress callback.
+    let st = unsafe {
+        TreeSetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION
+                | DACL_SECURITY_INFORMATION
+                | PROTECTED_DACL_SECURITY_INFORMATION,
+            owner,
+            null_mut(),
+            dacl,
+            null(),
+            TREE_SEC_INFO_RESET,
+            None,
+            ProgressInvokeNever,
+            null(),
+        )
+    };
+    if st != 0 {
+        return Err(io::Error::from_raw_os_error(st as i32));
+    }
+    Ok(())
+}
+
+/// Give folder `path` a protected access list of SYSTEM and Administrators full control and the user
+/// `sid` modify, inherited by what is created in it: the folder a restricted child (Administrators
+/// deny-only) must write, inside a parent it cannot. `sid` must be a user account's SID.
+pub fn allow_user_write(path: &Path, sid: &str) -> io::Result<()> {
+    check_user_sid(sid)?;
+    // `sid` matched `^S-1-5-21(-\d{1,10}){4}$` above, so it cannot change the descriptor's meaning.
+    let sd = Descriptor::from_sddl(&format!(
+        "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;{sid})"
+    ))?;
+    set_dacl(path, &sd)
+}
+
+/// Write `bytes` to a new file `path` that only SYSTEM and Administrators can open (not Users): what
+/// was there is removed, the file is created unshared, so nothing else can open it, and its access
+/// list is set before anything is written. For the service's database settings, which hold a
+/// password. Needs an elevated process.
+pub fn write_admin_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(path)?;
+    let sd = Descriptor::from_sddl("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)")?;
+    set_owner_and_dacl(path, &sd)?;
+    file.write_all(bytes)
+}
+
+/// Set `path`'s DACL (protected) from `sd`.
+fn set_dacl(path: &Path, sd: &Descriptor) -> io::Result<()> {
+    set_security(path, sd, false)
+}
+
+/// Set `path`'s owner and DACL (protected) from `sd`.
+fn set_owner_and_dacl(path: &Path, sd: &Descriptor) -> io::Result<()> {
+    set_security(path, sd, true)
+}
+
+#[allow(unsafe_code)]
+fn set_security(path: &Path, sd: &Descriptor, owner: bool) -> io::Result<()> {
+    use windows_sys::Win32::Security::Authorization::{SE_FILE_OBJECT, SetNamedSecurityInfoW};
+    use windows_sys::Win32::Security::{
+        DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    };
+    let dacl = sd.dacl()?;
+    let (info, owner) = if owner {
+        (OWNER_SECURITY_INFORMATION, sd.owner()?)
+    } else {
+        (0, null_mut())
+    };
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    // SAFETY: `name` is NUL-terminated; the owner (or null, when not set) and DACL point into `sd`,
+    // alive for the call.
+    let st = unsafe {
+        SetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            info | DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
             owner,
             null_mut(),
             dacl,

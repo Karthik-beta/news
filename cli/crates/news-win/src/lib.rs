@@ -121,6 +121,12 @@ pub fn explain_exit_code(code: u32) -> String {
             .to_owned(),
         1053 => "The service did not respond to the start request in time.".to_owned(),
         5 => "Access denied.".to_owned(),
+        LINK_EXIT_CODE => "The service refused to start: it could not hold the repository folder and \
+                           its work folder open, or one of them (or a folder above them) is a link (a \
+                           symbolic link or junction), which could send its writes elsewhere. Make \
+                           them real folders; `news service run --console` in an administrator \
+                           terminal says which."
+            .to_owned(),
         other => format!("Windows error {other}."),
     }
 }
@@ -224,6 +230,15 @@ mod stub {
         unsupported()
     }
     pub fn make_admin_only(_path: &std::path::Path, _dir: bool) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn make_tree_admin_only(_path: &std::path::Path) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn allow_user_write(_path: &std::path::Path, _sid: &str) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn write_admin_private(_path: &std::path::Path, _bytes: &[u8]) -> io::Result<()> {
         unsupported()
     }
     pub fn account_sid(_account: &str) -> io::Result<String> {
