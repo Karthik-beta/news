@@ -915,11 +915,14 @@ impl StepHandler for OpenActions {
     }
 }
 
+/// Rollcall's own fake-`claude` root: tests run in parallel, so it must not share Frontpage's `ROOT`.
+static ROLLCALL_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
 /// A11 as a fake `claude` Ghost would run: the skill is the call's prefix, the input is only data (red
 /// and amber sources with their probes), and the reply is one proposal.
 fn fake_rollcall(input: JobInput) -> JobFuture {
     Box::pin(async move {
-        let root = ROOT.lock().unwrap().clone().unwrap();
+        let root = ROLLCALL_ROOT.lock().unwrap().clone().unwrap();
         assert_eq!(input.args["step"], "A11");
         let prefix = input.args["prefix"].as_str().unwrap();
         assert!(prefix.starts_with("work/prefix/news-rollcall.") && root.join(prefix).is_file());
@@ -951,7 +954,7 @@ async fn rollcall_proposals_run_with_their_prefix_and_reach_the_actions_gate() {
     let f = Fixture::migrated().await;
     let root = std::env::temp_dir().join(format!("news-presets-{}", f.schema));
     std::fs::create_dir_all(root.join("work/rollcall")).unwrap();
-    *ROOT.lock().unwrap() = Some(root.clone());
+    *ROLLCALL_ROOT.lock().unwrap() = Some(root.clone());
     let ctx = super::pages::ctx(&root, super::pages::tools(), super::pages::api());
     let health = json!({"sources": [
         {"source_id": "ons", "status": "red", "failing_fixtures": ["ons/a.json"]},
