@@ -198,7 +198,7 @@ pub enum ServiceCmd {
         #[arg(long)]
         console: bool,
     },
-    /// Register the service under your own account (asks for your Windows password)
+    /// Register the service under your own account (asks for your Windows password the first time)
     Install {
         /// Print the plan and change nothing
         #[arg(long)]
@@ -216,6 +216,10 @@ pub enum ServiceCmd {
         /// Set by the elevated re-launch
         #[arg(long, hide = true)]
         sid: Option<String>,
+        /// Ask for the Windows password again (after changing it); otherwise a reinstall keeps the
+        /// stored one
+        #[arg(long)]
+        new_password: bool,
     },
     /// Stop and remove the service and Board's log-on entry
     Uninstall {

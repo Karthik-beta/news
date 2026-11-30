@@ -173,6 +173,9 @@ pub mod scm {
     pub fn status(_name: &str) -> io::Result<Option<ScmStatus>> {
         unsupported()
     }
+    pub fn logon_account(_name: &str) -> io::Result<Option<String>> {
+        unsupported()
+    }
     pub fn dispatch(
         _name: &str,
         _body: fn(tokio::sync::watch::Receiver<bool>) -> u32,

@@ -327,6 +327,7 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
             root,
             elevated,
             sid,
+            new_password,
         } => Ok(Reply::new(news_service::install::install(
             &news_service::install::InstallArgs {
                 dry_run,
@@ -334,6 +335,7 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
                 account,
                 root: root.or_else(|| news_critic::golden::find_root().ok()),
                 sid,
+                new_password,
             },
         )?)),
         ServiceCmd::Uninstall { elevated } => {

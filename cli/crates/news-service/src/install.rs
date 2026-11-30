@@ -9,7 +9,8 @@
 //! the service needs, lets his account start and stop it (so Board's "Start service" needs no
 //! elevation), and adds Board's log-on entry for the installed binary. `--dry-run` prints the plan and
 //! changes nothing. Running `install` again updates the registration and the installed binary, which
-//! is also how he changes the stored password after changing his Windows password.
+//! keeps the stored password when the service already logs on as his account; after changing his
+//! Windows password he runs `install --new-password`.
 //!
 //! `stage <path>` is the other elevated step: it copies a new build to `news.exe.new` in the same
 //! folder and records its SHA-256 beside it, for `service.update` to verify before the swap.
@@ -97,10 +98,10 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
         "steps": [
             "re-launch elevated (Windows asks for permission) unless already elevated",
             "check that the account resolves to the SID of the user who ran install",
-            "ask for the account's Windows password at a prompt that does not echo; it goes to the SCM only",
+            "ask for the account's Windows password at a prompt that does not echo; it goes to the SCM only; \n             skipped when the service already logs on as this account, unless --new-password",
             "copy this news.exe to the binary path, in a folder only administrators can write",
             "grant the account the 'Log on as a service' right",
-            "create the service, or update it when it exists (this is how the password is changed)",
+            "create the service, or update it when it exists (--new-password changes the stored password)",
             "keep only SeChangeNotifyPrivilege in the service's token",
             "let the account query, start and stop the service without elevation",
             "record the repository root (repo_root) in the install folder, for Audit to read",
@@ -135,6 +136,15 @@ pub struct InstallArgs {
     pub root: Option<PathBuf>,
     /// The invoking user's SID, passed to the elevated copy (which may run under another token).
     pub sid: Option<String>,
+    /// Ask for the Windows password even when the service already logs on as this account (after
+    /// Karthik changes his Windows password).
+    pub new_password: bool,
+}
+
+/// A reinstall over a service that already logs on as `account` keeps the password the SCM holds; a
+/// first install, another account, or `--new-password` asks for it.
+fn needs_password(new_password: bool, installed_as: Option<&str>, account: &str) -> bool {
+    new_password || !installed_as.is_some_and(|a| a.eq_ignore_ascii_case(account))
 }
 
 fn io(what: &str, e: std::io::Error) -> NewsError {
@@ -203,6 +213,9 @@ pub fn install(a: &InstallArgs) -> Result<Value, NewsError> {
         if let Some(r) = root {
             args += &format!(" --root \"{}\"", r.display());
         }
+        if a.new_password {
+            args += " --new-password";
+        }
         let code = news_win::relaunch_elevated(&source, &args)
             .map_err(|e| io("could not start the elevated install", e))?;
         if code != 0 {
@@ -217,7 +230,7 @@ pub fn install(a: &InstallArgs) -> Result<Value, NewsError> {
                              Board, or with `news service start`.", paths.exe.display())}),
         );
     }
-    let result = install_elevated(&spec, &sid, &source, &paths, root);
+    let result = install_elevated(&spec, &sid, &source, &paths, root, a.new_password);
     pause_if(a.elevated, &result);
     result
 }
@@ -410,20 +423,32 @@ fn install_elevated(
     source: &Path,
     paths: &InstallPaths,
     root: Option<&Path>,
+    new_password: bool,
 ) -> Result<Value, NewsError> {
     check_account(&spec.account, sid)?;
+    let installed_as = news_win::scm::logon_account(&spec.name)
+        .map_err(|e| io("cannot read the installed service", e))?;
     // NUL-terminated UTF-16 in one buffer, zeroed when it is dropped (on every path out of here).
-    let password = news_win::read_password(&format!(
-        "Windows password for {} (typed here; News never stores it): ",
-        spec.account
-    ))
-    .map_err(|e| io("cannot read the password", e))?;
-    if password.first().is_none_or(|&c| c == 0) {
-        return Err(NewsError::usage(
-            "the password is empty; a service cannot log on without one (turn off \"only allow \
-             Windows Hello sign-in\" in Settings, Accounts, Sign-in options, for the install)",
-        ));
-    }
+    let password = if needs_password(new_password, installed_as.as_deref(), &spec.account) {
+        let p = news_win::read_password(&format!(
+            "Windows password for {} (typed here; News never stores it): ",
+            spec.account
+        ))
+        .map_err(|e| io("cannot read the password", e))?;
+        if p.first().is_none_or(|&c| c == 0) {
+            return Err(NewsError::usage(
+                "the password is empty; a service cannot log on without one (turn off \"only allow \
+                 Windows Hello sign-in\" in Settings, Accounts, Sign-in options, for the install)",
+            ));
+        }
+        Some(p)
+    } else {
+        println!(
+            "{} already logs on as {}: keeping its stored password (--new-password changes it).",
+            spec.name, spec.account
+        );
+        None
+    };
     install_binary(source, paths)?;
     let database = match root {
         Some(r) => {
@@ -434,7 +459,7 @@ fn install_elevated(
     };
     let tools = record_tools(paths)?;
     news_win::grant_service_logon(sid).map_err(|e| io("cannot grant 'Log on as a service'", e))?;
-    news_win::scm::install(spec, Some(&password))
+    news_win::scm::install(spec, password.as_ref().map(|p| p.as_slice()))
         .map_err(|e| io("cannot register the service", e))?;
     drop(password);
     news_win::allow_user_to_control(&spec.name, sid)
@@ -649,6 +674,24 @@ mod tests {
         assert_eq!(account_for("Admin", "LAPTOP", "laptop"), r".\Admin");
         assert_eq!(account_for("Admin", "", "LAPTOP"), r".\Admin");
         assert_eq!(account_for("kp", "CORP", "LAPTOP"), r"CORP\kp");
+    }
+
+    #[test]
+    fn a_reinstall_under_the_same_account_keeps_the_stored_password() {
+        assert!(needs_password(false, None, r".\Admin"), "first install");
+        assert!(!needs_password(false, Some(r".\Admin"), r".\Admin"));
+        assert!(
+            !needs_password(false, Some(r".\admin"), r".\Admin"),
+            "names are case-insensitive"
+        );
+        assert!(
+            needs_password(false, Some("LocalSystem"), r".\Admin"),
+            "another account"
+        );
+        assert!(
+            needs_password(true, Some(r".\Admin"), r".\Admin"),
+            "--new-password"
+        );
     }
 
     #[test]

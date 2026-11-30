@@ -223,6 +223,22 @@ pub fn status(name: &str) -> io::Result<Option<crate::ScmStatus>> {
     }))
 }
 
+/// The account an installed service logs on as, or `None` when it is not installed.
+pub fn logon_account(name: &str) -> io::Result<Option<String>> {
+    let m = manager(ServiceManagerAccess::CONNECT)?;
+    let s = match m.open_service(name, ServiceAccess::QUERY_CONFIG) {
+        Ok(s) => s,
+        Err(windows_service::Error::Winapi(e)) if e.raw_os_error() == Some(1060) => {
+            return Ok(None);
+        }
+        Err(e) => return Err(io_err(e)),
+    };
+    let config = s.query_config().map_err(io_err)?;
+    Ok(config
+        .account_name
+        .map(|a| a.to_string_lossy().into_owned()))
+}
+
 // ---- The entry point the SCM calls ---------------------------------------------------------------
 
 type Body = fn(tokio::sync::watch::Receiver<bool>) -> u32;
