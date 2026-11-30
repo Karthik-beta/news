@@ -1002,7 +1002,6 @@ mod tests {
         );
     }
 
-
     #[test]
     fn our_own_account_resolves_to_our_own_sid() {
         let me = crate::current_user_sid().unwrap();
