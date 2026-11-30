@@ -749,7 +749,11 @@ fn derived_ratios_carry_no_currency_or_scale() {
         for (id, d) in data["derived"].as_object().unwrap() {
             if ["Percent", "Percentage points"].contains(&d["unit"].as_str().unwrap()) {
                 ratios += 1;
-                assert!(d["currency"].is_null() && d["scale"].is_null(), "{}: {id} {d}", f.name);
+                assert!(
+                    d["currency"].is_null() && d["scale"].is_null(),
+                    "{}: {id} {d}",
+                    f.name
+                );
             }
         }
     }
