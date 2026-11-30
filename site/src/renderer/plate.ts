@@ -17,6 +17,7 @@
 // closes, so a server started by a CLI call never outlives it.
 import type { ElementNode } from "@openuidev/react-lang";
 import { newsLibrary } from "../components/library";
+import { SHELL_ASSETS } from "./assets";
 import { checkProps, handSetImageCredits, type PageHead, parsePage, RenderError, renderPage } from "./render";
 import { RENDERER_VERSION } from "./version";
 
@@ -116,7 +117,7 @@ interface RenderRequest {
 export function render(req: RenderRequest) {
   const result = renderPage(
     { oui: req.oui, data: req.data, sources: req.sources, head: req.head, categories: req.categories ?? [] },
-    { indexStatus: req.indexStatus ?? "noindex", disclaimer: req.disclaimer ?? null },
+    { indexStatus: req.indexStatus ?? "noindex", disclaimer: req.disclaimer ?? null, assets: SHELL_ASSETS },
   );
   return {
     rendererVersion: result.rendererVersion,

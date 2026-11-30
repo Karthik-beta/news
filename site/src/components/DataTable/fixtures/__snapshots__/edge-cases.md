@@ -2,7 +2,7 @@
 title: "DataTable: edge-cases"
 fly_title: "Component fixture"
 summary: "The DataTable component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.1"
+generator: "news-renderer 1.2.2"
 ---
 
 Component fixture

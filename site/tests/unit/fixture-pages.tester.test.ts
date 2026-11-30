@@ -474,6 +474,7 @@ describe("data.json's points are the recorded source files' values", () => {
 describe("re-test: the bundles are what the renderer makes today", () => {
   it.each(PAGES)("%s: index.html, index.md and every chart file equal a fresh render of its inputs", async (page) => {
     const { renderPage } = await import("../../src/renderer/render");
+    const { SHELL_ASSETS } = await import("../../src/renderer/assets");
     const copy = json<{ copy: { fly_title: string; headline: string; summary: string } }>(page, "copy.json").copy;
     const { files } = renderPage(
       {
@@ -484,6 +485,7 @@ describe("re-test: the bundles are what the renderer makes today", () => {
         categories: json<{ categories: string[] }>(page, "page.json").categories,
       },
       {
+        assets: SHELL_ASSETS,
         // As Plate is called: the brief's rules.disclaimer, which Fixer sets from the categories and page type.
         disclaimer:
           ({ "not-investment-advice": "investment", "not-medical-advice": "medical" }[

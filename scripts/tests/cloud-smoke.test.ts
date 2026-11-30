@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { smoke } from "../../infra/cloud/smoke";
 
 const O = "https://news.example.test";
-const FEED = `<rss><channel><item><title>t</title><link>${O}/2026/11/a-page/</link></item></channel></rss>`;
+const FEED = `<rss><channel><item><title>t</title><link>${O}/2026/11/a-page</link></item></channel></rss>`;
 
 function site(overrides: Record<string, () => Response> = {}) {
   const calls: string[] = [];
@@ -15,7 +15,12 @@ function site(overrides: Record<string, () => Response> = {}) {
     "/sitemap.xml": () => new Response("<sitemapindex>"),
     "/mcp": () => Response.json({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "search_pages" }] } }),
     "/rss.xml": () => new Response(FEED),
+    "/2026/11/a-page": () => new Response(null, { status: 301, headers: { location: "/2026/11/a-page/" } }),
     "/2026/11/a-page/": () => new Response("<html>article"),
+    "/shell/site.css": () =>
+      new Response("a{}", { headers: { "cache-control": "public, max-age=300, must-revalidate" } }),
+    "/shell/islands.js": () =>
+      new Response("1", { headers: { "cache-control": "public, max-age=300, must-revalidate" } }),
     ...overrides,
   };
   const fetchFn = async (url: string) => {
@@ -35,6 +40,25 @@ describe("production smoke test", () => {
     expect(out.every((l) => l.startsWith("ok"))).toBe(true);
     expect(out.length).toBe(7);
     expect(calls).toContain("/2026/11/a-page/");
+  });
+
+  test("fails when the bare article path does not answer 301 to the slash form", async () => {
+    const { fetchFn } = site({ "/2026/11/a-page": () => new Response("<html>article") });
+    const out: string[] = [];
+    expect(await smoke(O, (l) => out.push(l), fetchFn, noWait, 1)).toBe(1);
+    expect(out.join("\n")).toContain("/2026/11/a-page answered 200 to null, not 301 to /2026/11/a-page/");
+  });
+
+  test("fails when a shell asset is missing or served immutable", async () => {
+    const immutable = () =>
+      new Response("a{}", { headers: { "cache-control": "public, max-age=31536000, immutable" } });
+    let out: string[] = [];
+    expect(await smoke(O, (l) => out.push(l), site({ "/shell/site.css": immutable }).fetchFn, noWait, 1)).toBe(1);
+    expect(out.join("\n")).toContain("/shell/site.css is served immutable");
+    out = [];
+    const gone = () => new Response("nope", { status: 404 });
+    expect(await smoke(O, (l) => out.push(l), site({ "/shell/islands.js": gone }).fetchFn, noWait, 1)).toBe(1);
+    expect(out.join("\n")).toContain("/shell/islands.js answered 404");
   });
 
   test("fails on a down page, retrying first", async () => {

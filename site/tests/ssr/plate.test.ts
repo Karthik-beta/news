@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { readFixtureBundles } from "../../src/renderer/fixtures/bundles/fs";
 import { check, handle, type render } from "../../src/renderer/plate";
-import { RENDERER_VERSION } from "../../src/renderer/version";
+import { RENDERER_VERSION, rendererTag } from "../../src/renderer/version";
 
 type Rendered = Awaited<ReturnType<typeof render>>;
 
@@ -36,6 +36,13 @@ describe("Plate handler", () => {
     expect(r.files["index.md"]).toContain("Updated on 3 December 2026");
     const bad = await post("/render", { ...charts, head: { ...charts.head, updatedOn: "3 Dec <b>" } });
     expect(bad.status).toBe(400);
+  });
+
+  test("links the shell stylesheet and, on a page with an island, the island script (ADR 0010)", async () => {
+    const html = ((await (await post("/render", charts)).json()) as Rendered).files["index.html"];
+    expect(html).toContain('<link rel="stylesheet" href="/shell/site.css">');
+    expect(html).toContain('<script type="module" src="/shell/islands.js"></script>');
+    expect(html).toContain(`data-renderer="${rendererTag()}"`);
   });
 
   test("writes the index robots tag only when asked", async () => {

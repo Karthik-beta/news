@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { estimateTokens, INDEX_BUDGET } from "../../src/components/contract";
+import { SHELL_ASSETS } from "../../src/renderer/assets";
 import { cssFiles, distRoot, htmlFiles, urlPathOf } from "../support/dist";
 import { parseHtml } from "../support/links";
 
@@ -30,6 +31,21 @@ function scriptGraph(entry: string): string[] {
   visit(entry);
   return [...seen];
 }
+
+/** Chunks a script loads before running: static imports only. */
+const staticGraph = (entry: string): Set<string> => {
+  const seen = new Set<string>();
+  const visit = (urlPath: string) => {
+    if (seen.has(urlPath)) return;
+    seen.add(urlPath);
+    const code = readFileSync(join(distRoot, urlPath), "utf8");
+    for (const m of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) {
+      visit(new URL(m[1] as string, `https://x${urlPath}`).pathname);
+    }
+  };
+  visit(entry);
+  return seen;
+};
 
 const pages = htmlFiles().map((file) => {
   const doc = parseHtml(readFileSync(file, "utf8"));
@@ -84,20 +100,6 @@ describe("per-chart JavaScript budget", () => {
   // Each island's own code (its chunk plus anything it loads that the page's entry does not already load) stays
   // within this budget, so adding chart types never grows what one chart costs.
   const ISLAND_BUDGET_KB = 8;
-  /** Chunks a script loads before running: static imports only. */
-  const staticGraph = (entry: string): Set<string> => {
-    const seen = new Set<string>();
-    const visit = (urlPath: string) => {
-      if (seen.has(urlPath)) return;
-      seen.add(urlPath);
-      const code = readFileSync(join(distRoot, urlPath), "utf8");
-      for (const m of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) {
-        visit(new URL(m[1] as string, `https://x${urlPath}`).pathname);
-      }
-    };
-    visit(entry);
-    return seen;
-  };
   const islandPages = pages.filter((p) => p.doc.querySelector("[data-island]"));
   const names = [
     ...new Set(
@@ -119,6 +121,31 @@ describe("per-chart JavaScript budget", () => {
     const total = own.reduce((sum, f) => sum + gz(readFileSync(join(distRoot, f))), 0);
     expect(total / KB, own.join(", ")).toBeLessThanOrEqual(ISLAND_BUDGET_KB);
   });
+});
+
+describe("the shell script that articles in R2 load (/shell/islands.js)", () => {
+  // The same budgets as for the pages above: a page loads the entry and its static imports, plus only the islands it
+  // shows, so check the entry with each island's own chunk, and each island's own code against the per-island budget.
+  const entry = SHELL_ASSETS.script;
+  const preloaded = staticGraph(entry);
+  const chunks = readdirSync(join(distRoot, "_astro")).filter((f) => f.startsWith("shell-") && f.includes(".client."));
+
+  it("has island chunks", () => {
+    expect(chunks.length).toBeGreaterThan(0);
+  });
+
+  it.each(chunks)(
+    `%s: a page with this island ships at most ${ISLAND_PAGE_JS_BUDGET_KB} KB gzip, its own code at most 8 KB`,
+    (chunk) => {
+      const own = scriptGraph(`/_astro/${chunk}`).filter((f) => !preloaded.has(f));
+      const ownKb = own.reduce((sum, f) => sum + gz(readFileSync(join(distRoot, f))), 0) / KB;
+      expect(ownKb, own.join(", ")).toBeLessThanOrEqual(8);
+      const page = new Set([...preloaded, ...own]);
+      for (const f of page) expect(f).toMatch(/^\/(?:_astro|shell)\/[^/]+\.js$/);
+      const totalKb = [...page].reduce((sum, f) => sum + gz(readFileSync(join(distRoot, f))), 0) / KB;
+      expect(totalKb).toBeLessThanOrEqual(ISLAND_PAGE_JS_BUDGET_KB);
+    },
+  );
 });
 
 describe("no third-party requests", () => {

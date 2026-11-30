@@ -42,6 +42,34 @@ describe("what a URL is", () => {
     expect(match("/latest/?region=india")).toEqual({ type: "redirect", location: "/latest?region=india" });
   });
 
+  it("a bare article path answers 301 to the trailing-slash URL, keeping the query (O-4)", () => {
+    expect(match("/2026/11/apple-fy26-q4-results")).toEqual({
+      type: "redirect",
+      location: "/2026/11/apple-fy26-q4-results/",
+    });
+    expect(match("/2026/11/apple-fy26-q4-results?utm_source=x&a=b%20c")).toEqual({
+      type: "redirect",
+      location: "/2026/11/apple-fy26-q4-results/?utm_source=x&a=b%20c",
+    });
+  });
+
+  it("the slash form of an article passes (the CDN serves it), and files and other shapes are not redirected", () => {
+    expect(match("/2026/11/apple-fy26-q4-results/")).toEqual({ type: "pass" });
+    for (const path of [
+      "/2026/11/apple-fy26-q4-results/data.json",
+      "/2026/11/apple-fy26-q4-results/index.md",
+      "/2026/11/apple-fy26-q4-results/charts/rate.csv",
+      "/2026/11/data.json",
+      "/2026/13/apple",
+      "/2026/11",
+      "/26/11/apple",
+      "/economy/inflation/apple",
+    ]) {
+      const m = match(path);
+      expect(m.type === "redirect" && m.location.endsWith("/"), path).toBe(false);
+    }
+  });
+
   it("a path that starts with two slashes, or a slash and a backslash, is a 404, never an off-site 301", () => {
     for (const path of ["//evil.com/", "///evil.com/", "/\\evil.com/", "//evil.com"])
       expect(match(path), path).toMatchObject({ type: "reject", status: 404 });

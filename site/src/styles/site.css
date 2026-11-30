@@ -1,5 +1,5 @@
 /* The site's one stylesheet for article pages: tokens, fonts, base, every component, the article template.
-   The shell build bundles it; rendered pages link the hashed result. */
+   The shell build bundles it; the build also writes it as shell/site.css, the fixed name rendered pages link (renderer/assets.ts). */
 @import "./tokens.css";
 @import "./fonts.css";
 @import "./base.css";
