@@ -98,7 +98,8 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
         "steps": [
             "re-launch elevated (Windows asks for permission) unless already elevated",
             "check that the account resolves to the SID of the user who ran install",
-            "ask for the account's Windows password at a prompt that does not echo; it goes to the SCM only; \n             skipped when the service already logs on as this account, unless --new-password",
+            "ask for the account's Windows password at a prompt that does not echo; it goes to the SCM only; \
+             skipped when the service already logs on as this account, unless --new-password",
             "copy this news.exe to the binary path, in a folder only administrators can write",
             "grant the account the 'Log on as a service' right",
             "create the service, or update it when it exists (--new-password changes the stored password)",
@@ -687,6 +688,10 @@ mod tests {
         assert!(
             needs_password(false, Some("LocalSystem"), r".\Admin"),
             "another account"
+        );
+        assert!(
+            needs_password(false, Some(r"LAPTOP\Admin"), r".\Admin"),
+            "the same account written another way still asks"
         );
         assert!(
             needs_password(true, Some(r".\Admin"), r".\Admin"),
