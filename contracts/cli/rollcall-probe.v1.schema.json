@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/cli/rollcall-probe.v1.schema.json",
+  "title": "Rollcall probe step output (rollcall-probe.v1)",
+  "description": "What Rollcall's `probe` step records, for the proposals step (A11) to read: one entry per red or amber source it probed, made from `news sources probe <source>` (whose own output is {refs, sample}). ok is false when the probe failed (the command returned an error); error_class names that error, and refs is then null. A source that was not probed has no entry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["probes"],
+  "properties": {
+    "probes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ok", "refs", "error_class"],
+        "properties": {
+          "ok": { "type": "boolean" },
+          "refs": { "type": ["integer", "null"] },
+          "error_class": { "type": ["string", "null"] }
+        }
+      }
+    }
+  }
+}

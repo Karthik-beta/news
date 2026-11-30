@@ -936,7 +936,8 @@ fn fake_rollcall(input: JobInput) -> JobFuture {
             .map(|s| s["source_id"].as_str().unwrap())
             .collect();
         assert_eq!(ids, ["ons", "bls"], "red and amber only");
-        assert_eq!(from["sources"][0]["probe"]["http_status"], "404");
+        assert_eq!(from["sources"][0]["probe"]["error_class"], "http_404");
+        assert_eq!(from["sources"][0]["error_classes"][0]["count"], 2);
         assert!(from["skill"].is_null());
         let reply = json!({"proposals": [{"source_id": "ons", "action": "dev_task",
             "reason": "The parser no longer reads the new table layout",
@@ -956,12 +957,17 @@ async fn rollcall_proposals_run_with_their_prefix_and_reach_the_actions_gate() {
     std::fs::create_dir_all(root.join("work/rollcall")).unwrap();
     *ROLLCALL_ROOT.lock().unwrap() = Some(root.clone());
     let ctx = super::pages::ctx(&root, super::pages::tools(), super::pages::api());
-    let health = json!({"sources": [
-        {"source_id": "ons", "status": "red", "failing_fixtures": ["ons/a.json"]},
-        {"source_id": "fred", "status": "green"},
-        {"source_id": "bls", "status": "amber"},
+    // The data of `news sources health`.
+    let item = |id: &str, health: &str| {
+        json!({"source_id": id, "health": health, "reasons": [], "ratio_304": 0.0,
+               "error_classes": {"http_404": 2}, "last_success": null, "quota_used": null})
+    };
+    let health = json!({"items": [
+        item("ons", "red"),
+        item("fred", "green"),
+        item("bls", "amber"),
     ]});
-    let probe = json!({"probes": {"ons": {"ok": false, "http_status": "404"}}});
+    let probe = json!({"probes": {"ons": {"ok": false, "refs": null, "error_class": "http_404"}}});
     let h = Handlers::default()
         .with("rollcall.health", Arc::new(Out(health)))
         .with("rollcall.probe", Arc::new(Out(probe)))
