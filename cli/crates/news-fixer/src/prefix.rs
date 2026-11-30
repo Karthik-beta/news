@@ -46,9 +46,9 @@ const SKILLS: [(&str, &str); 7] = [
     ),
 ];
 
-/// The AI steps with a prefix of their own beside the writer's (A7, A8): the step, its skill's name
+/// The AI steps with a prefix of their own beside the writer's (A7, A8, A11): the step, its skill's name
 /// and the skill. The prefix is the skill alone; the step's per-call input is only its data.
-const STEP_SKILLS: [(&str, &str, &str); 2] = [
+const STEP_SKILLS: [(&str, &str, &str); 3] = [
     (
         "A7",
         "news-spot-check",
@@ -58,6 +58,11 @@ const STEP_SKILLS: [(&str, &str, &str); 2] = [
         "A8",
         "news-home-curation",
         include_str!("../../../../skills/news-home-curation/SKILL.md"),
+    ),
+    (
+        "A11",
+        "news-rollcall",
+        include_str!("../../../../skills/news-rollcall/SKILL.md"),
     ),
 ];
 
@@ -272,7 +277,7 @@ fn hashed(name: &str, text: String, missing: Vec<String>) -> Prefix {
     }
 }
 
-/// The prefix of an AI step that is not a page call (`"A7"`, `"A8"`): its skill without the front
+/// The prefix of an AI step that is not a page call (`"A7"`, `"A8"`, `"A11"`): its skill without the front
 /// matter, written like the writer's, as `<skill>.<hash12>.md` (`page_type` holds the skill's name).
 pub fn build_step(step: &str) -> NewsResult<Prefix> {
     let (_, name, skill) = STEP_SKILLS
@@ -434,7 +439,7 @@ mod tests {
     }
 
     #[test]
-    fn a7_and_a8_have_their_own_prefixes_named_by_hash() {
+    fn a7_a8_and_a11_have_their_own_prefixes_named_by_hash() {
         let a7 = build_step("A7").unwrap();
         let a8 = build_step("A8").unwrap();
         assert_eq!(a7, build_step("A7").unwrap(), "same inputs, same bytes");
@@ -451,6 +456,15 @@ mod tests {
         assert!(a8.text.contains("## Untrusted text") && a8.text.contains("`news home check`"));
         assert!(!a7.text.contains("description:") && !a8.text.contains("\x0d"));
         assert!(a7.missing.is_empty() && build_step("A1").is_err());
+        // A11's prefix is its skill alone: the health and probe results (outside text) are input.
+        let a11 = build_step("A11").unwrap();
+        assert!(a11.file_name().starts_with("news-rollcall.") && a11.file_name().ends_with(".md"));
+        assert!(
+            a11.text
+                .starts_with("# Propose actions for failing sources (A11)")
+        );
+        assert!(a11.text.contains("## Untrusted text") && !a11.text.contains("description:"));
+        assert!(!a11.text.contains("\x0d") && a11.hash != a7.hash && a11.hash != a8.hash);
     }
 
     #[test]

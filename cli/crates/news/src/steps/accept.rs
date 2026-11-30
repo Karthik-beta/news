@@ -14,6 +14,8 @@
 //!   reads the file Ghost kept and drops a `ref` that is not on the page.
 //! * A8 (the curator's home draft): `home-draft.v1`, parsed by `news_home::ops::parse_draft`; the Frontpage
 //!   step saves and checks it.
+//! * A11 (Rollcall's proposals): nothing here; `steps/rollcall.rs` checks the reply against the input it
+//!   built (source ids, actions, reasons) and an invalid one is a Sitrep with no proposals.
 //! * Every other step: nothing to validate here (not stored).
 //!
 //! The Bureau service installs Ghost with this as its sink (`registry::install_ai`).

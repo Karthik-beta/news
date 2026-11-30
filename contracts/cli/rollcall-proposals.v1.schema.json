@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/cli/rollcall-proposals.v1.schema.json",
+  "title": "Rollcall proposals (rollcall-proposals.v1)",
+  "description": "What Rollcall's proposals call (A11) returns: at most one proposal per red or amber source. The rollcall.proposals step also checks that each source id was in the input and that no reason has a digit, and keeps only these four fields of each proposal (Bureau Design §7.1).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["proposals"],
+  "properties": {
+    "proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source_id", "action", "reason", "evidence"],
+        "properties": {
+          "source_id": { "type": "string", "minLength": 1 },
+          "action": { "enum": ["disable", "retry_later", "dev_task"] },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "evidence": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 300 } }
+        }
+      }
+    }
+  }
+}

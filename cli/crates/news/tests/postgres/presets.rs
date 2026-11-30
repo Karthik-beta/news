@@ -886,3 +886,133 @@ async fn followup_rejected_at_the_bulk_gate_skips_rerender_update_and_publish() 
     assert_eq!(f.scalar_i64("select count(*) from publish_outbox").await, 0);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---- Rollcall's proposals (A11) -------------------------------------------------------------------
+
+/// A step that finishes with a fixed output: stands in for Rollcall's `health` and `probe` steps (#16).
+struct Out(Value);
+impl StepHandler for Out {
+    fn run<'a>(&'a self, _: &'a mut StepCx) -> BoxFut<'a, Result<StepOutcome, StepError>> {
+        let out = self.0.clone();
+        Box::pin(async move { Ok(StepOutcome::Done(out)) })
+    }
+}
+
+/// Stands in for Rollcall's `review` step (#16): opens the `actions` gate over the proposals draft.
+struct OpenActions;
+impl StepHandler for OpenActions {
+    fn run<'a>(&'a self, cx: &'a mut StepCx) -> BoxFut<'a, Result<StepOutcome, StepError>> {
+        Box::pin(async move {
+            let proposals = cx.outputs["proposals"]["proposals"].clone();
+            Ok(StepOutcome::OpenGates(vec![gates::GateOpen {
+                gate: "actions".into(),
+                subject: json!({"proposals": proposals}),
+                summary: json!({"text": "Rollcall proposals"}),
+                preview: None,
+                whole_subject: true,
+            }]))
+        })
+    }
+}
+
+/// Rollcall's own fake-`claude` root: tests run in parallel, so it must not share Frontpage's `ROOT`.
+static ROLLCALL_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// A11 as a fake `claude` Ghost would run: the skill is the call's prefix, the input is only data (red
+/// and amber sources with their probes), and the reply is one proposal.
+fn fake_rollcall(input: JobInput) -> JobFuture {
+    Box::pin(async move {
+        let root = ROLLCALL_ROOT.lock().unwrap().clone().unwrap();
+        assert_eq!(input.args["step"], "A11");
+        let prefix = input.args["prefix"].as_str().unwrap();
+        assert!(prefix.starts_with("work/prefix/news-rollcall.") && root.join(prefix).is_file());
+        let rel = input.args["input"].as_str().unwrap();
+        let from: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join(rel)).unwrap()).unwrap();
+        let ids: Vec<&str> = from["sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["source_id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, ["ons", "bls"], "red and amber only");
+        assert_eq!(from["sources"][0]["probe"]["error_class"], "http_404");
+        assert_eq!(from["sources"][0]["error_classes"][0]["count"], 2);
+        assert!(from["skill"].is_null());
+        let reply = json!({"proposals": [{"source_id": "ons", "action": "dev_task",
+            "reason": "The parser no longer reads the new table layout",
+            "evidence": ["http_status: 404"]}]});
+        let out = root.join(format!("work/rollcall/out-{}.json", input.job_id));
+        std::fs::write(&out, reply.to_string()).unwrap();
+        Ok(json!({"step": "A11", "valid": true, "stored": false,
+                  "output": out.to_string_lossy(), "model": "claude-ghost-ran"}))
+    })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn rollcall_proposals_run_with_their_prefix_and_reach_the_actions_gate() {
+    let f = Fixture::migrated().await;
+    let root = std::env::temp_dir().join(format!("news-presets-{}", f.schema));
+    std::fs::create_dir_all(root.join("work/rollcall")).unwrap();
+    *ROLLCALL_ROOT.lock().unwrap() = Some(root.clone());
+    let ctx = super::pages::ctx(&root, super::pages::tools(), super::pages::api());
+    // The data of `news sources health`.
+    let item = |id: &str, health: &str| {
+        json!({"source_id": id, "health": health, "reasons": [], "ratio_304": 0.0,
+               "error_classes": {"http_404": 2}, "last_success": null, "quota_used": null})
+    };
+    let health = json!({"items": [
+        item("ons", "red"),
+        item("fred", "green"),
+        item("bls", "amber"),
+    ]});
+    let probe = json!({"probes": {"ons": {"ok": false, "refs": null, "error_class": "http_404"}}});
+    let h = Handlers::default()
+        .with("rollcall.health", Arc::new(Out(health)))
+        .with("rollcall.probe", Arc::new(Out(probe)))
+        .with("rollcall.review", Arc::new(OpenActions));
+    let ch = chief(&f, news::steps::register(h, ctx));
+    let (stop, rx) = tokio::sync::oneshot::channel::<()>();
+    let mut opts = WorkOptions::new(vec!["ai".into()], "rollcall-w");
+    opts.poll = Duration::from_millis(100);
+    opts.maintenance = false;
+    opts.active = ActiveJobs::default();
+    let work = tokio::spawn(worker::run(
+        f.pool.clone(),
+        opts,
+        |kind| (kind == "ai.write").then_some(fake_rollcall as Handler),
+        async move {
+            let _ = rx.await;
+        },
+    ));
+    let run = ch
+        .start(StartReq::board("rollcall", Map::new(), IfBusy::Offer))
+        .await
+        .unwrap()
+        .run()
+        .clone();
+    ch.ensure_drivers().await.unwrap();
+    wait_status(&f, run.run_id, "waiting_approval").await;
+    assert_eq!(open_gate(&f, run.run_id).await.0, "actions");
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select output->'proposals'->0->>'source_id' || ':' || (output->>'model') from run_steps
+              where run_id = '{}' and step = 'proposals'",
+            run.run_id
+        ))
+        .await,
+        "ons:claude-ghost-ran"
+    );
+    assert_eq!(
+        f.scalar_i64(&format!(
+            "select count(*) from jobs where run_id = '{}' and kind = 'ai.write'",
+            run.run_id
+        ))
+        .await,
+        1
+    );
+    let _ = stop.send(());
+    let _ = work.await;
+    let _ = std::fs::remove_dir_all(&root);
+}

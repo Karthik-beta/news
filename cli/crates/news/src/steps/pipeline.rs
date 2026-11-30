@@ -731,10 +731,14 @@ mod tests {
     }
 
     #[test]
-    fn a7_and_a8_prefixes_are_written_under_work_prefix_by_their_hash() {
+    fn a7_a8_and_a11_prefixes_are_written_under_work_prefix_by_their_hash() {
         let root = std::env::temp_dir().join(format!("news-step-prefix-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for (step, skill) in [("A7", "news-spot-check"), ("A8", "news-home-curation")] {
+        for (step, skill) in [
+            ("A7", "news-spot-check"),
+            ("A8", "news-home-curation"),
+            ("A11", "news-rollcall"),
+        ] {
             let rel = step_prefix(&root, step).unwrap();
             let name = rel.strip_prefix(&format!("work/prefix/{skill}.")).unwrap();
             assert!(name.len() == 15 && name.ends_with(".md"), "{rel}");
