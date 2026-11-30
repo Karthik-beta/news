@@ -59,7 +59,7 @@ export interface RenderOptions {
   engine?: "openui" | "walker";
   /** Throw on any data problem (unknown reference, missing value) instead of rendering the missing state. */
   strict?: boolean;
-  /** Stylesheets and the island script for the full document (hashed shell assets). */
+  /** Stylesheets and the island script for the full document (the fixed names in assets.ts). */
   assets?: { stylesheets: string[]; script?: string; preloadFonts?: string[] };
   /** Language of the document. */
   lang?: string;

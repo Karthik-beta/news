@@ -73,6 +73,22 @@ test.describe("machine access", () => {
   });
 });
 
+test.describe("article URLs (fixture sign-off O-4)", () => {
+  test("a bare article path answers 301 to the trailing-slash URL, keeping the query", { tag: "@smoke" }, async ({
+    request,
+  }) => {
+    const res = await request.get("/2026/11/apple-fy26-q4-results?utm_source=x", { maxRedirects: 0 });
+    expect(res.status()).toBe(301);
+    expect(res.headers().location).toBe("/2026/11/apple-fy26-q4-results/?utm_source=x");
+    expect(res.headers()["cache-control"]).toContain("s-maxage=86400");
+  });
+
+  test("a file under an article is never redirected", { tag: "@smoke" }, async ({ request }) => {
+    for (const path of ["/2026/11/apple-fy26-q4-results/data.json", "/2026/11/apple-fy26-q4-results/index.md"])
+      expect((await request.get(path, { maxRedirects: 0 })).status(), path).not.toBe(301);
+  });
+});
+
 // The preview server holds one draft in the Worker's memory, so these run one after another.
 test.describe("preview mode", () => {
   test.describe.configure({ mode: "serial" });

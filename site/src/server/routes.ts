@@ -46,6 +46,11 @@ export const cacheControl = (p: Policy) => `public, max-age=${p.browser}, s-maxa
 
 const ENTITY_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/**
+ * An article path, `/YYYY/MM/slug`: no file extension, so never `/2026/11/slug/data.json`. Articles carry relative links
+ * (`index.md`, `data.json`, chart CSV) that resolve only under the trailing-slash URL (fixture sign-off O-4).
+ */
+const ARTICLE_PATH = /^\/\d{4}\/(?:0[1-9]|1[0-2])\/[a-z0-9]+(?:-[a-z0-9]+)*(\/?)$/;
 /** A hub sort key: the first publication time, '#', the page ID. */
 const CURSOR_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z#[a-z0-9][a-z0-9-]*$/;
 
@@ -105,6 +110,10 @@ export function matchRoute(url: URL, origin: string, regions: readonly string[])
   const path = url.pathname;
   // `//host` or `/\host` is a protocol-relative url, never a page: refuse it before any redirect can point off-site.
   if (path.startsWith("//") || path.startsWith("/\\")) return notFound;
+  // An article has one URL, with the slash: the bare path answers 301 to it. The slash form is the CDN's (R2) to serve,
+  // so it passes here instead of taking the hub rule below, which would strip the slash again.
+  const article = ARTICLE_PATH.exec(path);
+  if (article) return article[1] ? { type: "pass" } : { type: "redirect", location: `${path}/${url.search}` };
   // A hub has one URL: a trailing slash answers 301 to the path without it.
   if (path.length > 1 && path.endsWith("/"))
     return { type: "redirect", location: `/${path.replace(/^\/+|\/+$/g, "")}${url.search}` };

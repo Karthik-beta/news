@@ -2,7 +2,7 @@
 title: "VideoEmbed: default"
 fly_title: "Component fixture"
 summary: "The VideoEmbed component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.1"
+generator: "news-renderer 1.2.2"
 ---
 
 Component fixture
