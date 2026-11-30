@@ -40,8 +40,8 @@ describe("Plate handler", () => {
 
   test("links the shell stylesheet and, on a page with an island, the island script (ADR 0010)", async () => {
     const html = ((await (await post("/render", charts)).json()) as Rendered).files["index.html"];
-    expect(html).toContain('<link rel="stylesheet" href="/_astro/site.css">');
-    expect(html).toContain('<script type="module" src="/_astro/islands.js"></script>');
+    expect(html).toContain('<link rel="stylesheet" href="/shell/site.css">');
+    expect(html).toContain('<script type="module" src="/shell/islands.js"></script>');
     expect(html).toContain(`data-renderer="${rendererTag()}"`);
   });
 

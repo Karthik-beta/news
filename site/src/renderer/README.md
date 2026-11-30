@@ -7,7 +7,7 @@ import { renderPage } from "./render";
 
 const result = renderPage(
   { oui, data, sources, head: { flyTitle, headline, summary } },
-  { assets: { stylesheets: ["/_astro/site.css"], script: "/_astro/islands.js" } },
+  { assets: { stylesheets: ["/shell/site.css"], script: "/shell/islands.js" } },
 );
 // result.files: { "index.html", "index.md", "charts/<statement>.csv", "charts/<statement>.json" }
 // result.rendererVersion, result.refsUsed, result.sourcesUsed, result.problems
@@ -91,7 +91,7 @@ A chart offers CSV and JSON only when every source behind it allows redistributi
 
 Interactive parts are islands. Their server side is `islands/Island.tsx`: it renders the component with `renderToString` as its own React root, with its own `useId` prefix, inside `<div data-island="Name" data-props="…">`. The client side is `islands/hydrate.ts`: one shared entry that hydrates each island when it nears the viewport and loads its component on demand. Island props must be plain JSON. The island registry is generated from `src/components/*/<Name>.client.tsx` (`islands.generated.ts`). A page with no island gets no `<script>` at all.
 
-**Shell assets.** Plate passes `SHELL_ASSETS` (`assets.ts`): `/_astro/site.css` and `/_astro/islands.js`, fixed names because stored pages outlive the deploy that built them. The site build writes both under those names (`shellAssets` in `astro.config.mjs`, checked by `tests/integration/shell-assets.test.ts`).
+**Shell assets.** Plate passes `SHELL_ASSETS` (`assets.ts`): `/shell/site.css` and `/shell/islands.js`, fixed names because stored pages outlive the deploy that built them, and outside `/_astro/` because that path is cached immutable for a year (`/shell/*` revalidates after 5 minutes). The site build writes both under those names and the `_headers` rule (`shellAssets` in `astro.config.mjs`, checked by `tests/integration/shell-assets.test.ts`).
 
 **Island compatibility.** Every published page loads the site's one current island script, but its HTML and `data-props` were written by the renderer of its day. So `hydrate.ts` hydrates an island only inside an article whose `data-renderer` is this renderer's version, and leaves any other as its server HTML (complete and readable, not interactive) until the page is re-rendered. The rule that keeps it safe: **any change to an island's props or markup bumps `RENDERER_VERSION`** (`version.ts`), as any change to rendered output already must; the fixture bundles' byte-for-byte re-render test fails until they are re-rendered with the new version.
 

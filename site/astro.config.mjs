@@ -1,10 +1,13 @@
 // @ts-check
 
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import cloudflare from "@astrojs/cloudflare";
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 import { build } from "vite";
+import { SHELL_CACHE_CONTROL } from "./src/renderer/assets.ts";
 
 /**
  * Fixture pages live in src/pages/_fixtures/. Astro never routes an underscore folder on its own, so this
@@ -68,7 +71,9 @@ function previewRoutes() {
 /**
  * Articles in R2 link the shell's stylesheet and island script by fixed name (src/renderer/assets.ts), but Astro
  * hashes everything it bundles. After the build, bundle the same two entries again into the client directory under
- * those names; the island script's chunks get a shell- prefix, so they never shadow the pages' own.
+ * those names, in /shell/, not /_astro/: the adapter marks /_astro/* immutable for a year, which a name that keeps its
+ * meaning across deploys must not be, so /shell/* gets its own revalidating rule in _headers. The island script's
+ * chunks are hashed, get a shell- prefix so they never shadow the pages' own, and stay in /_astro/ (immutable).
  * @returns {import("astro").AstroIntegration}
  */
 function shellAssets() {
@@ -76,6 +81,7 @@ function shellAssets() {
     name: "news-shell-assets",
     hooks: {
       "astro:build:done": async ({ dir }) => {
+        const out = fileURLToPath(dir);
         await build({
           root: fileURLToPath(new URL(".", import.meta.url)),
           configFile: false,
@@ -83,19 +89,26 @@ function shellAssets() {
           publicDir: false,
           oxc: { jsx: { runtime: "automatic" } },
           build: {
-            outDir: fileURLToPath(dir),
+            outDir: out,
             emptyOutDir: false,
             rollupOptions: {
               input: { islands: "./src/renderer/islands/entry.client.ts", site: "./src/styles/site.css" },
               output: {
-                entryFileNames: "_astro/[name].js",
+                entryFileNames: "shell/[name].js",
                 chunkFileNames: "_astro/shell-[name].[hash].js",
                 assetFileNames: (info) =>
-                  info.names?.includes("site.css") ? "_astro/site.css" : "_astro/shell-[name].[hash][extname]",
+                  info.names?.includes("site.css") ? "shell/site.css" : "_astro/shell-[name].[hash][extname]",
               },
             },
           },
         });
+        // The adapter writes /_astro/* to _headers; add ours after it, whichever hook ran first.
+        const headers = join(out, "_headers");
+        const have = existsSync(headers) ? readFileSync(headers, "utf8") : "";
+        if (!have.includes("/shell/*")) {
+          const sep = have && !have.endsWith("\n") ? "\n" : "";
+          writeFileSync(headers, `${have}${sep}/shell/*\n  Cache-Control: ${SHELL_CACHE_CONTROL}\n`);
+        }
       },
     },
   };

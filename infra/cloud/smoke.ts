@@ -1,6 +1,6 @@
 // Production smoke test, run by the deploy workflow after a deploy:  bun infra/cloud/smoke.ts [origin]
 // GET and one POST (the MCP `tools/list`), read-only, no credentials. Checks what the issue's "Done when" lists: an
-// article from R2, home, a hub, search, MCP tools/list, robots.txt, a sitemap and a feed, and that no page sets a cookie. The article is the first
+// article from R2, home, a hub, search, MCP tools/list, robots.txt, a sitemap and a feed, the shell assets, and that no page sets a cookie. The article is the first
 // one in the feed, so nothing is hard-coded. A failed check is tried again (a deploy takes a moment to reach the edge).
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -66,7 +66,21 @@ export async function smoke(
         const link = feed.match(/<item>[\s\S]*?<link>([^<]+)<\/link>/)?.[1]?.trim();
         if (!link) throw new Error("/rss.xml lists no page, so there is no article to fetch");
         if (!link.startsWith(`${origin}/`)) throw new Error("The first feed entry is not on this origin");
-        await text(link.slice(origin.length), ["<html"]);
+        // The bare path answers 301 to the slash form (the zone's Redirect Rule, docs/launch.md), which R2 serves: the
+        // article's relative links (index.md, data.json) only resolve there.
+        const bare = link.slice(origin.length).replace(/\/$/, "");
+        const redirect = await get(bare);
+        const to = redirect.headers.get("location");
+        if (redirect.status !== 301 || (to !== `${bare}/` && to !== `${origin}${bare}/`))
+          throw new Error(`${bare} answered ${redirect.status} to ${to}, not 301 to ${bare}/`);
+        await text(`${bare}/`, ["<html"]);
+        // What the article links (renderer/assets.ts): served, and revalidated, not the immutable year of /_astro/.
+        for (const path of ["/shell/site.css", "/shell/islands.js"]) {
+          const asset = await get(path);
+          if (asset.status !== 200) throw new Error(`${path} answered ${asset.status}`);
+          const cache = asset.headers.get("cache-control") ?? "";
+          if (/immutable/i.test(cache)) throw new Error(`${path} is served immutable (Cache-Control: ${cache})`);
+        }
       },
     ],
   ];
