@@ -150,20 +150,24 @@ fn refuse_root_settings() -> NewsResult<()> {
     }
 }
 
-/// Make the held `root`'s `work/` the elevated service's before anything is written there, and
-/// record (or clear) the note beside the last error; returns the warnings for the service log.
-/// Elevated, `work/` and everything in it become admin-only (`news_win::make_tree_admin_only`), so
-/// the user's unelevated processes can read it but plant nothing in it; unelevated there is nothing
-/// to protect.
-fn prepare(root: &std::path::Path) -> NewsResult<Vec<String>> {
-    let work = root.join("work");
-    if news_win::is_elevated() {
-        // shortcut: resets every file's access list at each start; if work/ grows big enough to
-        // slow starts, skip it when work/ is already owned by Administrators with a protected list.
-        news_win::make_tree_admin_only(&work).map_err(|e| {
-            NewsError::precondition(format!("cannot make {} admin-only: {e}", work.display()))
-        })?;
+/// Make the held `root`'s `work/` the elevated service's before anything is written there
+/// (`news_win::secure_work`): `work/` and everything in it become admin-only, so the user's
+/// unelevated processes can read it but plant nothing in it, and every link already in it is
+/// removed. Unelevated there is nothing to protect. An error means the service must not start.
+fn secure(root: &std::path::Path) -> Result<(), String> {
+    if !news_win::is_elevated() {
+        return Ok(());
     }
+    let work = root.join("work");
+    // shortcut: resets and walks every file at each start; if work/ grows big enough to slow
+    // starts, skip the reset when work/ is already owned by Administrators with a protected list.
+    news_win::secure_work(&work)
+        .map_err(|e| format!("cannot make {} admin-only: {e}", work.display()))
+}
+
+/// Record (or clear) the note beside the last error, once `root` is held and secured; returns the
+/// warnings for the service log.
+fn prepare(root: &std::path::Path) -> NewsResult<Vec<String>> {
     news_win::clear_note(root);
     let warnings: Vec<String> = GUARD_OFF.get().cloned().flatten().into_iter().collect();
     if let Some(w) = warnings.first() {
@@ -216,6 +220,11 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
         }
     };
     if let Some(r) = &root {
+        // Nothing is written under the root until work/ is the service's.
+        if let Err(e) = secure(r) {
+            tracing::error!("the service refused to start: {e}");
+            return news_win::LINK_EXIT_CODE;
+        }
         news_win::clear_last_error(r);
     }
     let ran = refuse_root_settings()
@@ -290,8 +299,16 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
                 .map(news_win::hold_work)
                 .transpose()
                 .map_err(|e| NewsError::precondition(format!("refusing to start: {e}")))?;
+            // Elevated, a console run writes as the service does, so the same settings are refused.
+            if news_win::is_elevated() {
+                refuse_root_settings()?;
+            }
             let warnings = match &root {
-                Some(r) => prepare(r)?,
+                Some(r) => {
+                    secure(r)
+                        .map_err(|e| NewsError::precondition(format!("refusing to start: {e}")))?;
+                    prepare(r)?
+                }
                 None => vec![],
             };
             let restart = host(

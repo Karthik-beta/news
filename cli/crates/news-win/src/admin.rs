@@ -629,6 +629,77 @@ pub fn make_tree_admin_only(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Make the held `work` the elevated service's: [`make_tree_admin_only`], then every link (reparse
+/// point) below it is removed, never followed (the reset changes a link's own access list but
+/// leaves it in place, still pointing elsewhere), and everything left must be owned by
+/// Administrators; anything else (planted while the reset ran) is an error. Needs an elevated
+/// process; `work` must be held ([`crate::hold_work`]) so it cannot be swapped meanwhile.
+pub fn secure_work(work: &Path) -> io::Result<()> {
+    make_tree_admin_only(work)?;
+    remove_links_below(work)
+}
+
+fn remove_links_below(dir: &Path) -> io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        let attrs = std::fs::symlink_metadata(&path)?.file_attributes();
+        if attrs & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            // The link itself goes, as a folder or a file; its target is never touched.
+            if attrs & FILE_ATTRIBUTE_DIRECTORY != 0 {
+                std::fs::remove_dir(&path)?;
+            } else {
+                std::fs::remove_file(&path)?;
+            }
+            continue;
+        }
+        if !owned_by_admins(&path)? {
+            return Err(io::Error::other(format!(
+                "{} is not owned by Administrators after the reset; delete it",
+                path.display()
+            )));
+        }
+        if attrs & FILE_ATTRIBUTE_DIRECTORY != 0 {
+            remove_links_below(&path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether `path` (not a link) is owned by BUILTIN\Administrators.
+#[allow(unsafe_code)]
+fn owned_by_admins(path: &Path) -> io::Result<bool> {
+    use windows_sys::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows_sys::Win32::Security::{
+        IsWellKnownSid, OWNER_SECURITY_INFORMATION, WinBuiltinAdministratorsSid,
+    };
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let (mut owner, mut sd) = (null_mut(), null_mut());
+    // SAFETY: `name` is NUL-terminated; `owner` points into `sd`, which is freed below.
+    let st = unsafe {
+        GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut sd,
+        )
+    };
+    if st != 0 {
+        return Err(io::Error::from_raw_os_error(st as i32));
+    }
+    // SAFETY: `owner` is a valid SID inside `sd`, still allocated.
+    let admins = unsafe { IsWellKnownSid(owner, WinBuiltinAdministratorsSid) } != 0;
+    // SAFETY: frees the descriptor the call allocated, once.
+    unsafe { LocalFree(sd) };
+    Ok(admins)
+}
+
 /// Give folder `path` a protected access list of SYSTEM and Administrators full control and the user
 /// `sid` modify, inherited by what is created in it: the folder a restricted child (Administrators
 /// deny-only) must write, inside a parent it cannot. `sid` must be a user account's SID.

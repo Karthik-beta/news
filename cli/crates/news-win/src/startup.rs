@@ -19,8 +19,9 @@ pub const DB_FILE: &str = "database.env";
 pub const ERROR_EXIT_CODE: u32 = 1;
 
 /// The exit code the service stops with when it refuses to start because it cannot hold the
-/// repository folder and its `work/` open, or one of them (or a folder above them) is a link. Then
-/// nothing is written under the root, not even the last error.
+/// repository folder and its `work/` open, one of them (or a folder above them) is a link, or it
+/// cannot make `work/` admin-only and free of links (`secure_work`). Then nothing is written under
+/// the root, not even the last error.
 pub const LINK_EXIT_CODE: u32 = 76;
 
 /// The repository root recorded in the install folder `dir`, if any.
@@ -156,7 +157,9 @@ pub struct HeldWork {
 /// Open `<root>` and `<root>\work` (creating `work`) without following links, and hold them: while the
 /// value lives neither can be renamed, deleted or swapped for a link (the handles do not share delete
 /// access, and Windows refuses to rename a folder above an open one). Refuses when either, or any
-/// folder above `<root>`, is a link, since the service's writes would then land elsewhere.
+/// folder above `<root>`, is a link, since the service's writes would then land elsewhere. The check
+/// above `<root>` is repeated on the open handles (`final_path`), so a link swapped in above between
+/// the check and the open is caught too.
 pub fn hold_work(root: &Path) -> io::Result<HeldWork> {
     for above in root.ancestors().skip(1) {
         if is_link(&std::fs::symlink_metadata(above)?) {
@@ -169,9 +172,22 @@ pub fn hold_work(root: &Path) -> io::Result<HeldWork> {
         Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
         _ => {}
     }
-    Ok(HeldWork {
+    let held = HeldWork {
         _folders: [root_dir, open_folder(&work)?],
-    })
+    };
+    #[cfg(windows)]
+    for (folder, path) in held._folders.iter().zip([root, work.as_path()]) {
+        let (want, got) = (std::path::absolute(path)?, crate::final_path(folder)?);
+        let key = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_lowercase();
+        if key(&want) != key(&got) {
+            return Err(io::Error::other(format!(
+                "{} is really {}: a folder above it is a link; make them real folders",
+                path.display(),
+                got.display()
+            )));
+        }
+    }
+    Ok(held)
 }
 
 /// A folder opened as itself (never a link's target), sharing read and write but not delete.

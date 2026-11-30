@@ -1,8 +1,8 @@
 //! The service's `work/`: held open and refused when it is a link (`hold_work`), and admin-only
 //! (`make_tree_admin_only`) so a process at the user's unelevated level, which is what a restricted
 //! Medium child is, can read it but plant nothing in it, except in a folder opened to it
-//! (`allow_user_write`). The access-list tests need an elevated process (CI's Windows job is one);
-//! unelevated they return at once.
+//! (`allow_user_write`). The access-list tests need an elevated process (CI's Windows job is one,
+//! and there they fail rather than skip); unelevated elsewhere they return at once.
 #![cfg(windows)]
 #![allow(clippy::unwrap_used)]
 
@@ -27,6 +27,19 @@ fn junction(link: &Path, target: &Path) {
         .output()
         .unwrap();
     assert!(made.status.success(), "{made:?}");
+}
+
+/// Whether this process is elevated; in CI it must be, so an access-list test never passes by skipping.
+fn elevated() -> bool {
+    if news_win::is_elevated() {
+        return true;
+    }
+    assert!(
+        std::env::var_os("CI").is_none(),
+        "ACL tests must run elevated in CI"
+    );
+    eprintln!("skipped: needs an elevated process");
+    false
 }
 
 fn refused(root: &Path) -> String {
@@ -95,8 +108,7 @@ fn as_medium(line: &str, cwd: &Path) -> String {
 
 #[test]
 fn an_admin_only_work_folder_takes_nothing_from_a_medium_process_but_its_open_folder() {
-    if !news_win::is_elevated() {
-        eprintln!("skipped: needs an elevated process");
+    if !elevated() {
         return;
     }
     let base = fresh("acl");
@@ -105,14 +117,17 @@ fn an_admin_only_work_folder_takes_nothing_from_a_medium_process_but_its_open_fo
     std::fs::create_dir_all(work.join("old")).unwrap();
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(work.join("old").join("kept.txt"), "kept").unwrap();
-    // A link planted before the access list is set is reset itself, never followed.
+    std::fs::write(outside.join("f.txt"), "outside").unwrap();
+    // Links planted before the access list is set are reset themselves, never followed.
     junction(&work.join("planted"), &outside);
-    let outside_acl_before = acl(&outside);
+    std::os::windows::fs::symlink_dir(&outside, work.join("dirlink")).unwrap();
+    std::os::windows::fs::symlink_file(outside.join("f.txt"), work.join("filelink")).unwrap();
+    let before = (acl(&outside), acl(&outside.join("f.txt")));
     news_win::make_tree_admin_only(&work).unwrap();
     assert_eq!(
-        acl(&outside),
-        outside_acl_before,
-        "the link's target was changed"
+        (acl(&outside), acl(&outside.join("f.txt"))),
+        before,
+        "a link's target was changed"
     );
     let me = news_win::current_user_sid().unwrap();
     let open = work.join("open");
@@ -156,9 +171,47 @@ fn an_admin_only_work_folder_takes_nothing_from_a_medium_process_but_its_open_fo
 }
 
 #[test]
+fn securing_work_removes_every_link_in_it_and_leaves_the_targets_alone() {
+    if !elevated() {
+        return;
+    }
+    let base = fresh("secure");
+    let (root, outside) = (base.join("repo"), base.join("outside"));
+    let work = root.join("work");
+    std::fs::create_dir_all(work.join("old")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("f.txt"), "outside").unwrap();
+    std::fs::write(work.join("old").join("kept.txt"), "kept").unwrap();
+    // What a process at the user's level could leave in work/ before the service starts.
+    std::os::windows::fs::symlink_dir(&outside, work.join("pages")).unwrap();
+    std::os::windows::fs::symlink_file(outside.join("f.txt"), work.join("f.txt")).unwrap();
+    std::os::windows::fs::symlink_dir(&outside, work.join("old").join("deep")).unwrap();
+    junction(&work.join("j"), &outside);
+    let before = (acl(&outside), acl(&outside.join("f.txt")));
+    let held = news_win::hold_work(&root).unwrap();
+    news_win::secure_work(&work).unwrap();
+    for link in ["pages", "f.txt", r"old\deep", "j"] {
+        assert!(
+            std::fs::symlink_metadata(work.join(link)).is_err(),
+            "{link} is still there"
+        );
+    }
+    assert_eq!(
+        std::fs::read_to_string(work.join("old").join("kept.txt")).unwrap(),
+        "kept"
+    );
+    assert_eq!(
+        std::fs::read_to_string(outside.join("f.txt")).unwrap(),
+        "outside"
+    );
+    assert_eq!((acl(&outside), acl(&outside.join("f.txt"))), before);
+    drop(held);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
 fn the_private_file_is_not_readable_at_the_users_unelevated_level() {
-    if !news_win::is_elevated() {
-        eprintln!("skipped: needs an elevated process");
+    if !elevated() {
         return;
     }
     let base = fresh("private");
