@@ -27,8 +27,8 @@
     "format": "biome format --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.7",
-    "@types/bun": "^1.4.4",
+    "@biomejs/biome": "^2.6.9",
+    "@types/bun": "^1.4.5",
     "typescript": "^6.0.3"
   },
   "overrides": {
