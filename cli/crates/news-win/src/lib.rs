@@ -270,6 +270,9 @@ mod stub {
     pub fn allow_user_to_control(_service: &str, _sid: &str) -> io::Result<()> {
         unsupported()
     }
+    pub fn let_user_identify_this_process(_sid: &str) -> io::Result<()> {
+        unsupported()
+    }
     pub fn detach_console_if_alone() {}
     /// Nothing to refuse: junctions are a Windows feature.
     pub fn refuse_untrusted_junctions() -> io::Result<()> {

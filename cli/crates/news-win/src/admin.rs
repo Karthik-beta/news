@@ -900,10 +900,107 @@ pub fn allow_user_to_control(service: &str, sid: &str) -> io::Result<()> {
     result
 }
 
+/// Let `sid` open this process with `PROCESS_QUERY_LIMITED_INFORMATION` only, so Board (unelevated,
+/// same account) can read the image path of the process serving the Hotline and check it is the
+/// installed news.exe. A service's process gets the default access list of its token, which names
+/// SYSTEM, administrators and the logon session but not the account's own SID.
+#[allow(unsafe_code)]
+pub fn let_user_identify_this_process(sid: &str) -> io::Result<()> {
+    use windows_sys::Win32::Security::Authorization::{
+        EXPLICIT_ACCESS_W, GRANT_ACCESS, GetSecurityInfo, NO_MULTIPLE_TRUSTEE, SE_KERNEL_OBJECT,
+        SetEntriesInAclW, SetSecurityInfo, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
+    };
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, NO_INHERITANCE};
+    use windows_sys::Win32::System::Threading::{
+        GetCurrentProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    check_user_sid(sid)?;
+    let w = wide(sid);
+    let mut psid = null_mut();
+    // SAFETY: `w` is NUL-terminated; `psid` receives a LocalAlloc'd SID freed below.
+    if unsafe { ConvertStringSidToSidW(w.as_ptr(), &mut psid) } == 0 {
+        return Err(last());
+    }
+    let mut dacl = null_mut();
+    let mut sd = null_mut();
+    // SAFETY: the pseudo-handle of this process (full access); `dacl` points into `sd`, which
+    // receives a LocalAlloc'd descriptor freed below.
+    let st = unsafe {
+        GetSecurityInfo(
+            GetCurrentProcess(),
+            SE_KERNEL_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            &mut dacl,
+            null_mut(),
+            &mut sd,
+        )
+    };
+    let mut acl = null_mut();
+    let result = if st != 0 {
+        Err(io::Error::from_raw_os_error(st as i32))
+    } else {
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: PROCESS_QUERY_LIMITED_INFORMATION,
+            grfAccessMode: GRANT_ACCESS,
+            grfInheritance: NO_INHERITANCE,
+            Trustee: TRUSTEE_W {
+                pMultipleTrustee: null_mut(),
+                MultipleTrusteeOperation: NO_MULTIPLE_TRUSTEE,
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_USER,
+                ptstrName: psid.cast(),
+            },
+        };
+        // SAFETY: one entry whose SID is alive; `dacl` belongs to `sd`; `acl` receives a
+        // LocalAlloc'd ACL freed below.
+        let st = unsafe { SetEntriesInAclW(1, &entry, dacl, &mut acl) };
+        if st != 0 {
+            Err(io::Error::from_raw_os_error(st as i32))
+        } else {
+            // SAFETY: this process's pseudo-handle has WRITE_DAC; `acl` is a valid ACL.
+            let st = unsafe {
+                SetSecurityInfo(
+                    GetCurrentProcess(),
+                    SE_KERNEL_OBJECT,
+                    DACL_SECURITY_INFORMATION,
+                    null_mut(),
+                    null_mut(),
+                    acl,
+                    null(),
+                )
+            };
+            if st != 0 {
+                Err(io::Error::from_raw_os_error(st as i32))
+            } else {
+                Ok(())
+            }
+        }
+    };
+    // SAFETY: frees what the calls above allocated (each null when its call failed), once.
+    unsafe {
+        LocalFree(acl.cast());
+        LocalFree(sd);
+        LocalFree(psid);
+    }
+    result
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn this_process_can_be_made_identifiable_by_its_own_user() {
+        let sid = crate::current_user_sid().unwrap();
+        let_user_identify_this_process(&sid).unwrap();
+        assert!(
+            let_user_identify_this_process("S-1-5-18").is_err(),
+            "only a user SID"
+        );
+    }
 
     #[test]
     fn our_own_account_resolves_to_our_own_sid() {

@@ -273,6 +273,15 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
                 tracing::warn!("{w}");
             }
             let _ = GUARD_OFF.set(off);
+            // Board, unelevated, checks the Hotline's server is the installed news.exe by reading
+            // this process's image path; a service's process does not let its own account do that.
+            if let Err(e) = news_win::current_user_sid()
+                .and_then(|sid| news_win::let_user_identify_this_process(&sid))
+            {
+                tracing::warn!(
+                    "Board cannot check that this process is the installed news.exe: {e}"
+                );
+            }
             if !console {
                 // Started by the SCM this blocks until Stop; from a terminal it fails with 1063 and
                 // the service runs in this console instead.
