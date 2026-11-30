@@ -148,6 +148,14 @@ fn needs_password(new_password: bool, installed_as: Option<&str>, account: &str)
     new_password || !installed_as.is_some_and(|a| a.eq_ignore_ascii_case(account))
 }
 
+/// Why `news.exe.old` cannot be cleared: it is still running (an open Board window, a `news` process).
+fn old_build_in_use(old: &Path, e: &std::io::Error) -> String {
+    format!(
+        "cannot remove {} ({e}): the previous build is still running, most likely an open Board window or a `news` process; close it and run install again",
+        old.display()
+    )
+}
+
 fn io(what: &str, e: std::io::Error) -> NewsError {
     let hint = match e.raw_os_error() {
         Some(5) => " (access denied: run it again and accept the administrator prompt)",
@@ -407,7 +415,12 @@ fn install_binary(source: &Path, p: &InstallPaths) -> Result<(), NewsError> {
         if p.exe.exists() {
             // A running service's image cannot be overwritten, but it can be renamed aside.
             let old = p.dir.join("news.exe.old");
-            let _ = std::fs::remove_file(&old);
+            match std::fs::remove_file(&old) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(NewsError::precondition(old_build_in_use(&old, &e)));
+                }
+                _ => {}
+            }
             std::fs::rename(&p.exe, &old)
                 .map_err(|e| io(&format!("cannot move the old {} aside", p.exe.display()), e))?;
         }
@@ -636,6 +649,20 @@ pub fn status() -> Result<Value, NewsError> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_build_in_use_says_what_to_close() {
+        let e = std::io::Error::from_raw_os_error(5);
+        let m = old_build_in_use(Path::new("news.exe.old"), &e);
+        assert!(
+            m.contains("news.exe.old") && m.contains("still running"),
+            "{m}"
+        );
+        assert!(
+            m.contains("Board window") && m.contains("run install again"),
+            "{m}"
+        );
+    }
 
     #[test]
     #[allow(clippy::unwrap_used)]

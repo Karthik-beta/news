@@ -169,6 +169,12 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     }
 }
 
+/// An error as logged: connection strings and URLs in it lose their passwords before the log (and,
+/// once export is on, OTel) sees it.
+fn redacted(e: &impl std::fmt::Display) -> String {
+    news_win::redact_urls(&e.to_string())
+}
+
 async fn connect(
     opts: &Options,
     bureau: &Arc<Bureau>,
@@ -251,7 +257,7 @@ async fn connect(
             let _ = rx.wait_for(|s| *s).await;
         };
         if let Err(e) = worker::run(wdb, wo, resolve, stop).await {
-            tracing::warn!(error = %e, "worker loop ended");
+            tracing::warn!(error = %redacted(&e), "worker loop ended");
         }
     });
     bureau.set_core(Some(Arc::new(Core {
@@ -274,15 +280,15 @@ async fn serve(up: &mut Up) {
     let mut n: u64 = 0;
     loop {
         if let Err(e) = up.chief.tick().await {
-            tracing::warn!(error = %e, "Chief tick failed");
+            tracing::warn!(error = %redacted(&e), "Chief tick failed");
         }
         if let Err(e) = up.chief.ensure_drivers().await {
-            tracing::warn!(error = %e, "starting drivers failed");
+            tracing::warn!(error = %redacted(&e), "starting drivers failed");
         }
         if n % 30 == 29
             && let Err(e) = up.rota.tick().await
         {
-            tracing::warn!(error = %e, "Rota tick failed");
+            tracing::warn!(error = %redacted(&e), "Rota tick failed");
         }
         n += 1;
         tokio::time::sleep(Duration::from_secs(1)).await;
@@ -355,7 +361,7 @@ mod hotline {
         let accept = |server: tokio::net::windows::named_pipe::NamedPipeServer| -> news_hotline::BoxFut<'static, _> {
             Box::pin(async move {
                 if let Err(e) = server.connect().await {
-                    tracing::warn!(error = %e, "Hotline connect failed");
+                    tracing::warn!(error = %redacted(&e), "Hotline connect failed");
                 }
                 server
             })
@@ -369,7 +375,9 @@ mod hotline {
                         news_hotline::serve_conn(conn, peer(&facts, &sid, &me), svc).await;
                         drop(process);
                     }
-                    Err(e) => tracing::warn!(error = %e, "cannot identify a Hotline client"),
+                    Err(e) => {
+                        tracing::warn!(error = %redacted(&e), "cannot identify a Hotline client")
+                    }
                 }
             });
         };
@@ -378,5 +386,20 @@ mod hotline {
         let create = move || news_win::create_pipe(&pipe, &sddl, false);
         tokio::spawn(news_hotline::accept_loop(first, accept, create, serve));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redacted;
+
+    #[test]
+    fn logged_errors_hide_database_passwords() {
+        let e = std::io::Error::other(
+            "error connecting to postgres://news:hunter2@db.local:5432/news; host=db password=hunter2",
+        );
+        let out = redacted(&e);
+        assert!(!out.contains("hunter2"), "{out}");
+        assert!(out.contains("postgres://news:***@db.local"), "{out}");
     }
 }
