@@ -452,7 +452,9 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
   );
   // The sources the article lists (LateSources ran last), before charts and Markdown cite anything more.
   meta.dataAsOf = latestRetrieval(sourceIdsInOrder(resolver).flatMap((id) => resolver.source(id) ?? []));
-  const article = draft.replace(`<template id="${META_SLOT_ID}"></template>`, () => staticMarkup(<PageMeta {...meta} />)); // function replacer: no `$&` expansion
+  const article = draft.replace(`<template id="${META_SLOT_ID}"></template>`, () =>
+    staticMarkup(<PageMeta {...meta} />),
+  ); // function replacer: no `$&` expansion
 
   const charts: { statementId: string; table: ChartTable }[] = [];
   collectCharts(root, specs, resolver, charts);
