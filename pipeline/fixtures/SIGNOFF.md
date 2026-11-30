@@ -1,12 +1,11 @@
 # Fixture pages — test sign-off
 
-Status after the re-test (29 November 2026): **not signed off.** FP-1 to FP-6 are closed. Five pages pass (earnings,
-explainer, macro-release, news-story, policy-decision). Two fail on new findings: major-report (FP-8, a blocker: the
-GDP change reads "rose by $5.0" instead of 5.0%) and science (FP-7: its "Space" topic links a hub the taxonomy does not
-have). FP-10 ("Data as of" dated by every source in sources.json, not the page's own) is wrong on every component
-fixture page but right on the seven. FP-9 (stale CI screenshot baselines) is fixed by the orchestrator's b085ed1, pending CI. See
-"Re-test after fix rounds 1 and 2" below. The first test's record follows it unchanged. Karthik's side-by-side approval
-of the seven pages (#17, the Phase 3 exit) is a separate step.
+Status after the third re-test (30 November 2026): **signed off.** All seven pages pass. FP-7, FP-8 and FP-10 are
+closed (commit `f713dd2`, tested below); FP-1 to FP-6 stay closed and FP-9 is the orchestrator's baseline regeneration.
+Open, minor, not blocking: O-1, O-2, O-5, O-6 (accepted), the deferred `withScale` conflicting-scale-word case and
+two new observations (O-7, O-8). O-4 (relative links on a bare article URL) still needs a decision before the first
+page is published; it does not affect the fixture pages. See "Third re-test" below; the earlier records follow it unchanged. Karthik's
+side-by-side approval of the seven pages (#17, the Phase 3 exit) is a separate step.
 
 Scope: the seven fixture pages of #17 (Development Plan 3.5) as Plate rendered them into `pipeline/fixtures/pages/`
 (`earnings`, `explainer`, `macro-release`, `major-report`, `news-story`, `policy-decision`, `science`), served by the
@@ -19,6 +18,69 @@ Tester: Opus 5.5 component tester (did not build the pages, the renderer or the 
 builder and component builder (#17) · Date: 29 November 2026
 Branch / commit: `phase-4/site/fixture-signoff` from `main` at 5170161 (after #107 merged); tests and this sign-off in
 the commits after it.
+
+## Third re-test (fix round 3 and the merge with main)
+
+Tester: an Opus 5.5 component tester that built none of the pages, the renderer, the components or the fixes, and
+wrote neither earlier round's tests · Date: 30 November 2026 · Commit tested: `f713dd2` (FP-7, FP-8, FP-10 fixed;
+`main` at 43a54be merged). Scope as briefed: the seven pages, major-report and science on every Chromium screen, the
+other five where the fix round touched them (their HTML changed only in the renderer stamp, 1.2.0 to 1.2.1), all seven
+in Firefox and WebKit at 390 light and 1440 dark; PageMeta separately (its own SIGNOFF.md).
+
+### Per page
+
+| Page | Verdict | Open findings |
+|---|---|---|
+| earnings | PASS | O-6 (minor, accepted) |
+| explainer | PASS | O-2, O-5 (minor, accepted) |
+| macro-release | PASS | O-1 (minor, accepted) |
+| major-report | **PASS** | O-5 (minor, accepted) |
+| news-story | PASS | |
+| policy-decision | PASS | |
+| science | **PASS** | |
+
+### Findings re-tested
+
+| # | Re-tested | Result |
+|---|---|---|
+| FP-8 | Rust: `derived_ratios_carry_no_currency_or_scale` and the committed-file checks (`cargo test -p news-fixer --test fixture_pages --test briefs`, 11 of 11, Plate re-rendering each bundle byte for byte with Bun). Unit: every Percent / Percentage-points derived value on the seven pages has `currency: null, scale: null` (5 values); major-report has no "$5.0" anywhere in index.html, its meta description and standfirst read "rose by 5.0% from 2024", index.md "up 5.0% on 2024"; the earlier "percentage never shown as money" tests (7) pass as plain tests | **Closed.** `derived_money` (`cli/crates/news-fixer/src/page.rs:22`) keeps the inputs' currency and scale only for a difference |
+| FP-7 | Unit: science's page.json is `["science"]`, its one topic is "Science" linking `/science`, in the taxonomy seed; index.md carries "Science" under "Data as of"; the round-2 seed test is a plain test. E2E: science's fixed-base links resolve and take focus on every Chromium screen and both other engines | **Closed.** Both Rust fixtures (`fixture_pages.rs`, `briefs.rs`) changed; the renderer still accepts any slug (the "refuse a category outside the taxonomy" suggestion was not taken; not needed for sign-off) |
+| FP-10 | Unit: on each of the seven pages, adding a later source to sources.json that the page does not cite leaves "Data as of" (HTML and index.md) unchanged and the source unlisted (7); a page that cites nothing has no data line in HTML or Markdown, no empty line and no stray hard break; the round-2 test over all 62 component fixture pages passes as a plain test | **Closed.** `render.tsx:454` dates the article by the sources its list shows, after the body has rendered. design/layout.md, content-style.md and ADR 0013 now agree ("the sources the page cites") |
+| Merge | Unit, every page: a revised render (`head.updatedOn`) puts "Updated on 3 December 2026" as the fourth line after byline, "Data as of" and topics, as plain text with `<time datetime>`, leaves the date and the four-link actions row as they were, and index.md gains `Updated on …` as its last meta line; the committed (version 1) pages have no "Updated on". The builder's renderer and Plate tests (`render.test.ts`, `tests/ssr/plate.test.ts`: a bad `updatedOn` is a 400) pass | **Kept.** Both the FP-6 head and the corrections work's "Updated on" render together |
+
+### New observations (minor, not blocking)
+
+| # | Where | Observation |
+|---|---|---|
+| O-7 | `site/src/renderer/render.tsx:455` | The PageMeta markup is put into the head with `String.replace(slot, markup)`, which expands `$&`, `` $` `` and `$'` in the replacement. Nothing that reaches PageMeta today can hold a `$` (slug topics, dates), but the fiscal note layout.md plans to add could ("US$…"). A function replacer (`() => markup`) or splitting on the slot removes the trap |
+| O-8 | `design/components.md:48-53` | "Byline and meta" still lists "Data as of" as an always-present line 2 and says "Updated on" links the change note; layout.md and content-style.md now say the data line is left out when nothing is cited and "Updated on" is plain text until the change note exists. One line in components.md would match them |
+
+### Third re-test runs
+
+Built once with `CLOUDFLARE_ENV=local NEWS_FIXTURES=1 NEWS_PREVIEW=1`, served by `wrangler dev` (port 4329), Playwright
+with two workers (one for WebKit), output on D:, nothing else heavy of mine alongside.
+
+- **Rust** `cargo test -p news-fixer --test fixture_pages --test briefs`: 11 passed (Bun present, so Plate's
+  byte-for-byte re-render ran).
+- **Vitest**: `tests/unit/fixture-pages.tester.test.ts` 322 passed, 0 failing (no `it.fails` left; 18 new). Whole
+  `unit`, `component` and `astro` projects: 63 files, 2,571 passed. SSR in Bun: 186 passed. `bun run typecheck`: 0
+  errors. Biome on the changed test files: clean (three warnings that predate this round).
+- **Chromium, every screen** (26 projects: 20 widths, 2 landscape, print, motion, 2 forced colours), every test of
+  `fixture-pages.tester.spec.ts` for major-report and science, the FP-5 hydration test over all seven, the all-pages
+  smoke: 624 runs, 583 passed, 41 skipped, **0 failed**. Skips by design (social cards once at light 1440; 200% zoom
+  below 640px).
+- **Firefox** `firefox-light-390`, `firefox-dark-1440`, the whole spec (all seven pages): 198 runs, 179 passed, 19
+  skipped, 0 failed.
+- **WebKit** `webkit-light-390`, `webkit-dark-1440`, the whole spec: 198 runs, 178 passed, 19 skipped, 1 failed: the
+  FP-5 test (seven page loads in one test) at dark 1440 timed out at 60 s waiting for news-story's `load` while the
+  laptop ran another Docker job; re-run alone with a 180 s limit, both screens passed in 3–4 s each. Load, not product.
+- **Screenshots**: none taken or updated here (the orchestrator is regenerating baselines in Docker).
+
+### Tests added in this round
+
+- `site/tests/unit/fixture-pages.tester.test.ts`, describe "re-test 3": uncited later source (7), page citing nothing,
+  "Updated on" with the fixed base (7), FP-8 across data.json, HTML, meta description and Markdown, FP-8 on every page,
+  FP-7 topic and Markdown.
 
 ## Re-test after fix rounds 1 and 2
 
@@ -295,3 +357,7 @@ baselines) is fixed in b085ed1, pending CI. To finish: fix FP-7, FP-8 and FP-10 
 tests), re-render the bundles, then re-run the unit file, major-report and science on the Chromium matrix, and the
 Firefox and WebKit pair. O-4 needs a decision before the first page is published.
 Opus 5.5 component tester (re-test), 29 November 2026
+
+**Third re-test sign-off (30 November 2026).** ☑ Every area and every screen above is passed or has an accepted
+exception. FP-7, FP-8 and FP-10 are closed; all seven pages pass. O-7 and O-8 are minor and can follow in any later PR.
+Opus 5.5 component tester (third re-test), 30 November 2026

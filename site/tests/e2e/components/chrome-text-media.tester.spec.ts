@@ -45,7 +45,7 @@ const PARTS: Record<string, number> = {
   FlyTitle: 5,
   Headline: 8,
   Standfirst: 4,
-  PageMeta: 5,
+  PageMeta: 6,
   Disclaimer: 2,
   Badge: 8,
   SourcesPanel: 5,
@@ -765,5 +765,41 @@ test.describe("Fix round PROSE-1: heading ids in the browser", () => {
         expect(await page.evaluate((x) => document.getElementById(x as string)?.tagName, id)).toBe("H2");
       }
     }
+  });
+});
+
+// Re-test of PageMeta after PR #117's fix round 3: no data date means no "Data as of" line, and "Updated on" can be
+// plain text (no change note to link to). On every screen, both themes, three engines.
+test.describe("Re-test 3: PageMeta", () => {
+  test("no data date: the byline alone; a plain Updated on line in ink, 3px under the topics, on screen", async ({
+    page,
+    theme,
+  }) => {
+    await gotoPage(page, galleryPath("PageMeta"));
+    const none = fixtureCase(page, "no data date (no sources cited)");
+    await expect(none.locator(".page-meta > *")).toHaveCount(1);
+    await expect(none.locator(".page-meta")).not.toContainText(/Data as of|Data date/);
+    const plain = fixtureCase(page, "updated, no change note");
+    const updated = plain.locator(".page-meta__updated");
+    await expect(updated).toHaveText("Updated on 3 December 2024");
+    await expect(updated.locator("a")).toHaveCount(0);
+    await expect(updated.locator("time")).toHaveAttribute("datetime", "2024-12-03");
+    const look = await updated.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const prev = el.previousElementSibling?.getBoundingClientRect().bottom ?? 0;
+      return {
+        color: s.color,
+        size: s.fontSize,
+        font: s.fontFamily.split(",")[0].replace(/"/g, "").trim(),
+        gap: Math.round(el.getBoundingClientRect().top - prev),
+      };
+    });
+    expect(look).toEqual({ color: tokenRgb("--color-ink", theme), size: "13.5px", font: "Fira Sans", gap: 3 });
+    // The linked form keeps its ink and 24px target beside it.
+    const linked = fixtureCase(page, "with a fiscal note and an update").locator(".page-meta__updated a");
+    expect(await linked.evaluate((el) => getComputedStyle(el).color)).toBe(tokenRgb("--color-ink", theme));
+    expect((await linked.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(24);
+    await expectInsideViewport(page, plain);
+    await expectNoClippedText(page, plain);
   });
 });

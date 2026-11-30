@@ -713,3 +713,131 @@ describe("re-test: chart subtitles name one scale (FP-4 extended)", () => {
     }
   });
 });
+
+// Re-test of fix round 3 (PR #117 after f713dd2), by a tester that built none of it. FP-10: "Data as of" dates only
+// the sources the page cites (the ones its sources list shows) and is left out when it cites none. The merge with
+// main: "Updated on" from the corrections work sits with FP-6's byline, "Data as of", topics and actions row.
+describe("re-test 3: what the page cites dates it; Updated on joins the fixed base (FP-10, merge)", () => {
+  type Inputs = Parameters<typeof import("../../src/renderer/render")["renderPage"]>[0];
+  async function renderWith(page: string, change: (i: Inputs) => Inputs) {
+    const { renderPage } = await import("../../src/renderer/render");
+    const copy = json<{ copy: { fly_title: string; headline: string; summary: string } }>(page, "copy.json").copy;
+    const inputs: Inputs = {
+      oui: read(page, "page.oui"),
+      data: json(page, "data.json"),
+      sources: json(page, "sources.json"),
+      head: { flyTitle: copy.fly_title, headline: copy.headline, summary: copy.summary },
+      categories: json<{ categories: string[] }>(page, "page.json").categories,
+    };
+    const { files } = renderPage(change(inputs));
+    return {
+      doc: new JSDOM(files["index.html"] as string).window.document,
+      md: files["index.md"] as string,
+    };
+  }
+  // index.md's meta lines end in a Markdown hard break: a backslash, then the newline.
+  const BR = "\\\n";
+  const BYLINE = "Built with Claude (AI) · Automated checks · Run by Karthik";
+  const shownDate = (doc: Document) => doc.querySelector("article .page-meta time:not(.page-meta__updated time)");
+
+  it.each(PAGES)(
+    "%s: a later source in sources.json that the page does not cite leaves the date alone",
+    async (page) => {
+      const before = shownDate(dom(page))?.getAttribute("datetime");
+      const { doc, md } = await renderWith(page, (i) => {
+        const sources = structuredClone(i.sources) as Sources;
+        const any = Object.values(sources.sources)[0];
+        sources.sources.src_tester_uncited = { ...any, title: "Uncited", retrieved_at: "2026-12-31T09:00:00Z" };
+        return { ...i, sources };
+      });
+      expect(before).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(shownDate(doc)?.getAttribute("datetime")).toBe(before);
+      expect(doc.querySelector("#source-src_tester_uncited")).toBeNull();
+      expect(md).not.toContain("31 December 2026");
+    },
+  );
+
+  it("a page that cites no source has no data line in HTML or Markdown, and no stray empty line", async () => {
+    const { doc, md } = await renderWith("news-story", (i) => ({
+      ...i,
+      oui: 'root = Page([facts])\nfacts = Prose(["A page that cites nothing."])',
+      head: { ...i.head, summary: "A standfirst without a figure." },
+    }));
+    const meta = doc.querySelector("article .article__head .page-meta");
+    expect(doc.querySelectorAll(".article__source-list > li")).toHaveLength(0);
+    expect(meta?.querySelector("time")).toBeNull();
+    expect(meta?.textContent).not.toMatch(/Data as of|Data date/);
+    // Byline, then the topics: two lines, none empty.
+    const lines = [...(meta?.children ?? [])];
+    expect(lines.map((l) => l.tagName)).toEqual(["P", "UL"]);
+    for (const l of lines) expect(l.textContent?.trim()).not.toBe("");
+    expect(md).toContain(`\n${BYLINE}${BR}Monetary policy\n`);
+    expect(md).not.toMatch(/Data as of|Data date/);
+    expect(md).not.toContain(`${BR}${BR}`);
+    expect(md).not.toContain(`${BR}\n`);
+  });
+
+  it.each(PAGES)(
+    "%s: a revised page shows Updated on as a fourth line, in order, beside the actions row",
+    async (page) => {
+      const plain = dom(page);
+      expect(plain.querySelector(".page-meta__updated")).toBeNull();
+      expect(read(page, "index.md")).not.toContain("Updated on");
+      const { doc, md } = await renderWith(page, (i) => ({ ...i, head: { ...i.head, updatedOn: "2026-12-03" } }));
+      const meta = doc.querySelector("article .article__head .page-meta");
+      expect([...(meta?.children ?? [])].map((c) => c.className)).toEqual([
+        "page-meta__line",
+        "page-meta__line",
+        "page-meta__line page-meta__topics",
+        "page-meta__line page-meta__updated",
+      ]);
+      const updated = meta?.querySelector(".page-meta__updated");
+      expect(updated?.textContent).toBe("Updated on 3 December 2026");
+      expect(updated?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-03");
+      // No change note in a rendered page's sources panel yet, so plain text, not a link to a missing anchor.
+      expect(updated?.querySelector("a")).toBeNull();
+      // The rest of the fixed base is unchanged by the update.
+      expect(shownDate(doc)?.getAttribute("datetime")).toBe(shownDate(plain)?.getAttribute("datetime"));
+      expect(doc.querySelectorAll("article .sources-panel__actions a")).toHaveLength(4);
+      const date = /Data as of (\d{1,2} [A-Z][a-z]+ \d{4})/.exec(meta?.textContent ?? "")?.[1];
+      const topics = [...doc.querySelectorAll("article .page-meta__topics a")].map((a) => a.textContent).join(", ");
+      expect(md).toContain(`\n${BYLINE}${BR}Data as of ${date}.${BR}${topics}${BR}Updated on 3 December 2026\n`);
+    },
+  );
+
+  it("FP-8 major-report: the derived change is a bare percentage everywhere, in data.json, HTML, meta and Markdown", () => {
+    const data = json<{ derived: Record<string, { unit: string; currency: string | null; scale: string | null }> }>(
+      "major-report",
+      "data.json",
+    );
+    const ratios = Object.values(data.derived).filter((d) => ["Percent", "Percentage points"].includes(d.unit));
+    expect(ratios.length).toBeGreaterThan(0);
+    for (const d of ratios) expect([d.currency, d.scale]).toEqual([null, null]);
+    const html = read("major-report", "index.html");
+    expect(html).not.toMatch(/\$5\.0(?!\d)/);
+    expect(dom("major-report").querySelector('meta[name="description"]')?.getAttribute("content")).toContain(
+      "rose by 5.0% from 2024",
+    );
+    expect(read("major-report", "index.md")).toContain("up 5.0% on 2024");
+  });
+
+  it("FP-8 every page: no Percent or Percentage-points derived value carries a currency or a scale", () => {
+    for (const page of PAGES) {
+      const data = json<{ derived: Record<string, { unit: string; currency: string | null; scale?: string | null }> }>(
+        page,
+        "data.json",
+      );
+      for (const [id, d] of Object.entries(data.derived)) {
+        if (["Percent", "Percentage points"].includes(d.unit))
+          expect([d.currency, d.scale ?? null], `${page} ${id}`).toEqual([null, null]);
+      }
+    }
+  });
+
+  it("FP-7 science: one topic, Science, linking /science; no page links a hub outside the seed", () => {
+    expect(json<{ categories: string[] }>("science", "page.json").categories).toEqual(["science"]);
+    const links = [...dom("science").querySelectorAll("article .page-meta__topics a")];
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Science", "/science"]]);
+    expect(read("science", "index.md")).toContain(`Data as of 18 November 2026.${BR}Science\n`);
+  });
+});

@@ -1,6 +1,6 @@
 # PageMeta: test sign-off
 
-Status: **signed off** (18 November 2026)
+Status: **signed off** (18 November 2026); **re-tested and signed off** after PR #117's change (30 November 2026, below)
 
 Tester: Opus 5.5 component tester (not the builder) · Builder: Opus 5.5 component builder (issue #7) · Date: 18 November 2026
 Branch / commit: `phase-3/components/chrome-text`, components at bfa6181, tests and fixes in the sign-off commit
@@ -11,7 +11,7 @@ Fixture: gallery `/fixtures/primitives/PageMeta/`.
 
 | Area | Result | Tests | Notes |
 |---|---|---|---|
-| Rendering | ☑ pass | `tests/component/chrome-text-media.tester.test.tsx`; `tests/unit/chrome-text-media.test.ts`, `tests/component/chrome-text-media.test.tsx` | Byline with methodology and author links; data date or "Data date not available."; fiscal note made a sentence; topics as a named list; "Updated on" in ink linking to the change note; two lines when there are no topics or update |
+| Rendering | ☑ pass | `tests/component/chrome-text-media.tester.test.tsx`; `tests/unit/chrome-text-media.test.ts`, `tests/component/chrome-text-media.test.tsx` | Byline with methodology and author links; data date, or (since 30 Nov) no data line when nothing is cited; fiscal note made a sentence; topics as a named list; "Updated on" in ink linking to the change note; two lines when there are no topics or update |
 | Data | ☑ pass | `tests/component/chrome-text-media.tester.test.tsx`; `tests/ssr/chrome-text-media.test.tsx` | `latestRetrieval()` takes the latest date, date-times included |
 | Content edge cases | ☑ pass | fixtures; `tests/e2e/components/chrome-text-media.tester.spec.ts` | Many topics wrap |
 | Formatting | ☑ pass | `tests/component/chrome-text-media.tester.test.tsx` | "1 November 2024", "3 December 2024"; `datetime` lower case in static HTML (#4 change re-tested) |
@@ -72,3 +72,43 @@ None.
 
 ☑ Every area and every screen above is passed or has an accepted exception.
 Signed: Opus 5.5 component tester, 18 November 2026
+
+## Re-test after PR #117 (30 November 2026)
+
+Tester: Opus 5.5 component tester that built neither PageMeta nor the change · Commit tested: `f713dd2`
+(`phase-4/site/fixture-signoff`). What changed: no data date now means no "Data as of" line (it was "Data date not
+available."), a fiscal note with no date stands alone, the Markdown drops the empty line, and `changeNoteHref: null`
+makes "Updated on" plain text (the renderer passes null until rendered pages carry a change note). New gallery case
+"updated, no change note" (six cases now). Fixture: gallery `/fixtures/primitives/PageMeta/`; in context on the seven
+fixture pages (`pipeline/fixtures/SIGNOFF.md`, "Third re-test").
+
+| Area | Result | Tests | Notes |
+|---|---|---|---|
+| Rendering | ☑ pass | `tests/component/chrome-text-media.tester.test.tsx` "Re-test 3" | `dataAsOf` null or "": no data line, no empty paragraph, no `<time>`; byline alone with nothing else; a fiscal note alone is one trimmed sentence, a blank note adds nothing; date and note share a line; "Updated on" plain with `changeNoteHref={null}`, still a link by default (`#change-note`); no update line for null, undefined or "" |
+| Data | ☑ pass | unit "re-test 3" in `tests/unit/fixture-pages.tester.test.ts` | In the renderer: the date is the latest retrieval of the listed sources only; an uncited later source changes nothing (7 pages); a page citing nothing has no data line |
+| Content edge cases | ☑ pass | as above; gallery cases | Empty strings, whitespace note, every line missing in turn |
+| Formatting | ☑ pass | component and unit tests | "Updated on 3 December 2026" with `datetime="2026-12-03"`; Markdown hard breaks with no empty or doubled break; the update stays last |
+| Server rendering | ☑ pass | "server markup" test; `tests/ssr/chrome-text-media.test.tsx` over the six cases (186 SSR tests passed) | No empty `<p>`; plain update has no `<a>`; still no JavaScript (gallery test, every screen) |
+| Design-system compliance | ☑ pass | e2e "Re-test 3: PageMeta" | Plain "Updated on" in `--color-ink`, Fira Sans 13.5px, 3px under the topics, both themes; the linked form keeps ink and a 24px target |
+| Accessibility | ☑ pass | jsdom axe (light, dark); gallery axe in both themes on every screen and engine | Zero violations; the plain update is text, so no target-size question |
+| Interaction | n/a | | Links only |
+| Themes | ☑ pass | gallery checks on every project; forced colours and print projects | |
+| Motion | ☑ pass | gallery checks; `chromium-motion` | |
+| Zoom | ☑ pass | gallery 200% text and zoom | 200% zoom skipped below 640px by design |
+| Failures | ☑ pass | fonts blocked (gallery checks) | |
+| Performance | ☑ pass | gallery: 0 KB JS, layout shift after fonts < 0.001 (Chromium) | |
+| Cross-browser | ☑ pass | every `chromium-*`, `firefox-*`, `webkit-*` project | This round closes the earlier exception: all ten widths ran in all three engines |
+
+Screens: 320, 360, 390, 430, 600, 768, 980, 1120, 1440, 1920 in light and dark, landscape 844×390 in both, print,
+motion, forced colours (Chromium), touch and 1×/2×/3× by project: ☑ all, Chromium, Firefox and WebKit.
+
+Runs (built once with `CLOUDFLARE_ENV=local NEWS_FIXTURES=1 NEWS_PREVIEW=1`, `E2E_SKIP_BUILD=1`, both browser
+specs filtered to `PageMeta`): Chromium and Firefox 444 runs, 380 passed, 64 skipped, 0 failed (11 min, two workers);
+WebKit 221 runs, 189 passed, 32 skipped, 0 failed (6 min, one worker). Skips: `@visual` outside Docker (66) and 200%
+zoom below 640px (30). Vitest `component` file 66 passed (13 new). No screenshot baseline taken or changed.
+
+Issues found: none in PageMeta. Minor, filed on the fixture pages' sign-off: O-7 (the renderer inserts this markup
+with `String.replace`, which would expand `$&` / `$'` if a fiscal note ever carried them) and O-8 (`design/components.md`
+"Byline and meta" still describes an always-present data line and a linked "Updated on").
+
+☑ Every area and every screen above is passed. Signed: Opus 5.5 component tester (re-test), 30 November 2026
