@@ -2,7 +2,7 @@
 title: "Steps: in-context"
 fly_title: "Component fixture"
 summary: "The Steps component's \"in-context\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The Steps component's "in-context" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 15 January 2025.
 
 The Federal Reserve cut its target range again at the meeting that ended on 18 December 2024. The statement it published that day is the document this page rests on.
 

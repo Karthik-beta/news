@@ -258,3 +258,89 @@ async fn an_existing_but_unmigrated_schema_never_falls_back_to_public() {
         .await
         .unwrap();
 }
+
+/// The api's report listing, one page, for `news::errata::pull` called directly (the terminal's pull is
+/// gated).
+struct Listing(serde_json::Value);
+impl news::errata::ReportSource for Listing {
+    fn page<'a>(
+        &'a self,
+        _: Option<&'a str>,
+        _: u32,
+    ) -> news_chief::BoxFut<'a, news_core::NewsResult<serde_json::Value>> {
+        Box::pin(async move { Ok(self.0.clone()) })
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn corrections_pull_is_gated_in_the_terminal_and_show_and_dismiss_work_on_stored_reports() {
+    let f = Fixture::migrated().await;
+    // `pull` from a terminal is refused before it builds a client: the api on loopback is never called.
+    let api = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    api.set_nonblocking(true).unwrap();
+    let origin = format!("http://127.0.0.1:{}", api.local_addr().unwrap().port());
+    let mut cmd = f.news();
+    cmd.env("NEWS_API_ORIGIN", &origin)
+        .env("NEWS_WRITE_API_KEY", "test-key-not-secret");
+    let (env, code, _, _) = super::fixture::call(&mut cmd, &["corrections", "pull"]);
+    assert_eq!(
+        (code, env["error"]["code"].as_str()),
+        (7, Some("gated")),
+        "{env}"
+    );
+    assert!(
+        env["error"]["hint"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Board"),
+        "{env}"
+    );
+    assert_eq!(
+        api.accept().map(|_| ()).unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock,
+        "the terminal's pull reached the api"
+    );
+
+    // What Errata's pull step stores: the valid report, without the e-mail.
+    let id = format!("r_{}", "e".repeat(32));
+    let body = serde_json::json!({"reports": [
+        {"id": id, "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
+         "text": "The October rate is wrong.", "where": "Key figures", "lang": "en-GB",
+         "created_at": "2026-11-21T10:00:00.250Z", "email": "reader@example.com"},
+        {"id": "r_bad", "page_id": "us-cpi", "page_path": "/2026/11/us-cpi", "kind": "figure",
+         "text": "Not a valid report id here.", "lang": "en-GB", "created_at": "2026-11-21T10:00:00Z"}
+    ], "next_after": null});
+    let got = news::errata::pull(&f.pool, &Listing(body), chrono::Utc::now())
+        .await
+        .unwrap();
+    assert_eq!((got.new, got.known, got.rejected.len()), (1, 0, 1));
+    assert_eq!(
+        f.scalar_i64("select count(*) from error_reports where row_to_json(error_reports)::text like '%example.com%'")
+            .await,
+        0
+    );
+    let (env, code, _, _) = f.call(&["corrections", "show", &id]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(env["data"]["status"], "new");
+    assert_eq!(env["data"]["where"], "Key figures");
+    assert!(env["data"].get("email").is_none());
+    let (env, code, _, _) = f.call(&["corrections", "resolve", &id, "--action", "dismiss"]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from error_reports where report_id = '{id}'"
+        ))
+        .await,
+        "dismissed"
+    );
+    let (env, code, _, _) = f.call(&["corrections", "show", &format!("r_{}", "0".repeat(32))]);
+    assert_eq!(
+        (code, env["error"]["code"].as_str()),
+        (3, Some("not_found")),
+        "{env}"
+    );
+    // The G-tier form stays gated.
+    let (env, code, _, _) = f.call(&["corrections", "resolve", &id, "--action", "update"]);
+    assert_eq!(code, 7, "{env}");
+}

@@ -197,7 +197,9 @@ describe("Rendering every prop of the template parts", () => {
         changeNoteHref="#x-change-note"
       />,
     );
-    expect(screen.getByText(/Data date not available\. Microsoft's fiscal year runs from July to June\./)).toBeTruthy();
+    // No cited source: no "Data as of", only the fiscal note (FP-10).
+    expect(screen.getByText("Microsoft's fiscal year runs from July to June.")).toBeTruthy();
+    expect(screen.queryByText(/Data as of|Data date/)).toBeNull();
     expect(screen.getByRole("list", { name: "Topics" }).querySelectorAll("a")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Updated on 3 December 2024" })).toHaveAttribute("href", "#x-change-note");
     expect(screen.getByRole("link", { name: "Built with Claude (AI) · Automated checks" })).toHaveAttribute(

@@ -34,6 +34,8 @@ export interface PageHead {
   flyTitle: string;
   headline: string;
   summary: string;
+  /** YYYY-MM-DD: the page has been revised or corrected since its first publication (version 2 on). */
+  updatedOn?: string | null;
 }
 
 export interface PageBundleInput {
@@ -305,14 +307,12 @@ export function SourcesList({
 
 function Article({
   head,
-  meta,
   body,
   sourceIds,
   resolver,
   disclaimer,
 }: {
   head: PageHead;
-  meta: PageMetaProps;
   body: ReactNode;
   sourceIds: () => string[];
   resolver: PageDataResolver;
@@ -330,7 +330,7 @@ function Article({
         <p className="text-standfirst">
           <RefText text={head.summary} />
         </p>
-        <PageMeta {...meta} />
+        <template id={META_SLOT_ID} />
       </header>
       {body}
       <LateSources ids={sourceIds} resolver={resolver} />
@@ -398,18 +398,25 @@ export const categoryLabel = (slug: string) => {
 };
 
 /**
- * The byline and meta lines under the standfirst, all code's (ADR 0013): "Data as of" is the latest retrieval date in
- * sources.json, the page's own sources as Fixer wrote them; the topics are page.json's categories, linked to their hubs.
+ * The byline and meta lines under the standfirst, all code's (ADR 0013): "Data as of" is the latest retrieval date of
+ * the sources the page cites (filled in after the body has rendered, see META_SLOT_ID); the topics are page.json's
+ * categories, linked to their hubs.
  */
-function pageMeta(sources: PageSourcesT, categories: readonly string[]): PageMetaProps {
+function pageMeta(categories: readonly string[], updatedOn: string | null | undefined): PageMetaProps {
   // A slug becomes an href: only lower-case words and slashes, never "//host" or a scheme.
   const bad = categories.filter((c) => typeof c !== "string" || !CATEGORY_SLUG.test(c));
   if (bad.length > 0) throw new RenderError("invalid-data", `categories are not slugs: ${JSON.stringify(bad)}`, bad);
   return {
-    dataAsOf: latestRetrieval(Object.values(sources.sources)),
+    dataAsOf: null,
     topics: categories.map((slug) => ({ label: categoryLabel(slug), href: hubPath(`cat/${slug}`) })),
+    updatedOn: updatedOn ?? null,
+    // Rendered pages have no change note in their sources panel yet, so the line is not a link.
+    changeNoteHref: null,
   };
 }
+
+// The cited sources are known only once the whole article has rendered, so the head holds this slot for PageMeta.
+const META_SLOT_ID = "page-meta-slot";
 
 /** Renders a page bundle. Throws RenderError for an invalid bundle or page.oui; data problems are returned. */
 export function renderPage(input: PageBundleInput, options: RenderOptions = {}): RenderResult {
@@ -420,7 +427,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
   const root = parsePage(input.oui, library);
   checkProps(root, library);
   fillImageCredits(root, resolver);
-  const meta = pageMeta(sources, input.categories ?? []);
+  const meta = pageMeta(input.categories ?? [], input.head.updatedOn);
 
   const body =
     options.engine === "walker" ? (
@@ -430,12 +437,11 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
         <RootSlot root={root} />
       </Renderer.Root>
     );
-  const article = staticMarkup(
+  const draft = staticMarkup(
     <PageDataProvider resolver={resolver}>
       <GlossaryProvider glossary={options.glossary ?? {}}>
         <Article
           head={input.head}
-          meta={meta}
           body={body}
           sourceIds={() => sourceIdsInOrder(resolver)}
           resolver={resolver}
@@ -444,6 +450,9 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
       </GlossaryProvider>
     </PageDataProvider>,
   );
+  // The sources the article lists (LateSources ran last), before charts and Markdown cite anything more.
+  meta.dataAsOf = latestRetrieval(sourceIdsInOrder(resolver).flatMap((id) => resolver.source(id) ?? []));
+  const article = draft.replace(`<template id="${META_SLOT_ID}"></template>`, staticMarkup(<PageMeta {...meta} />));
 
   const charts: { statementId: string; table: ChartTable }[] = [];
   collectCharts(root, specs, resolver, charts);

@@ -2,7 +2,7 @@
 title: "DotPlot: default"
 fly_title: "Component fixture"
 summary: "The DotPlot component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The DotPlot component's "default" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 1 November 2024.
 
 ### Sales rose in every region but Greater China
 

@@ -562,7 +562,8 @@ fn science() -> Fixture {
         .unwrap();
     let mut inputs = from_parsed(91006, "science", 2, &[&p]);
     inputs.event_key = Some("science:nasa:artemis-ii-launch".into());
-    inputs.categories = vec!["science".into(), "space".into()];
+    // The taxonomy seed has "science" only (news-clerk rules.rs; FP-7).
+    inputs.categories = vec!["science".into()];
     inputs.entities = vec![entity("ent_nasa", "NASA", "agency")];
     inputs.documents = vec![Document {
         doc_id: 7101,
@@ -735,6 +736,24 @@ fn page_inputs_are_built_by_code_from_recorded_data() {
             }
         }
     }
+}
+
+/// A percent or percentage-point change is a ratio: no currency and no scale, though its inputs are money
+/// (FP-8: major-report's GDP change read "rose by $5.0").
+#[test]
+fn derived_ratios_carry_no_currency_or_scale() {
+    let mut ratios = 0;
+    for f in all() {
+        let built = news_fixer::brief(&f.inputs).unwrap();
+        let data = data(&f.inputs, &built, &f.prov).unwrap();
+        for (id, d) in data["derived"].as_object().unwrap() {
+            if ["Percent", "Percentage points"].contains(&d["unit"].as_str().unwrap()) {
+                ratios += 1;
+                assert!(d["currency"].is_null() && d["scale"].is_null(), "{}: {id} {d}", f.name);
+            }
+        }
+    }
+    assert!(ratios > 0, "the fixtures have percent changes to check");
 }
 
 /// The page writer's own text: the Copy's head and every string literal of its `.oui`.

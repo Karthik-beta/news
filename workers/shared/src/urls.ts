@@ -65,8 +65,12 @@ export const HOME_PATH = "/";
 export const regionViewPath = (region: string) => `/region/${region}`;
 
 /** Path of a hub page: latest → /latest, cat/<slug> → /<slug>, ent/<id> → /entity/<id>, region/<r> → /region/<r>. */
+/** The list of corrected pages (the `corrections` hub), under the corrections policy page. */
+export const CORRECTIONS_PATH = "/corrections/pages";
+
 export function hubPath(hub: string): string {
   if (hub === "latest") return "/latest";
+  if (hub === "corrections") return CORRECTIONS_PATH;
   if (hub.startsWith("cat/")) return `/${hub.slice(4)}`;
   if (hub.startsWith("ent/")) return `/entity/${encodeURIComponent(hub.slice(4))}`;
   if (hub.startsWith("region/")) return regionViewPath(hub.slice(7));

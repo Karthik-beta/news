@@ -2,7 +2,7 @@
 title: "StepLineChart: default"
 fly_title: "Component fixture"
 summary: "The StepLineChart component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The StepLineChart component's "default" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 6 January 2025.
 
 ### The Fed has cut three times since 18 September 2024
 

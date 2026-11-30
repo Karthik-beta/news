@@ -280,7 +280,7 @@ fn science() -> Inputs {
         item.key.to_lowercase().replace([' ', '_'], "-")
     ));
     i.tier = 2;
-    i.categories = vec!["science".into(), "space".into()];
+    i.categories = vec!["science".into()];
     i.entities = vec![entity("ent_6", "NASA", "agency")];
     i.documents = vec![Document {
         doc_id: 7101,

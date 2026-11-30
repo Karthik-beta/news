@@ -1105,7 +1105,7 @@ The Bureau service is always on, so all scheduling happens inside it (ADR 0007).
 | What | Mechanism |
 | --- | --- |
 | Preset runs (AI) | Started from Board, or by a **preset schedule** Karthik set in Board, which counts as his approval to start (P8). A schedule names the preset, its arguments (for Edition, `review_plan` on or off) and its times. Schedules are settings (versioned, §8.1); each run records the schedule and the settings version that started it. Default schedule times are Karthik's to set later. |
-| Background code jobs | The service's Dispatch workers run pools `net`, `cpu` and `docling` all the time. `ai`, `render` and `publish` jobs exist only inside a live run, and only Press reads the write-API key, inside an authorised step (§9.3). |
+| Background code jobs | The service's Dispatch workers run pools `net`, `cpu` and `docling` all the time. `ai`, `render` and `publish` jobs exist only inside a live run, and only Press reads the write-API key, inside an authorised step, with the one exception of Errata's `pull` step (§9.3). |
 | Recurring code jobs | `schedules` table (`kind`, cron expression in UTC, `next_at`), evaluated every minute by the service under an advisory lock: `calendar.sync` 06:00 UTC daily, source discovery every 30–120 min per source, `work.prune` daily. Index promotion is not scheduled: it runs only as Edition step 11. |
 | Calendar-driven jobs | Pre-warm and capture jobs created by `calendar.sync` with `run_after` set (§3.3). |
 | Missed preset schedules | Laptop asleep or off at a scheduled time: on wake, one run for the latest missed slot only, and none if the next slot is less than the missed-slot limit away (setting `missed_slot_limit`, starting at 2 hours). Older missed slots are noted, not run. |
@@ -1686,7 +1686,7 @@ A scheduled Edition, as the service runs it:
 | | |
 | --- | --- |
 | **Trigger** | Start in Board, weekly or when Board shows new reports (it can also be scheduled; its gates wait in Board) |
-| **Steps** | 1 `news corrections pull` (code) → 2 Triage (A9) → 3 For `figure` reports: code re-fetches the source and compares the value at the cited locator → 4 **Approval** per report in Board, with code's evidence (confirmed / not reproduced) → 5 Confirmed: fix (parser fix as a dev task, or re-render, or A1 update) → 6 Publish with "Updated on …"; resolve the report |
+| **Steps** | 1 Pull reports (code; the step reads the write-API key for the report listing, §9.3, and `news corrections pull` in a terminal is gated) → 2 Triage (A9) → 3 For `figure` reports: code re-fetches the source and compares the value at the cited locator → 4 **Approval** per report in Board, with code's evidence (confirmed / not reproduced) → 5 Confirmed: fix (parser fix as a dev task, or re-render, or A1 update) → 6 Publish with "Updated on …"; resolve the report |
 | **Untrusted input** | A report's `text` and `where` are written by anyone on the internet (contracts/cloud/report.schema.json). They are data only: fenced in A9's prompt, never followed as instructions, A9 has no tools, and nothing is corrected or published without Karthik's approval in Board (step 4) |
 | **Output** | Corrections log (feeds the methodology page's corrections count, if Karthik wants one) |
 
@@ -1829,7 +1829,7 @@ Daily materialised views roll these up for Board.
 
 - `claude -p` children get an allow-listed environment (`PATH`, profile and app-data folders, OTel variables, `NEWS_RUN_ID`, `NEWS_JOB_ID`, `NEWS_SPAWNED_BY`); never `ANTHROPIC_API_KEY`, AWS or Cloudflare keys or the write-API key.
 - Secrets live in Windows Credential Manager under Karthik's account, written through Board; `.env` keeps only bootstrap values (how to reach PostgreSQL, ClickHouse and the OTel collector). Agents never see either.
-- Only Press (`news publish`, `news home publish`) reads the write-API key, and only inside a run step the G-tier rule authorises (§5.5); the background pools never read it.
+- Only Press (`news publish`, `news home publish`) reads the write-API key, and only inside a run step the G-tier rule authorises (§5.5); the background pools never read it. One exception: Errata's `pull` step (§8.10) reads it, through Press's client, for the api's read-only report listing (`GET /v1/reports`), and only inside a live Errata run that Board or a schedule started. The terminal's `news corrections pull` is gated and never reads it.
 - The Cloudflare and AWS tokens behind Board's whole-project screen are read-only. The GitHub token has read access to pull requests, issues and checks, and Actions read and write, which GitHub requires to dispatch a workflow. Karthik approved Board running the deploy workflow. Actions write also allows other Actions operations, such as re-running or cancelling runs; Board itself only dispatches the deploy workflow on `main` (§8.1).
 
 **Least privilege.** Tiers R/W/G/H (§6.3); H-tier actions only from Board over the Hotline, refused for spawned processes; the G-tier rule and approvals checked in code (§5.5).

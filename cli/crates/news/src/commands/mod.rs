@@ -1,9 +1,10 @@
-//! Command routing. Built commands live in their own modules; every other command is a stub that
-//! returns `precondition` (exit 4) naming the issue that builds it.
+//! Command routing. Built commands live in their own modules. Every command is built now (the last
+//! stubs, `news corrections`, came with #21); the G-tier forms are always gated.
 
 mod ai;
 mod calendar;
 mod components;
+mod corrections;
 mod db;
 mod entities;
 mod eval;
@@ -49,12 +50,8 @@ impl Reply {
     }
 }
 
-fn stub(path: &str, issue: &str) -> NewsResult<Reply> {
-    Err(NewsError::not_built(&path.replace('.', " "), issue))
-}
-
 /// Run one parsed command. `path` is the dotted command path (`jobs.claim`).
-pub async fn run(cli: Cli, path: &str, shape: &Shape) -> NewsResult<Reply> {
+pub async fn run(cli: Cli, _path: &str, shape: &Shape) -> NewsResult<Reply> {
     use Command as C;
     match cli.command {
         C::Version => Ok(Reply::new(
@@ -110,7 +107,7 @@ pub async fn run(cli: Cli, path: &str, shape: &Shape) -> NewsResult<Reply> {
         C::Eval(EvalCmd::Export) => eval::export().await,
         C::Update { page } => update::run(&page).await,
         C::Home(cmd) => home::run(cmd).await,
-        C::Corrections(_) => stub(path, "#21"),
+        C::Corrections(cmd) => corrections::run(cmd).await,
     }
 }
 
@@ -192,6 +189,9 @@ pub const BUILT: &[&str] = &[
     "brief",
     "related",
     "update",
+    "corrections.pull",
+    "corrections.show",
+    "corrections.resolve",
 ];
 
 /// Dotted names of the commands that have a contract file.

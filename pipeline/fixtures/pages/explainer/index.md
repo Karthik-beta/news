@@ -2,7 +2,7 @@
 title: "How America's consumer price index measures the change in prices"
 fly_title: "Consumer prices"
 summary: "The index for all urban consumers was 337.511 in October 2026, up 0.2% on September 2026. Inflation is the rate at which that index changes."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Consumer prices

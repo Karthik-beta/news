@@ -2,7 +2,7 @@
 title: "Histogram: default"
 fly_title: "Component fixture"
 summary: "The Histogram component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The Histogram component's "default" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 16 November 2026.
 
 ### Inflation was between 2% and 4% in every month of 2024
 

@@ -70,6 +70,10 @@
         "region": { "$ref": "common.schema.json#/$defs/region" },
         "published_at": { "$ref": "common.schema.json#/$defs/timestamp" },
         "updated_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+        "corrected_at": {
+          "description": "From the version's meta.json: the last correction after a reader's report. Lists the page in the 'corrections' hub.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
         "renderer_version": { "type": "string" },
         "data_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/dataId" } },
         "chart_ids": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/chartId" } },
@@ -97,9 +101,9 @@
       }
     },
     "hubId": {
-      "description": "'latest', 'cat/<category slug>', 'ent/<entity id>' or 'region/<region>'.",
+      "description": "'latest', 'corrections' (pages Errata corrected), 'cat/<category slug>', 'ent/<entity id>' or 'region/<region>'.",
       "type": "string",
-      "pattern": "^(?:latest|cat/[a-z0-9/-]+|ent/[A-Za-z0-9._:-]+|region/[a-z-]+)$"
+      "pattern": "^(?:latest|corrections|cat/[a-z0-9/-]+|ent/[A-Za-z0-9._:-]+|region/[a-z-]+)$"
     },
     "hubEntry": {
       "description": "PK 'HUB#<hub id>', SK '<first published_at>#<page_id>'. A small copy of the page's listing fields, so a hub renders from one Query. Rewritten on every page update; deleted on withdrawal.",

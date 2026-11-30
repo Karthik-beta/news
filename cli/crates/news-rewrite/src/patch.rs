@@ -92,9 +92,26 @@ pub fn patch_data(data: &mut Value, change: &PageChange) {
 /// already has the note or already has two notes (the design allows two), and `Err` when the root is
 /// not the one-line `root = Page([…])` form.
 pub fn add_restated_note(oui: &str) -> Result<Option<String>, String> {
+    add_note(
+        oui,
+        NOTE_NAME,
+        "Restated figures",
+        "The source has restated figures for an earlier period. This page shows the restated values.",
+    )
+}
+
+/// Add a code-written `Note` named `name` (a statement id) with one paragraph, listed last in the
+/// page's root. `heading` and `text` are this crate's constants or the caller's, never a model's, and
+/// hold no digits and no double quote. Same results as [`add_restated_note`].
+pub fn add_note(
+    oui: &str,
+    name: &str,
+    heading: &str,
+    text: &str,
+) -> Result<Option<String>, String> {
     if oui
         .lines()
-        .any(|l| l.trim_start().starts_with(&format!("{NOTE_NAME} =")))
+        .any(|l| l.trim_start().starts_with(&format!("{name} =")))
         || oui.matches("= Note(").count() >= 2
     {
         return Ok(None);
@@ -109,10 +126,8 @@ pub fn add_restated_note(oui: &str) -> Result<Option<String>, String> {
         .strip_suffix("])")
         .ok_or("the Copy's root is not one line")?;
     let sep = if inner.ends_with('[') { "" } else { ", " };
-    lines[root] = format!("{inner}{sep}{NOTE_NAME}])");
-    lines.push(format!(
-        "{NOTE_NAME} = Note(\"Restated figures\", [\"The source has restated figures for an earlier period. This page shows the restated values.\"])"
-    ));
+    lines[root] = format!("{inner}{sep}{name}])");
+    lines.push(format!("{name} = Note(\"{heading}\", [\"{text}\"])"));
     let mut out = lines.join("\n");
     if oui.ends_with('\n') {
         out.push('\n');

@@ -2,7 +2,7 @@
 title: "PolicyDecision: edge-cases"
 fly_title: "Component fixture"
 summary: "The PolicyDecision component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The PolicyDecision component's "edge-cases" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 21 November 2026.
 
 - **Policy repo rate:** 6.50%, raised by 50 basis points
 - **Decided on:** 9 October 2024

@@ -11,7 +11,7 @@
   },
   "derived": {
     "dv_kzlk4w44czg7dxrt": {
-      "currency": "USD",
+      "currency": null,
       "formula": "pct_change",
       "inputs": [
         "dp_4stpfufc74tc24cy",

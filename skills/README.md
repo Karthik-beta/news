@@ -20,7 +20,7 @@ These skills are for the **production pipeline**: the `claude -p` calls (Sonnet 
 | [news-home-curation](news-home-curation/SKILL.md) | A8 | The Frontpage curator (every 2–3 days): a draft Karthik approves in Board | Draft curation (lead, side, sections, rationale) | 970 |
 | [news-rollcall](news-rollcall/SKILL.md) | A11 | Rollcall's proposals: a draft Karthik approves in Board | `{"proposals": […]}` (Bureau §7.1) | 680 |
 | [news-judge](news-judge/SKILL.md) | A12 | Audit only: one judge per failure mode on each stored G1 output and G6 page | `a12.judge.v1` | 550 |
-| A9: triage a reader error report (name to be chosen) | A9 | Haiku batches in the Errata workflow | `a9.triage.v1` | Planned: #21 |
+| [news-triage](news-triage/SKILL.md) | A9 | Haiku, one call per reader error report in the Errata workflow; the report text is untrusted | `a9.triage.v1` | 600 |
 | A6 entity shortlist, A10 alt text | A6, A10 | Only if switched on; off at launch (Bureau design, decision D12) | — | No skill |
 
 A page call's prefix is `news-reporter` + `news-brand` + one `page-*` skill (about 3,000 tokens together) + the component index + that page type's component specs. Sizes are UTF-8 bytes ÷ 4, a rough count; telemetry gives the real one.

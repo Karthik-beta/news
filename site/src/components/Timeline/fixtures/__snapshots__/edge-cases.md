@@ -2,7 +2,7 @@
 title: "Timeline: edge-cases"
 fly_title: "Component fixture"
 summary: "The Timeline component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The Timeline component's "edge-cases" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 13 November 2026.
 
 - **18 December 2024 (key event):** A single event: no line joins it to anything.
 

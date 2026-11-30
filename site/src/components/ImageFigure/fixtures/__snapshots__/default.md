@@ -2,7 +2,7 @@
 title: "ImageFigure: default"
 fly_title: "Component fixture"
 summary: "The ImageFigure component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -11,8 +11,7 @@ Component fixture
 
 The ImageFigure component's "default" fixture, rendered by the page renderer.
 
-Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Built with Claude (AI) · Automated checks · Run by Karthik
 
 ![Diagram of the probe's elliptical orbit around the planet, with the probe at the far right of the ellipse.](/fixtures/images/orbit-1600x900.svg)
 

@@ -151,6 +151,17 @@ describe("renderer: HTML", () => {
     ).toThrow(RenderError);
   });
 
+  it("shows 'Updated on' under the standfirst only for a revised page, in HTML and Markdown", () => {
+    expect(appleDoc.querySelector(".page-meta__updated")).toBeNull();
+    expect(apple.markdown).not.toContain("Updated on");
+    const bundle = fixtureBundles["apple-fy2024"];
+    const revised = render({ ...bundle, head: { ...bundle.head, updatedOn: "2026-12-03" } });
+    const line = dom(revised.html).querySelector(".article__head .page-meta__updated");
+    expect(line?.textContent).toBe("Updated on 3 December 2026");
+    expect(line?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-03");
+    expect(revised.markdown).toContain("\nUpdated on 3 December 2026\n");
+  });
+
   it("produces the same HTML with the fallback walker (ADR 0001, option C)", () => {
     for (const name of Object.keys(fixtureBundles) as (keyof typeof fixtureBundles)[]) {
       const b = renderPage(fixtureBundles[name], { library }).html;

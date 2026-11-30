@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://news.karthik.nz/contracts/cli/commands/corrections.resolve.schema.json",
   "title": "news corrections resolve",
-  "description": "Resolve a report (update is G tier). Input is the command's arguments as an object; output is the envelope's data.",
+  "description": "Resolve a report. `dismiss` (W) closes it; `update` (G tier) is always gated here: Errata's publish step marks a report corrected when its page is republished. Input is the command's arguments as an object; output is the envelope's data.",
   "x-news-tier": "W",
-  "x-news-status": "stub until #21",
-  "x-news-errors": ["not_found", "gated"],
+  "x-news-status": "built",
+  "x-news-errors": ["not_found", "gated", "conflict", "usage"],
   "$defs": {
     "input": {
       "type": "object",

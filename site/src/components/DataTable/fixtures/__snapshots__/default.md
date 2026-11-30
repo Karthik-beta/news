@@ -2,7 +2,7 @@
 title: "DataTable: default"
 fly_title: "Component fixture"
 summary: "The DataTable component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The DataTable component's "default" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 16 November 2026.
 
 ### Services margins have stayed about twice those of products
 

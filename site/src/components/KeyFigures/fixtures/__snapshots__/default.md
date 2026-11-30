@@ -2,7 +2,7 @@
 title: "KeyFigures: default"
 fly_title: "Component fixture"
 summary: "The KeyFigures component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -12,7 +12,7 @@ Component fixture
 The KeyFigures component's "default" fixture, rendered by the page renderer.
 
 Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Data as of 1 November 2024.
 
 - **Total net sales:** $391.0bn, up 2.0% on fiscal 2023
 - **Services net sales:** $96.2bn, up 12.9% on fiscal 2023

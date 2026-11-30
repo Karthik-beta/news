@@ -68,6 +68,10 @@
     "region": { "$ref": "../cloud/common.schema.json#/$defs/region" },
     "published_at": { "$ref": "../cloud/common.schema.json#/$defs/timestamp" },
     "updated_at": { "$ref": "../cloud/common.schema.json#/$defs/timestamp" },
+    "corrected_at": {
+      "description": "When the page was last republished with a correction after a reader's report (Errata). The page is then listed in the 'corrections' hub, /corrections/pages.",
+      "$ref": "../cloud/common.schema.json#/$defs/timestamp"
+    },
     "index_status": { "$ref": "../cloud/common.schema.json#/$defs/indexStatus" },
     "renderer_version": { "type": "string", "minLength": 1, "maxLength": 40 },
     "data_ids": {

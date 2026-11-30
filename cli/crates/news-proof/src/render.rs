@@ -39,6 +39,10 @@ pub struct PageFacts {
     pub lang: String,
     #[serde(default = "noindex")]
     pub index_status: String,
+    /// Set by Errata when it republishes the page with a correction (RFC 3339, UTC): meta.json's
+    /// `corrected_at`, which lists the page on /corrections/pages.
+    #[serde(default)]
+    pub corrected_at: Option<String>,
 }
 
 fn first_version() -> u32 {
@@ -74,13 +78,22 @@ impl Inputs {
         }
     }
 
+    /// The date the page shows as "Updated on …" (YYYY-MM-DD): the Copy's save, from version 2 on (a
+    /// revision or a correction); none for a first version.
+    pub fn updated_on(&self) -> Option<String> {
+        (self.facts.version > 1)
+            .then(|| self.stored.saved_at.get(..10).map(str::to_owned))
+            .flatten()
+    }
+
     /// The body of Plate's `/render`.
     pub fn render_request(&self) -> Value {
         json!({
             "oui": self.copy.oui,
             "data": self.data,
             "sources": self.sources,
-            "head": {"flyTitle": self.copy.fly_title, "headline": self.copy.headline, "summary": self.copy.summary},
+            "head": {"flyTitle": self.copy.fly_title, "headline": self.copy.headline, "summary": self.copy.summary,
+                     "updatedOn": self.updated_on()},
             // page.json's, never the Copy's: Plate links them under the standfirst (ADR 0013).
             "categories": self.facts.categories,
             "indexStatus": self.index_status(),
@@ -290,6 +303,9 @@ pub fn assemble(inputs: &Inputs, rendered: &Rendered) -> NewsResult<Bundle> {
     }
     if inputs.stored.templated() {
         meta["flags"] = json!([crate::work::TEMPLATED]);
+    }
+    if let Some(c) = &inputs.facts.corrected_at {
+        meta["corrected_at"] = json!(stamp(utc(c, "corrected_at")?));
     }
     files.insert("meta.json".to_string(), pretty(&meta));
 
@@ -503,6 +519,13 @@ pub(crate) mod tests {
         assert_eq!(b.meta["path"], "/2026/10/us-cpi-october-2026");
         assert_eq!(b.meta["updated_at"], "2026-11-20T10:00:00Z");
         assert_eq!(b.manifest["version"], 2);
+        assert!(b.meta.get("corrected_at").is_none());
+        i.facts.corrected_at = Some("2026-11-29T10:00:00.250Z".into());
+        let b = assemble(&i, &rendered()).unwrap();
+        assert_eq!(b.meta["corrected_at"], "2026-11-29T10:00:00Z");
+        assert_eq!(i.updated_on().as_deref(), Some("2026-11-20"));
+        i.facts.version = 1;
+        assert_eq!(i.updated_on(), None);
     }
 
     #[test]

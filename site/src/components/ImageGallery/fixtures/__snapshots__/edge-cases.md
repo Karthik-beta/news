@@ -2,7 +2,7 @@
 title: "ImageGallery: edge-cases"
 fly_title: "Component fixture"
 summary: "The ImageGallery component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -11,8 +11,7 @@ Component fixture
 
 The ImageGallery component's "edge-cases" fixture, rendered by the page renderer.
 
-Built with Claude (AI) · Automated checks · Run by Karthik\
-Data as of 28 November 2026.
+Built with Claude (AI) · Automated checks · Run by Karthik
 
 ![A small line chart rising over the study period.](/fixtures/images/chart-320x180.svg)
 

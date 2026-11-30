@@ -557,7 +557,7 @@ describe("re-test: the fixed base under the standfirst and after the sources (FP
   // FP-7: science's category "science/space" is not in the taxonomy seed (only "science" is), so its "Space" link
   // points at a hub that the taxonomy does not have.
   const hubsInSeed = PAGES.filter((p) => p !== "science");
-  it.fails("FP-7 science: its category is in the taxonomy seed, so its topic link has a hub", () => {
+  it("FP-7 science: its category is in the taxonomy seed, so its topic link has a hub", () => {
     expectTopicsFromSeed("science");
   });
   it.each(hubsInSeed)("%s: the categories link to their hubs, named as the taxonomy seed names them", (page) => {
@@ -613,7 +613,7 @@ describe('re-test: "Data as of" on the component fixture pages (coordinator\'s c
   // pages sources.json holds only the page's sources (checked above), but a component fixture page renders with the
   // merged sources of every fixture bundle, so e.g. Waterfall/default cites one source retrieved 1 November 2024 and
   // reads "Data as of 28 November 2026". FP-10.
-  it.fails("FP-10 every component fixture page dates its data by the sources it lists", async () => {
+  it("FP-10 every component fixture page dates its data by the sources it lists", async () => {
     const { componentFixtures, componentFixtureData, renderComponentFixture } = await import(
       "../../src/renderer/fixtures/component-pages"
     );
@@ -632,7 +632,8 @@ describe('re-test: "Data as of" on the component fixture pages (coordinator\'s c
       if ((shown ?? null) !== latest) wrong.push(`${component}/${fixture}: shows ${shown}, its sources ${latest}`);
     }
     expect(wrong).toEqual([]);
-  });
+    // Renders every component fixture page: past the 5 s default when the whole suite runs at once.
+  }, 60_000);
 });
 
 describe("re-test: a percentage is never shown as money", () => {
@@ -665,7 +666,7 @@ describe("re-test: a percentage is never shown as money", () => {
   it.each(PAGES.filter((p) => p !== "major-report"))("%s shows every percentage as a percentage", (page) => {
     expect(percentShownAsMoney(page)).toEqual([]);
   });
-  it.fails("FP-8 major-report shows its GDP change as 5.0%, not $5.0", () => {
+  it("FP-8 major-report shows its GDP change as 5.0%, not $5.0", () => {
     expect(percentShownAsMoney("major-report")).toEqual([]);
     expect(read("major-report", "index.md")).toContain("rose by 5.0% from 2024");
   });
