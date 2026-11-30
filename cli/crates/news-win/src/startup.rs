@@ -1,15 +1,28 @@
-//! Why the service last stopped with an error, for Board's offline banner and `news service status`.
-//! The SCM keeps only an exit code, so the service writes the message to a file under the recorded
-//! repository's `work/` (its account can write there; the install folder is admin-only) and removes
-//! it at the next start.
+//! What the service records for Board's offline banner and `news service status`, and what it holds
+//! while it runs. The SCM keeps only an exit code, so the service writes the message to a file under
+//! the recorded repository's `work/` and removes it at the next start; a note beside it says what is
+//! weaker than it should be (Redirection Guard off). `work/` is the elevated service's: at start it
+//! holds `<root>` and `work/` open ([`hold_work`]) and makes `work/` admin-only
+//! (`make_tree_admin_only`), so the user's unelevated processes read it but plant nothing in it.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// The file in the install folder that holds the repository root.
 pub const ROOT_FILE: &str = "repo-root";
 
+/// The file in the install folder that holds the service's database settings (`DATABASE_URL` and
+/// `NEWS_DB_SCHEMA`, as `.env` lines), readable only by administrators.
+pub const DB_FILE: &str = "database.env";
+
 /// The exit code the service stops with after an error (a service-specific code).
 pub const ERROR_EXIT_CODE: u32 = 1;
+
+/// The exit code the service stops with when it refuses to start because it cannot hold the
+/// repository folder and its `work/` open, one of them (or a folder above them) is a link, or it
+/// cannot make `work/` admin-only and free of links (`secure_work`). Then nothing is written under
+/// the root, not even the last error.
+pub const LINK_EXIT_CODE: u32 = 76;
 
 /// The repository root recorded in the install folder `dir`, if any.
 pub fn root_in(dir: &Path) -> Option<PathBuf> {
@@ -27,26 +40,44 @@ pub fn last_error_path(root: &Path) -> PathBuf {
     root.join("work").join("service-last-error.txt")
 }
 
-/// Record why the service stopped, with passwords replaced by `***` ([`redact_urls`]).
-///
-/// The service runs elevated and `work/` is writable by the user's unelevated processes, so the file is
-/// removed and created afresh, never opened in place: a symbolic or hard link planted under its name is
-/// unlinked, not written through, and one planted in between makes the create fail.
-pub fn write_last_error(root: &Path, message: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let path = last_error_path(root);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    match std::fs::remove_file(&path) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+/// `<root>/work/service-note.txt`: what the running service wants seen, beside the last error.
+pub fn note_path(root: &Path) -> PathBuf {
+    root.join("work").join("service-note.txt")
+}
+
+/// Create `path` afresh for writing: whatever has its name is removed first and the file is created
+/// with `create_new`, which on Windows opens with `FILE_FLAG_OPEN_REPARSE_POINT`, so a symbolic or hard
+/// link under that name is unlinked, never written through, and one planted in between makes the
+/// create fail. It protects the file only: the folders above it must be ones no one else can change.
+pub fn create_fresh(path: &Path) -> io::Result<std::fs::File> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
         _ => {}
     }
     std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&path)?
-        .write_all(redact_urls(message).as_bytes())
+        .open(path)
+}
+
+/// Record why the service stopped, with passwords replaced by `***` ([`redact_urls`]), through
+/// [`create_fresh`]. The folders above it are safe only while the service holds `<root>` and `work/`
+/// and `work/` is admin-only ([`hold_work`]); when it refuses to start it writes nothing.
+pub fn write_last_error(root: &Path, message: &str) -> io::Result<()> {
+    write_beside(&last_error_path(root), message)
+}
+
+/// Record a note for `news service status` and Board, the way [`write_last_error`] does.
+pub fn write_note(root: &Path, message: &str) -> io::Result<()> {
+    write_beside(&note_path(root), message)
+}
+
+fn write_beside(path: &Path, message: &str) -> io::Result<()> {
+    use std::io::Write;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    create_fresh(path)?.write_all(redact_urls(message).as_bytes())
 }
 
 /// Forget the last error (at start, so a stale message never outlives a good run).
@@ -54,25 +85,146 @@ pub fn clear_last_error(root: &Path) {
     let _ = std::fs::remove_file(last_error_path(root));
 }
 
-/// The most of the file that is read: the service writes one message, and anyone who can write
-/// `work/` can put anything there.
+/// Forget the note (at start, before the service decides whether it needs one).
+pub fn clear_note(root: &Path) {
+    let _ = std::fs::remove_file(note_path(root));
+}
+
+/// The most of the file that is read: the service writes one message, and anyone who could write
+/// `work/` (before it was made admin-only) could put anything there.
 const LAST_ERROR_MAX: u64 = 4096;
 
 /// The recorded message, when there is one: its first 4 KiB, without control characters other than
 /// newlines and tabs, so a planted file cannot flood or garble Board's banner.
 pub fn read_last_error(root: &Path) -> Option<String> {
+    read_bounded(&last_error_path(root))
+}
+
+/// The service's note, read as [`read_last_error`] reads the last error.
+pub fn read_note(root: &Path) -> Option<String> {
+    read_bounded(&note_path(root))
+}
+
+/// A regular file's first 4 KiB as text. It is opened without following a link
+/// (`FILE_FLAG_OPEN_REPARSE_POINT`), and anything but a regular file is not read.
+fn read_bounded(path: &Path) -> Option<String> {
     use std::io::Read;
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        open.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = open.open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || is_link(&meta) {
+        return None;
+    }
     let mut bytes = Vec::new();
-    std::fs::File::open(last_error_path(root))
-        .ok()?
-        .take(LAST_ERROR_MAX)
-        .read_to_end(&mut bytes)
-        .ok()?;
+    file.take(LAST_ERROR_MAX).read_to_end(&mut bytes).ok()?;
     let text: String = String::from_utf8_lossy(&bytes)
         .chars()
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect();
     Some(text.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+#[cfg(windows)]
+const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+/// Whether `meta` (read without following links) is a reparse point: a symbolic link, a junction or
+/// any other kind.
+fn is_link(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        meta.file_type().is_symlink()
+    }
+}
+
+/// `<root>` and `<root>\work`, held open for as long as the service runs (drop it to let go).
+#[derive(Debug)]
+pub struct HeldWork {
+    _folders: [std::fs::File; 2],
+}
+
+/// Open `<root>` and `<root>\work` (creating `work`) without following links, and hold them: while the
+/// value lives neither can be renamed, deleted or swapped for a link (the handles do not share delete
+/// access, and Windows refuses to rename a folder above an open one). Refuses when either, or any
+/// folder above `<root>`, is a link, since the service's writes would then land elsewhere. The check
+/// above `<root>` is repeated on the open handles (`final_path`), so a link swapped in above between
+/// the check and the open is caught too.
+pub fn hold_work(root: &Path) -> io::Result<HeldWork> {
+    for above in root.ancestors().skip(1) {
+        if is_link(&std::fs::symlink_metadata(above)?) {
+            return Err(link_refused(above));
+        }
+    }
+    let root_dir = open_folder(root)?;
+    let work = root.join("work");
+    match std::fs::create_dir(&work) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+        _ => {}
+    }
+    let held = HeldWork {
+        _folders: [root_dir, open_folder(&work)?],
+    };
+    #[cfg(windows)]
+    for (folder, path) in held._folders.iter().zip([root, work.as_path()]) {
+        let (want, got) = (std::path::absolute(path)?, crate::final_path(folder)?);
+        let key = |p: &Path| p.to_string_lossy().trim_end_matches('\\').to_lowercase();
+        if key(&want) != key(&got) {
+            return Err(io::Error::other(format!(
+                "{} is really {}: a folder above it is a link; make them real folders",
+                path.display(),
+                got.display()
+            )));
+        }
+    }
+    Ok(held)
+}
+
+/// A folder opened as itself (never a link's target), sharing read and write but not delete.
+fn open_folder(path: &Path) -> io::Result<std::fs::File> {
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        const FILE_SHARE_READ_WRITE: u32 = 0x1 | 0x2;
+        open.custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .share_mode(FILE_SHARE_READ_WRITE);
+    }
+    #[cfg(not(windows))]
+    if std::fs::symlink_metadata(path)?.file_type().is_symlink() {
+        return Err(link_refused(path));
+    }
+    let folder = open.open(path)?;
+    let meta = folder.metadata()?;
+    if is_link(&meta) {
+        return Err(link_refused(path));
+    }
+    if !meta.is_dir() {
+        return Err(io::Error::other(format!(
+            "{} is not a folder",
+            path.display()
+        )));
+    }
+    Ok(folder)
+}
+
+fn link_refused(path: &Path) -> io::Error {
+    io::Error::other(format!(
+        "{} is a link (a symbolic link or junction): replace it with a real folder",
+        path.display()
+    ))
 }
 
 /// [`crate::explain_exit_code`], except that the service's own error code shows the message it
@@ -83,17 +235,18 @@ pub fn explain_service_exit(code: u32, root: Option<&Path>) -> String {
         .unwrap_or_else(|| crate::explain_exit_code(code))
 }
 
-/// `scheme://user:password@host` becomes `scheme://user:***@host`, for every URL in `s`, and every
-/// `password=` value (a URL query or a connection string, any case) becomes `***`.
+/// `scheme://user:password@host` becomes `scheme://user:***@host`, and `scheme://token@host` becomes
+/// `scheme://***@host`, for every URL in `s`; every `password=`, `passwd=` or `pwd=` value (a URL
+/// query or a connection string, any case, spaces allowed around `=`) becomes `***`. The userinfo
+/// runs to the last `@` before white space, so a password holding `/`, `?`, `#` or `@` is still
+/// hidden (and so is a path with an `@` in it).
 pub fn redact_urls(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     while let Some(i) = rest.find("://") {
         let (head, tail) = rest.split_at(i + 3);
         out.push_str(head);
-        let end = tail
-            .find(|c: char| c == '/' || c.is_whitespace())
-            .unwrap_or(tail.len());
+        let end = tail.find(char::is_whitespace).unwrap_or(tail.len());
         match tail[..end].rfind('@') {
             Some(at) => {
                 let user = &tail[..at];
@@ -102,7 +255,7 @@ pub fn redact_urls(s: &str) -> String {
                         out.push_str(&user[..colon]);
                         out.push_str(":***");
                     }
-                    None => out.push_str(user),
+                    None => out.push_str("***"),
                 }
                 rest = &tail[at..];
             }
@@ -113,29 +266,63 @@ pub fn redact_urls(s: &str) -> String {
     redact_password_params(&out)
 }
 
-/// Every `...password=value` becomes `...password=***`; the value ends at `&`, `;` or white space, or
-/// at its closing quote when quoted.
+/// Every `password=value` (also `passwd=` and `pwd=`, with spaces around `=`) becomes
+/// `password=***`; the value ends at `&`, `;` or white space, or at its closing quote when quoted (a
+/// quote escaped with `\` or doubled does not close it).
 fn redact_password_params(s: &str) -> String {
-    const KEY: &str = "password=";
-    // ASCII lower-casing keeps every byte offset.
+    const KEYS: [&[u8]; 3] = [b"password", b"passwd", b"pwd"];
+    // ASCII lower-casing keeps every byte offset; every offset cut at below follows an ASCII byte.
     let lower = s.to_ascii_lowercase();
+    let b = lower.as_bytes();
+    let blank = |i: usize| b.get(i).is_some_and(|c| matches!(c, b' ' | b'\t'));
     let mut out = String::with_capacity(s.len());
-    let mut pos = 0;
-    while let Some(i) = lower[pos..].find(KEY) {
-        let start = pos + i + KEY.len();
-        out.push_str(&s[pos..start]);
-        out.push_str("***");
-        let value = &s[start..];
-        let len = match value.chars().next() {
-            Some(q @ ('\'' | '"')) => value[1..].find(q).map_or(value.len(), |j| j + 2),
-            _ => value
-                .find(|c: char| c == '&' || c == ';' || c.is_whitespace())
-                .unwrap_or(value.len()),
+    let (mut pos, mut i) = (0, 0);
+    while i < b.len() {
+        let Some(key) = KEYS.iter().find(|k| b[i..].starts_with(k)) else {
+            i += 1;
+            continue;
         };
-        pos = start + len;
+        let mut j = i + key.len();
+        while blank(j) {
+            j += 1;
+        }
+        if b.get(j) != Some(&b'=') {
+            i += key.len();
+            continue;
+        }
+        j += 1;
+        while blank(j) {
+            j += 1;
+        }
+        out.push_str(&s[pos..j]);
+        out.push_str("***");
+        pos = j + value_len(&b[j..]);
+        i = pos;
     }
     out.push_str(&s[pos..]);
     out
+}
+
+/// The length in bytes of the value at the start of `v`.
+fn value_len(v: &[u8]) -> usize {
+    match v.first() {
+        Some(&q @ (b'\'' | b'"')) => {
+            let mut k = 1;
+            while k < v.len() {
+                match v[k] {
+                    b'\\' => k += 2,
+                    c if c == q && v.get(k + 1) == Some(&q) => k += 2,
+                    c if c == q => return k + 1,
+                    _ => k += 1,
+                }
+            }
+            v.len()
+        }
+        _ => v
+            .iter()
+            .position(|&c| c == b'&' || c == b';' || c.is_ascii_whitespace())
+            .unwrap_or(v.len()),
+    }
 }
 
 #[cfg(test)]
@@ -149,11 +336,21 @@ mod tests {
             redact_urls("cannot reach postgres://news:hunter2@localhost:5433/news (refused)"),
             "cannot reach postgres://news:***@localhost:5433/news (refused)"
         );
+        // The userinfo runs to the last `@` before white space: a token alone is hidden, and so is a
+        // password holding `/`, `?` or `#`; a path with an `@` is hidden too, which is the safe side.
         assert_eq!(
             redact_urls("see https://example.com/a@b"),
-            "see https://example.com/a@b"
+            "see https://***@b"
         );
-        assert_eq!(redact_urls("postgres://u@h/d"), "postgres://u@h/d");
+        assert_eq!(redact_urls("postgres://u@h/d"), "postgres://***@h/d");
+        assert_eq!(
+            redact_urls("https://ghp_token@github.com/x.git and postgres://n:p/w?x#y@h:5433/d"),
+            "https://***@github.com/x.git and postgres://n:***@h:5433/d"
+        );
+        assert_eq!(
+            redact_urls("postgres://n:p@w@h/d end"),
+            "postgres://n:***@h/d end"
+        );
         assert_eq!(redact_urls("no url"), "no url");
     }
 
@@ -185,6 +382,17 @@ mod tests {
             redact_urls("the password is wrong"),
             "the password is wrong"
         );
+        // Spaces around `=`, `pwd=` and `passwd=`, and quotes escaped or doubled inside the value.
+        assert_eq!(
+            redact_urls("host=h password = hunter2 user=n PWD=a;Passwd =b c"),
+            "host=h password = *** user=n PWD=***;Passwd =*** c"
+        );
+        assert_eq!(
+            redact_urls(r#"password='it''s here' next password="a\"b c" end"#),
+            "password=*** next password=*** end"
+        );
+        assert_eq!(redact_urls("pwd: x, passwords=y"), "pwd: x, passwords=y");
+        assert_eq!(redact_urls("é password=ü€ é"), "é password=*** é");
     }
 
     #[test]

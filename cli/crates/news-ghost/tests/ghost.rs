@@ -509,6 +509,45 @@ async fn a_failed_call_is_transient() {
     assert!(f.message.contains("fake claude failed"), "{}", f.message);
 }
 
+#[tokio::test]
+async fn ghosts_own_files_are_made_afresh_outside_the_calls_folder() {
+    // The call tries to plant a file where Ghost keeps its own (`out/<job>/`).
+    let s = setup(
+        "own",
+        json!({"fake": {"probe": "../out/23/planted.txt"}}),
+        MemStore::default(),
+        true,
+    );
+    let own = s.ghost.work.join("out").join("23");
+    std::fs::create_dir_all(&own).unwrap();
+    let victim = s.dir.join("victim.txt");
+    std::fs::write(&victim, "keep").unwrap();
+    // Links under the names Ghost writes (a hard link needs no privilege): removed, not written through.
+    for name in ["1.0.out.json", "1.A1.stdout", "1.A1.stderr"] {
+        std::fs::hard_link(&victim, own.join(name)).unwrap();
+    }
+    let out = s
+        .ghost
+        .run(job("ai.write", 23, Uuid::new_v4()))
+        .await
+        .unwrap();
+    assert_eq!(out["valid"], true);
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
+    let output = PathBuf::from(out["output"].as_str().unwrap());
+    assert_eq!(output, own.join("1.0.out.json"));
+    assert!(
+        std::fs::read_to_string(&output)
+            .unwrap()
+            .contains("headline")
+    );
+    // At Low integrity the call cannot write Ghost's folder (elsewhere it runs as the test does).
+    #[cfg(windows)]
+    {
+        assert_eq!(records(&s, 23)[0]["probe_written"], false);
+        assert!(!own.join("planted.txt").exists());
+    }
+}
+
 /// The first record a live fake `claude` writes in `dir`. Panics with the call's own result if it
 /// ends first, or after 60 s, so a call that never starts fails the test instead of hanging it.
 #[cfg(windows)]

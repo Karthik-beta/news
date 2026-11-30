@@ -137,8 +137,13 @@ pub struct Ghost {
     pub root: PathBuf,
     /// `--settings` for every call.
     pub settings: PathBuf,
-    /// Per-job working folders: the child's current directory (outside the repository, so no project
-    /// `CLAUDE.md` or settings load), its outputs and repair inputs.
+    /// Per-job folders, outside the repository (so no project `CLAUDE.md` or settings load):
+    /// `<work>/<job>/` is the call's (its current directory and TEMP, the only place it can write) and
+    /// `<work>/out/<job>/` is Ghost's own (the call's stdout and stderr files, its outputs and repair
+    /// inputs), which the call cannot write. The elevated service sets this to `ghost\` in the
+    /// admin-only install folder (`news::registry::install_ai`), so no process at the user's level can
+    /// plant a link where the service writes either; the default, the temp folder, is for unelevated
+    /// runs, which can write nothing the user cannot.
     pub work: PathBuf,
     /// Where the allow-listed variables are taken from (the service's own environment).
     pub parent_env: Vec<(String, String)>,
@@ -281,7 +286,9 @@ impl Ghost {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let dir = self.work.join(input.job_id.to_string());
-        std::fs::create_dir_all(&dir)
+        let own = self.work.join("out").join(input.job_id.to_string());
+        std::fs::create_dir_all(&own)
+            .and_then(|()| call_folder(&dir))
             .map_err(|e| JobFailure::new(ErrorClass::Transient, format!("work folder: {e}")))?;
         let mut stdin_path = brief_path.clone();
         let repairs: u8 = u8::from(step == "A1");
@@ -306,7 +313,7 @@ impl Ghost {
                 schema: &schema,
             };
             let done = self
-                .spawn(&input, call_step, &spec, &stdin_path, &dir)
+                .spawn(&input, call_step, &spec, &stdin_path, &dir, &own)
                 .await?;
             let reply = done
                 .as_ref()
@@ -410,10 +417,10 @@ impl Ghost {
             // The call is recorded whatever happens next, so the run ceiling counts its tokens.
             let verdict = match &output {
                 Some(out) => {
-                    let file = dir.join(format!("{}.{round}.out.json", input.attempt));
+                    let file = own.join(format!("{}.{round}.out.json", input.attempt));
                     call.output_file = Some(file.to_string_lossy().into_owned());
                     async {
-                        std::fs::write(&file, out.to_string()).map_err(|e| {
+                        write_fresh(&file, out.to_string()).map_err(|e| {
                             JobFailure::new(ErrorClass::Transient, format!("output file: {e}"))
                         })?;
                         input.lease.ensure_lease().await?;
@@ -464,14 +471,15 @@ impl Ghost {
             let repair = json!({"step": "A2", "errors": verdict.errors,
                                 "previous": output.unwrap_or(Value::Null), "brief": brief});
             round += 1;
-            stdin_path = dir.join(format!("{}.{round}.repair.json", input.attempt));
-            std::fs::write(&stdin_path, repair.to_string()).map_err(|e| {
+            stdin_path = own.join(format!("{}.{round}.repair.json", input.attempt));
+            write_fresh(&stdin_path, repair.to_string()).map_err(|e| {
                 JobFailure::new(ErrorClass::Transient, format!("repair input: {e}"))
             })?;
         }
     }
 
-    /// Start `claude -p` and wait for it. `Err(())` inside `Ok` is a timeout (the child is killed).
+    /// Start `claude -p` in `cwd` and wait for it; its stdout and stderr files go to `own`. `Err(())`
+    /// inside `Ok` is a timeout (the child is killed).
     async fn spawn(
         &self,
         input: &JobInput,
@@ -479,6 +487,7 @@ impl Ghost {
         spec: &CallSpec<'_>,
         stdin: &Path,
         cwd: &Path,
+        #[cfg_attr(not(windows), allow(unused_variables))] own: &Path,
     ) -> Result<Result<Finished, ()>, JobFailure> {
         let stdin = std::fs::File::open(stdin).map_err(|e| {
             bug(format!(
@@ -491,7 +500,14 @@ impl Ghost {
         let started = Instant::now();
         #[cfg(windows)]
         let waited = self
-            .spawn_low(stdin, &args, env, cwd, &format!("{}.{step}", input.attempt))
+            .spawn_low(
+                stdin,
+                &args,
+                env,
+                cwd,
+                own,
+                &format!("{}.{step}", input.attempt),
+            )
             .await?;
         #[cfg(not(windows))]
         let waited = {
@@ -539,10 +555,14 @@ impl Ghost {
     }
 
     /// The Windows call (ADR 0008 §8.2): `claude -p` is created suspended with a Low-integrity token,
-    /// put in the AI Job Object and only then resumed. Its work folder is labelled Low, so it is the
-    /// only place the call can write; its temp files go there too. Its stdout and stderr are files in
-    /// that folder (`<tag>.stdout`, `<tag>.stderr`), read once it exits: no pipe, so a process that
-    /// holds a copy of the handle (a grandchild, or anything started meanwhile) cannot stall the call.
+    /// put in the AI Job Object and only then resumed. Its work folder `cwd` is labelled Low
+    /// ([`call_folder`]), so it is the only place the call can write; its temp files go there too. Its
+    /// stdout and stderr are files in Ghost's own folder `own` (`<tag>.stdout`, `<tag>.stderr`), which
+    /// the call writes only through the handles it is given, read once it exits: no pipe, so a process
+    /// that holds a copy of the handle (a grandchild, or anything started meanwhile) cannot stall the
+    /// call. `<tag>` (`<attempt>.<step>`) is predictable and repeats when a job is retried with the
+    /// same attempt, so the files are made with `create_fresh`: a link under that name is removed,
+    /// never followed.
     #[cfg(windows)]
     async fn spawn_low(
         &self,
@@ -550,6 +570,7 @@ impl Ghost {
         args: &[String],
         mut env: Vec<(String, String)>,
         cwd: &Path,
+        own: &Path,
         tag: &str,
     ) -> Result<Waited, JobFailure> {
         let Some(job) = &self.job else {
@@ -557,17 +578,15 @@ impl Ghost {
                 "no AI Job Object: Ghost never starts claude outside the spawn marker",
             ));
         };
-        news_win::label_low(cwd)
-            .map_err(|e| bug(format!("cannot label the work folder Low: {e}")))?;
         env.retain(|(k, _)| !["TEMP", "TMP"].contains(&k.to_ascii_uppercase().as_str()));
         let here = cwd.to_string_lossy().into_owned();
         env.extend(["TEMP", "TMP"].map(|k| (k.to_owned(), here.clone())));
         let (out_path, err_path) = (
-            cwd.join(format!("{tag}.stdout")),
-            cwd.join(format!("{tag}.stderr")),
+            own.join(format!("{tag}.stdout")),
+            own.join(format!("{tag}.stderr")),
         );
-        let (out, err) = std::fs::File::create(&out_path)
-            .and_then(|o| Ok((o, std::fs::File::create(&err_path)?)))
+        let (out, err) = news_win::create_fresh(&out_path)
+            .and_then(|o| Ok((o, news_win::create_fresh(&err_path)?)))
             .map_err(|e| JobFailure::new(ErrorClass::Transient, format!("call output: {e}")))?;
         let child =
             news_win::spawn_low_suspended(&self.claude, args, &env, cwd, &stdin, &out, &err)
@@ -597,6 +616,42 @@ impl Ghost {
                     std::fs::read(&err_path)?,
                 ))
             }))
+    }
+}
+
+/// Write `text` to a new file `path` (`news_win::create_fresh`: a link under that name is removed,
+/// never written through).
+fn write_fresh(path: &Path, text: String) -> std::io::Result<()> {
+    use std::io::Write;
+    news_win::create_fresh(path)?.write_all(text.as_bytes())
+}
+
+/// Make the call's folder `dir`. Only when this creates it does it get its access: a Low label, and
+/// a protected access list that lets the user (whose restricted token the call runs with) write it
+/// whatever the parent allows. A folder that already exists (a repair round, a retry) is used as it
+/// is, so one turned into a link (by the call, or anything at the user's level) is never relabelled
+/// through the link.
+fn call_folder(dir: &Path) -> std::io::Result<()> {
+    match std::fs::create_dir(dir) {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(e) => Err(e),
+        Ok(()) => {
+            #[cfg(windows)]
+            {
+                // The label first: setting it needs WRITE_OWNER, which the new list does not give.
+                let opened = news_win::label_low(dir)
+                    .and_then(|()| news_win::current_user_sid())
+                    .and_then(|sid| news_win::allow_user_write(dir, &sid));
+                if let Err(e) = opened {
+                    // Without its access the call could not write; the next attempt makes it again.
+                    let _ = std::fs::remove_dir(dir);
+                    return Err(std::io::Error::other(format!(
+                        "cannot open the call's folder to it: {e}"
+                    )));
+                }
+            }
+            Ok(())
+        }
     }
 }
 

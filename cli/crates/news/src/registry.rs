@@ -115,6 +115,13 @@ pub fn install_ai(
             clickhouse: news_telemetry::ClickHouse::from_env(),
         });
         let mut ghost = news_ghost::Ghost::new(claude, root.to_path_buf(), accept, store);
+        // Elevated, Ghost's folders go under the admin-only install folder, where nothing at the
+        // user's level can plant a link for the service to write through (the temp folder is his).
+        if news_win::is_elevated()
+            && let Ok(p) = news_win::install_paths()
+        {
+            ghost.work = p.dir.join("ghost");
+        }
         ghost.job = job;
         news_ghost::install(ghost)
     });

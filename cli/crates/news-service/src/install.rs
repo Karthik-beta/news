@@ -104,6 +104,9 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
             "keep only SeChangeNotifyPrivilege in the service's token",
             "let the account query, start and stop the service without elevation",
             "record the repository root (repo_root) in the install folder, for Audit to read",
+            "copy DATABASE_URL and NEWS_DB_SCHEMA from the repository's .env into the install \
+             folder, readable only by administrators: the service uses only that copy, so run \
+             install again after changing them",
             "record where docker, bun and claude are (absolute paths found on PATH now; claude also \
              in %USERPROFILE%\\.local\\bin) in the install folder: the service runs those, never a \
              PATH lookup",
@@ -238,6 +241,47 @@ fn record_root(root: &Path, p: &InstallPaths) -> Result<(), NewsError> {
         .map_err(|e| io(&format!("cannot write {}", f.display()), e))?;
     news_win::make_admin_only(&f, false)
         .map_err(|e| io(&format!("cannot restrict {}", f.display()), e))
+}
+
+/// The `.env` lines of the database settings the service uses (`DATABASE_URL`, and
+/// `NEWS_DB_SCHEMA` when set), from the repository's `.env` text.
+pub fn db_settings(dotenv: &str) -> Result<String, NewsError> {
+    use news_store::{SCHEMA_VAR, URL_VAR, dotenv_value};
+    let mut out = String::new();
+    for key in [URL_VAR, SCHEMA_VAR] {
+        let Some(v) = dotenv_value(dotenv, key).filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let q = if v.contains('"') { '\'' } else { '"' };
+        out += &format!("{key}={q}{v}{q}\n");
+        if dotenv_value(&out, key).as_deref() != Some(v.as_str()) {
+            return Err(NewsError::usage(format!(
+                "{key} in .env holds both quote characters; it cannot be recorded"
+            )));
+        }
+    }
+    if dotenv_value(&out, URL_VAR).is_none() {
+        return Err(
+            NewsError::precondition(format!("{URL_VAR} is not set in .env"))
+                .with_hint("run `bun run setup` in the repository, then install again"),
+        );
+    }
+    Ok(out)
+}
+
+/// Copy the database settings from `root`'s `.env` into the install folder, readable only by
+/// administrators (the URL holds a password): the service reads only this copy, since `.env` can be
+/// changed at the user's unelevated level. Returns the URL with its password hidden, to show.
+fn record_db(root: &Path, p: &InstallPaths) -> Result<String, NewsError> {
+    let env = root.join(".env");
+    let text = std::fs::read_to_string(&env)
+        .map_err(|e| io(&format!("cannot read {}", env.display()), e))?;
+    let settings = db_settings(&text)?;
+    let f = p.dir.join(news_win::DB_FILE);
+    news_win::write_admin_private(&f, settings.as_bytes())
+        .map_err(|e| io(&format!("cannot write {}", f.display()), e))?;
+    let url = news_store::dotenv_value(&settings, news_store::URL_VAR).unwrap_or_default();
+    Ok(news_win::redact_urls(&url))
 }
 
 /// The absolute paths of the tools the service runs (docker, bun, claude), found on PATH now.
@@ -381,9 +425,13 @@ fn install_elevated(
         ));
     }
     install_binary(source, paths)?;
-    if let Some(r) = root {
-        record_root(r, paths)?;
-    }
+    let database = match root {
+        Some(r) => {
+            record_root(r, paths)?;
+            Some(record_db(r, paths)?)
+        }
+        None => None,
+    };
     let tools = record_tools(paths)?;
     news_win::grant_service_logon(sid).map_err(|e| io("cannot grant 'Log on as a service'", e))?;
     news_win::scm::install(spec, Some(&password))
@@ -395,10 +443,12 @@ fn install_elevated(
         .map_err(|e| io("cannot add Board's log-on entry", e))?;
     Ok(
         json!({"installed": true, "service": spec.name, "account": spec.account, "binary": spec.exe,
-        "tools": tools,
-        "text": format!("{} is installed under {}, running {}. Start it from Board, or with \
-                         `news service start` (restart it if it was running).",
-                        spec.name, spec.account, spec.exe.display())}),
+        "tools": tools, "database": database,
+        "text": format!("{} is installed under {}, running {}, with the database in .env now ({}). \
+                         Start it from Board, or with `news service start` (restart it if it was \
+                         running). Run install again after changing the database in .env.",
+                        spec.name, spec.account, spec.exe.display(),
+                        database.as_deref().unwrap_or("none: no repository root was given"))}),
     )
 }
 
@@ -542,12 +592,16 @@ pub fn status() -> Result<Value, NewsError> {
             let reason = s
                 .exit_code
                 .map(|c| news_win::explain_service_exit(c, root.as_deref()));
-            json!({"installed": true, "state": s.state, "running": s.running, "pid": s.pid,
-            "last_error": reason,
-            "text": match &reason {
+            let note = root.as_deref().and_then(news_win::read_note);
+            let mut text = match &reason {
                 Some(r) if !s.running => format!("{SERVICE_NAME} is {}. Last error: {r}", s.state),
                 _ => format!("{SERVICE_NAME} is {}.", s.state),
-            }})
+            };
+            if let Some(n) = note.as_deref().filter(|_| s.running) {
+                text += &format!(" Note: {n}");
+            }
+            json!({"installed": true, "state": s.state, "running": s.running, "pid": s.pid,
+            "last_error": reason, "note": note, "text": text})
         }
     })
 }
@@ -615,6 +669,25 @@ mod tests {
         assert_eq!(
             board_command(Path::new(r"C:\news\news.exe")),
             "\"C:\\news\\news.exe\" board --minimized"
+        );
+    }
+
+    #[test]
+    fn the_database_settings_are_copied_from_dotenv_and_nothing_else() {
+        let env = "# local\nAPI_KEY=secret\nDATABASE_URL=postgres://news:pw@localhost:5433/news\n\
+                   NEWS_DB_SCHEMA='news_dev'\n";
+        let got = db_settings(env).unwrap();
+        assert_eq!(
+            got,
+            "DATABASE_URL=\"postgres://news:pw@localhost:5433/news\"\nNEWS_DB_SCHEMA=\"news_dev\"\n"
+        );
+        assert!(db_settings("NEWS_DB_SCHEMA=x\n").is_err(), "no URL");
+        assert!(db_settings("DATABASE_URL=\n").is_err(), "an empty URL");
+        let quoted = db_settings("DATABASE_URL='postgres://n:p\"w@h/d'\n").unwrap();
+        assert_eq!(quoted, "DATABASE_URL='postgres://n:p\"w@h/d'\n");
+        assert_eq!(
+            news_store::dotenv_value(&quoted, "DATABASE_URL").unwrap(),
+            "postgres://n:p\"w@h/d"
         );
     }
 
