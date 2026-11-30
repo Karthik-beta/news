@@ -11,7 +11,7 @@ import { sourcesOf } from "../ChartFigure/model";
 import { RefText } from "../SourceRef/RefText";
 import { SourceRef } from "../SourceRef/SourceRef";
 import { Sparkline } from "../Sparkline/Sparkline";
-import { changeText } from "./change";
+import { changeText, figureText } from "./change";
 
 export interface KeyFigureProps {
   label: string;
@@ -57,6 +57,7 @@ export function figureSources(data: PageDataResolver, props: KeyFigureProps): Ci
 export function KeyFigureItem(props: KeyFigureProps) {
   const data = usePageData();
   const change = changeWords(data, props);
+  const value = data.value(props.value);
   const trend = props.trend ? data.series(props.trend) : null;
   return (
     <div className="key-figure">
@@ -65,7 +66,7 @@ export function KeyFigureItem(props: KeyFigureProps) {
       </dt>
       <dd className="key-figure__value">
         <span className="key-figure__figure text-figure" data-ref={props.value}>
-          <SourceRef dataRef={props.value} />
+          <SourceRef dataRef={props.value} shown={value.ok ? figureText(value) : undefined} />
         </span>
         {trend?.ok ? <Sparkline series={trend} className="key-figure__sparkline" /> : null}
       </dd>

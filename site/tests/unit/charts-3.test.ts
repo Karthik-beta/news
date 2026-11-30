@@ -281,7 +281,8 @@ ${statement}`,
   });
   it("Histogram and ChoroplethMap: their trillion-dollar fixtures", () => {
     expect(subtitleOf(fixture("Histogram/edge-cases"), "large")).toBe("Synthetic amounts, US$, trillions");
-    expect(subtitleOf(fixture("ChoroplethMap/edge-cases"), "sizes")).toMatch(/, trillions$/);
+    // The writer's "US$ m" names the source's scale; the labels are shown in trn, so the word becomes "trn".
+    expect(subtitleOf(fixture("ChoroplethMap/edge-cases"), "sizes")).toBe("Synthetic amounts, 2024, US$ trn");
   });
   it("never repeats a scale the writer named, and adds nothing to percentages", () => {
     expect(subtitleOf(fixture("Histogram/edge-cases"), "money")).toBe(

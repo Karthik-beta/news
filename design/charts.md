@@ -85,7 +85,7 @@ Zero. Bars and segments have square ends, like the rest of the site's content.
 
 - **Bars and columns always start at zero.**
 - **Lines may start above zero** when the variation is the point (inflation between 2% and 4%). The bottom gridline then carries its value, and there is no zero baseline drawn.
-- **Y-axis labels** sit on the left, above their gridline, in `ink-3`, 13.5px, tabular figures. The top label may carry the unit when it's a percentage ("80%"); otherwise the unit lives in the subtitle.
+- **Y-axis labels** sit on the left, above their gridline, in `ink-3`, 13.5px, tabular figures. The top label may carry the unit when it's a percentage ("80%"); otherwise the unit lives in the subtitle. When the bare labels are rescaled (millions shown as bn), code names that scale in the subtitle: it appends it ("…, billions") or, if the writer named another scale, replaces that word ("US$ m" becomes "US$ bn").
 - **4–6 gridlines.** Round numbers only (0, 20, 40 … not 0, 18.6, 37.2).
 - **X-axis** labels below the baseline: years as "2024", months as "Jan", quarters as the source labels them ("Q3", "Q4 FY24"). Thin out labels on phones (every other year) rather than rotating them. Never rotate text.
 - **Log scales** only when the data spans several orders of magnitude, and the subtitle says "log scale".

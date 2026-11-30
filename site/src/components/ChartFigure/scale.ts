@@ -129,12 +129,22 @@ export function displayExponent(values: readonly string[], measure: Measure): nu
 
 /**
  * The subtitle with the scale bare labels are written in ("…, trillions" when 30.8trn shows as "30.8"), so the chart
- * states it by code (content-style.md: the unit appears once, in the subtitle). Unchanged for exponent 0.
+ * states it by code (content-style.md: the unit appears once, in the subtitle). Unchanged for exponent 0. A subtitle
+ * that names another scale ("US$ m" over labels shown in trn) has that word replaced by the shown one, in the same
+ * form ("US$ trn", "trillions of US$"), so the subtitle and the labels always agree.
  */
 export function withScale(subtitle: string, exponent: number): string {
   const scale = (Object.keys(SCALE_EXPONENT) as Scale[]).find((s) => s !== "units" && SCALE_EXPONENT[s] === exponent);
-  // A subtitle that already names the scale ("US$ bn", "trillions of dollars") keeps its own words.
-  return scale && !SCALE_WORDS[scale].test(subtitle) ? `${subtitle}, ${scale}` : subtitle;
+  if (!scale) return subtitle;
+  let named = false;
+  const out = subtitle.replace(SCALE_WORD, (word, long: string | undefined, plural: string) => {
+    named = true;
+    if (SCALE_WORDS[scale].test(word)) return word;
+    if (!long) return SCALE_ABBREVIATION[scale];
+    const text = `${scale.slice(0, -1)}${plural}`;
+    return word[0] === word[0]?.toUpperCase() ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text;
+  });
+  return named ? out : `${subtitle}, ${scale}`;
 }
 
 const SCALE_WORDS: Record<Scale, RegExp> = {
@@ -143,6 +153,16 @@ const SCALE_WORDS: Record<Scale, RegExp> = {
   millions: /\bmillions?\b|\bmn?\b/i,
   billions: /\bbillions?\b|\bbn\b/i,
   trillions: /\btrillions?\b|\btrn\b/i,
+};
+/** Any scale's word: group 1 the long form, group 2 its plural "s"; an abbreviation matches neither. */
+const SCALE_WORD = /\b(?:(thousand|million|billion|trillion)(s?)|k|mn?|bn|trn)\b/gi;
+/** content-style.md, "Numbers": m, bn, trn; thousands has no abbreviation. */
+const SCALE_ABBREVIATION: Record<Scale, string> = {
+  units: "",
+  thousands: "thousands",
+  millions: "m",
+  billions: "bn",
+  trillions: "trn",
 };
 
 /** withScale for a chart of series on one axis: the exponent of all their values, in the first series' measure. */

@@ -1,5 +1,5 @@
 {
-  "bundle_sha256": "336de3588ea7756db88d54b5420cd979d652b20457c38c4a06da13a38ba7e4c7",
+  "bundle_sha256": "703ffdb2fb13b13bf69f8f04eba9b18461523d3b64de9db05cd779d611cf32f0",
   "files": [
     {
       "bytes": 664,
@@ -9,7 +9,7 @@
     {
       "bytes": 3244,
       "path": "charts/rate.json",
-      "sha256": "55158564c3afa91b14df7655bdf8775b6380264cd498e661551abe919d24e1a6"
+      "sha256": "fcb3758c7b08e4cfcf5c31b9311a5cb57e5ef4d6ad5b1d4eca55145c31b253e0"
     },
     {
       "bytes": 1037,
@@ -19,7 +19,7 @@
     {
       "bytes": 4959,
       "path": "charts/table.json",
-      "sha256": "3c4b6481a9b5900a7ecd84cbf5786b1aa4221969b105d11b9eb03969d6c673d0"
+      "sha256": "19d04ad741b168a3cabbfce25d34b97bb25b59fb02101a4aafb78e80ff6dfe26"
     },
     {
       "bytes": 44774,
@@ -27,19 +27,19 @@
       "sha256": "fd9e10f41403cc0f7dde152b618ebac287efa5e960b3ef584fdd4769ae8ee085"
     },
     {
-      "bytes": 50280,
+      "bytes": 50284,
       "path": "index.html",
-      "sha256": "ee870de54ad995d3f1d56f9ba152ca5caa603594479cffd5225376fd1e87ca67"
+      "sha256": "e295106fe3c07768d691991a637acc7c4750138815e15845f9e2d726c9754392"
     },
     {
-      "bytes": 3922,
+      "bytes": 3924,
       "path": "index.md",
-      "sha256": "4432ffcd54482d60a2308a3f84df672faeebdefcd2362e6894bc6be88c61bc81"
+      "sha256": "fd54eb2b72db214df64340035759f59c08e9be3d443d1514309c962b6594a97f"
     },
     {
       "bytes": 2926,
       "path": "meta.json",
-      "sha256": "ba51092bd9caf324062d6ba3daec449cb84787d595addc0349d735d8c33e17be"
+      "sha256": "102eebdc9b4a2adca56440d8d7ee5cfeb541faf87d5a98a6e3b315483886c0ad"
     },
     {
       "bytes": 1111,

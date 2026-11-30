@@ -215,6 +215,9 @@ describe.each(PAGES)("fixture page %s", (page) => {
       if (/^Up\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeGreaterThan(0);
       if (/^Down\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeLessThan(0);
       if (/^Unchanged\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBe(0);
+      // So does a sign (a key figure whose value is a change: "+0.1%").
+      if (/^\+/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeGreaterThan(0);
+      if (/^−/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeLessThan(0);
     }
   });
 
