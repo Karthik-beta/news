@@ -2,7 +2,7 @@
 title: "StackedBar: edge-cases"
 fly_title: "Component fixture"
 summary: "The StackedBar component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # StackedBar: edge-cases
 
 The StackedBar component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 16 November 2026.
 
 ### Missing, zero and negative parts across six years
 

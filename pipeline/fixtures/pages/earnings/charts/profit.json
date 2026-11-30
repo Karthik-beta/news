@@ -1,6 +1,6 @@
 {
   "title": "The cost of sales was the largest deduction from Apple's net sales",
-  "subtitle": "Statement of operations, fiscal year 2023-10-01/2024-09-28, US$",
+  "subtitle": "Statement of operations, fiscal 2024, US$",
   "unit": "USD",
   "currency": "USD",
   "scale": null,
@@ -11,7 +11,7 @@
     },
     {
       "key": "value",
-      "label": "2023-10-01/2024-09-28 (US$)"
+      "label": "fiscal 2024 (US$)"
     }
   ],
   "rows": [
@@ -66,5 +66,5 @@
       "retrieved_at": "2026-11-21"
     }
   ],
-  "generator": "news-renderer 1.1.0"
+  "generator": "news-renderer 1.2.1"
 }

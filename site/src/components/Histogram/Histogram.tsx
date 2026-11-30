@@ -22,7 +22,15 @@ import {
   tooltipSource,
   valueFell,
 } from "../ChartFigure/model";
-import { axisWidth, bareNumber, displayExponent, niceScale, stepDecimal, xLabelPlan } from "../ChartFigure/scale";
+import {
+  axisWidth,
+  bareNumber,
+  displayExponent,
+  niceScale,
+  stepDecimal,
+  withScale,
+  xLabelPlan,
+} from "../ChartFigure/scale";
 import type { ColumnBand, ColumnChartPlotProps } from "../ColumnChart/ColumnChartPlot.client";
 import ColumnChartPlot from "../ColumnChart/ColumnChartPlot.client";
 import { compareExact } from "../Waterfall/steps";
@@ -133,8 +141,8 @@ export function histogramData(props: HistogramProps, data: PageDataResolver): Hi
 /** Tooltips list at most this many values; the data table has them all. */
 const TOOLTIP_VALUES = 8;
 
-export function histogramPlot(chart: HistogramData, data: PageDataResolver): ColumnChartPlotProps {
-  const measure = chart.measure as Measure;
+/** The rows with a value and their bins: the plot's and the subtitle's scale come from the same edges. */
+function binned(chart: HistogramData) {
   const present = chart.rows.filter((r) => r.value !== null) as (HistogramData["rows"][number] & {
     value: OkValue;
   })[];
@@ -142,6 +150,12 @@ export function histogramPlot(chart: HistogramData, data: PageDataResolver): Col
     present.map((r) => r.value.value as string),
     binTarget(present.length),
   );
+  return { present, bins };
+}
+
+export function histogramPlot(chart: HistogramData, data: PageDataResolver): ColumnChartPlotProps {
+  const measure = chart.measure as Measure;
+  const { present, bins } = binned(chart);
   const exponent = displayExponent(bins.edges, measure);
   const counts = niceScale(
     // At least 3 on the axis, so its steps are whole numbers: a count is never 0.5.
@@ -218,7 +232,17 @@ export const Histogram: ComponentRenderer<HistogramProps> = ({ props, statementI
   const plotted = chart.rows.some((r) => r.value !== null);
   const missing = chart.rows.filter((r) => r.value === null).map((r) => data.plainText(r.input.label));
   return (
-    <ChartFigure statementId={statementId} title={props.title} subtitle={props.subtitle} model={chart.model}>
+    <ChartFigure
+      statementId={statementId}
+      title={props.title}
+      // The x labels are the bin edges, bare: the subtitle names the scale they drop.
+      subtitle={
+        plotted && chart.measure
+          ? withScale(props.subtitle, displayExponent(binned(chart).bins.edges, chart.measure))
+          : props.subtitle
+      }
+      model={chart.model}
+    >
       {plotted ? (
         <div className="histogram">
           <Island name="ColumnChartPlot" component={ColumnChartPlot} props={histogramPlot(chart, data)} />

@@ -22,6 +22,7 @@ import {
   type TableModel,
   valueFell,
 } from "../ChartFigure/model";
+import { seriesSubtitle } from "../ChartFigure/scale";
 import { columnPlot } from "../ColumnChart/ColumnChart";
 import ColumnChartPlot, { type ColumnChartPlotProps } from "../ColumnChart/ColumnChartPlot.client";
 import { linePlot } from "../LineChart/geometry";
@@ -154,7 +155,12 @@ export const SmallMultiples: ComponentRenderer<SmallMultiplesProps> = ({ props, 
   const panels = hasValues(chart.model) ? smallMultiplesPanels(chart, props, data) : [];
   const columns = panelColumns(panels.length);
   return (
-    <ChartFigure statementId={statementId} title={props.title} subtitle={props.subtitle} model={chart.model}>
+    <ChartFigure
+      statementId={statementId}
+      title={props.title}
+      subtitle={seriesSubtitle(props.subtitle, chart.series)}
+      model={chart.model}
+    >
       {panels.length ? (
         <div
           className="small-multiples"

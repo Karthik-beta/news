@@ -2,7 +2,7 @@
   "title": "GDP by year, as the World Bank publishes it",
   "subtitle": "GDP, current US$, 2021 to 2025",
   "unit": "current US$",
-  "currency": null,
+  "currency": "USD",
   "scale": null,
   "columns": [
     {
@@ -11,7 +11,7 @@
     },
     {
       "key": "sr_am7mvf3ghynd",
-      "label": "GDP (current US$), 2021 to 2025 (current US$)"
+      "label": "GDP (current US$), 2021 to 2025 (US$)"
     }
   ],
   "rows": [
@@ -46,5 +46,5 @@
       "retrieved_at": "2026-11-18"
     }
   ],
-  "generator": "news-renderer 1.1.0"
+  "generator": "news-renderer 1.2.1"
 }

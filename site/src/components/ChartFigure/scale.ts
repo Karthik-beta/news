@@ -128,6 +128,35 @@ export function displayExponent(values: readonly string[], measure: Measure): nu
 }
 
 /**
+ * The subtitle with the scale bare labels are written in ("…, trillions" when 30.8trn shows as "30.8"), so the chart
+ * states it by code (content-style.md: the unit appears once, in the subtitle). Unchanged for exponent 0.
+ */
+export function withScale(subtitle: string, exponent: number): string {
+  const scale = (Object.keys(SCALE_EXPONENT) as Scale[]).find((s) => s !== "units" && SCALE_EXPONENT[s] === exponent);
+  // A subtitle that already names the scale ("US$ bn", "trillions of dollars") keeps its own words.
+  return scale && !SCALE_WORDS[scale].test(subtitle) ? `${subtitle}, ${scale}` : subtitle;
+}
+
+const SCALE_WORDS: Record<Scale, RegExp> = {
+  units: /$^/,
+  thousands: /\bthousands?\b|\bk\b/i,
+  millions: /\bmillions?\b|\bmn?\b/i,
+  billions: /\bbillions?\b|\bbn\b/i,
+  trillions: /\btrillions?\b|\btrn\b/i,
+};
+
+/** withScale for a chart of series on one axis: the exponent of all their values, in the first series' measure. */
+export function seriesSubtitle(
+  subtitle: string,
+  series: readonly (Measure & { points: readonly { value: string | null }[] })[],
+): string {
+  const first = series[0];
+  if (!first) return subtitle;
+  const values = series.flatMap((s) => s.points.flatMap((p) => (p.value === null ? [] : [p.value])));
+  return withScale(subtitle, displayExponent(values, first));
+}
+
+/**
  * A value as a bare number in the axis's display unit, for value labels next to marks: "391.0" (bn), "2.4" (%),
  * "4.50" (a rate). One decimal place for m/bn/trn; everything else keeps the digits the source published.
  */

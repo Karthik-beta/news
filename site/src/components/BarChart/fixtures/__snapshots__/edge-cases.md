@@ -2,7 +2,7 @@
 title: "BarChart: edge-cases"
 fly_title: "Component fixture"
 summary: "The BarChart component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # BarChart: edge-cases
 
 The BarChart component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 16 November 2026.
 
 ### Zero, missing, unknown and other units
 

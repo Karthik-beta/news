@@ -17,6 +17,16 @@ pub struct Provenance {
     pub images: BTreeMap<String, String>,
 }
 
+/// A derived value's currency and scale: the inputs' for a difference, none for a percent or a
+/// percentage-point change, which is a ratio and never money (FP-8: "rose by $5.0").
+fn derived_money<'a>(unit: &str, first: &'a Point) -> (Option<&'a str>, Option<&'a str>) {
+    if matches!(unit, "Percent" | "Percentage points") {
+        (None, None)
+    } else {
+        (first.currency.as_deref(), first.scale.as_deref())
+    }
+}
+
 /// The page's `data.json` for a built brief.
 pub fn data(inputs: &Inputs, built: &Built, prov: &Provenance) -> NewsResult<Value> {
     let b = &built.brief;
@@ -103,11 +113,12 @@ pub fn data(inputs: &Inputs, built: &Built, prov: &Provenance) -> NewsResult<Val
         .iter()
         .map(|(id, d)| {
             let first = point(&d.inputs[0])?;
+            let (currency, scale) = derived_money(&d.unit, first);
             Ok((
                 id.clone(),
                 json!({
-                    "label": label(id), "value": d.value, "unit": d.unit, "currency": first.currency,
-                    "scale": first.scale, "formula": d.formula, "inputs": d.inputs, "rounding": d.rounding,
+                    "label": label(id), "value": d.value, "unit": d.unit, "currency": currency,
+                    "scale": scale, "formula": d.formula, "inputs": d.inputs, "rounding": d.rounding,
                 }),
             ))
         })
@@ -208,7 +219,7 @@ pub fn data(inputs: &Inputs, built: &Built, prov: &Provenance) -> NewsResult<Val
 }
 
 fn period(p: &Point) -> Value {
-    let mut v = json!({"label": p.period_label, "start": p.period_start, "end": p.period_end});
+    let mut v = json!({"label": p.period_name(), "start": p.period_start, "end": p.period_end});
     if p.fiscal_period.is_some() {
         v["fiscal"] = json!(true);
     }

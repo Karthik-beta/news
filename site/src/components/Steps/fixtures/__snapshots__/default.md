@@ -2,7 +2,7 @@
 title: "Steps: default"
 fly_title: "Component fixture"
 summary: "The Steps component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Steps: default
 
 The Steps component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 6 January 2025.
 
 1. **The committee meets.** The Federal Open Market Committee meets several times a year; its last meeting of the year ended on 18 December 2024.
 2. **It votes on a target range.** The vote in December was 11 to 1, and the upper limit moved to 4.50%.

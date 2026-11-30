@@ -253,3 +253,41 @@ describe("Heatmap colour steps", () => {
     expect(fig.querySelector(".chart-colour--highlight, .is-highlight")).toBeNull();
   });
 });
+
+describe("every chart with bare scaled labels names the scale in its subtitle", () => {
+  // content-style.md: the unit appears once, in the subtitle; axis ticks and value labels then carry bare numbers.
+  // When those numbers are shifted to bn or trn, the subtitle says so (withScale), unless it already names that scale.
+  const subtitleOf = (oui: string, statement: string) => {
+    const result = renderPage(componentFixtureBundle({ component: "x", fixture: "x", oui }), { library });
+    const doc = new JSDOM(result.article).window.document;
+    return figure(doc, statement).querySelector(".figure-frame__subtitle")?.textContent;
+  };
+  const fixture = (id: string) => componentFixtures.find((f) => `${f.component}/${f.fixture}` === id)?.oui ?? "";
+  const sales = '"sr_aapl_net_sales_5y"';
+  it.each([
+    ["ColumnChart", `c = ColumnChart("t", "Total net sales, US$", [${sales}])`],
+    ["LineChart", `c = LineChart("t", "Total net sales, US$", [${sales}])`],
+    ["StepLineChart", `c = StepLineChart("t", "Total net sales, US$", [${sales}])`],
+    ["SmallMultiples", `c = SmallMultiples("t", "Total net sales, US$", [${sales}, "sr_aapl_services_5y"], "column")`],
+    ["Heatmap", `c = Heatmap("t", "Total net sales, US$", [${sales}])`],
+  ])("%s: US$ millions shown as bn", (_name, statement) => {
+    expect(
+      subtitleOf(
+        `root = Page([c])
+${statement}`,
+        "c",
+      ),
+    ).toBe("Total net sales, US$, billions");
+  });
+  it("Histogram and ChoroplethMap: their trillion-dollar fixtures", () => {
+    expect(subtitleOf(fixture("Histogram/edge-cases"), "large")).toBe("Synthetic amounts, US$, trillions");
+    expect(subtitleOf(fixture("ChoroplethMap/edge-cases"), "sizes")).toMatch(/, trillions$/);
+  });
+  it("never repeats a scale the writer named, and adds nothing to percentages", () => {
+    expect(subtitleOf(fixture("Histogram/edge-cases"), "money")).toBe(
+      "Net sales by region, fiscal 2023 and 2024, US$ bn",
+    );
+    expect(subtitleOf(fixture("ColumnChart/default"), "sales")).toBe("Total net sales, fiscal years, US$ bn");
+    expect(subtitleOf(fixture("Heatmap/default"), "cpi")).toBe("Consumer prices, change on a year earlier, 2024, %");
+  });
+});

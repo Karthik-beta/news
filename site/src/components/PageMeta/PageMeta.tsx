@@ -2,9 +2,10 @@
 // Fira 13.5, secondary ink, 3px apart, plus a fourth in ink when the page has been updated.
 //   1. "Built with Claude (AI) · Automated checks · Run by Karthik" (the line links to the methodology page,
 //      the name to the author's site). The middle dots are part of the agreed wording and used nowhere else.
-//   2. "Data as of 1 November 2024." (the latest retrieval date of the page's sources), plus a fiscal-period note.
+//   2. "Data as of 1 November 2024." (the latest retrieval date of the sources the page cites; no line when it cites
+//      none), plus a fiscal-period note.
 //   3. Categories, entity and region as plain text links, 14px apart.
-//   4. "Updated on 3 December 2024", linking to the change note in the sources panel.
+//   4. "Updated on 3 December 2024", linking to the change note in the sources panel when there is one.
 // A page-template part. Dates come from the page record and sources.json and go through the shared formatter.
 import { formatDate } from "../../format";
 import type { SourceT } from "../../renderer/bundle/schema";
@@ -21,7 +22,7 @@ export const BYLINE_TEXT = `${BYLINE.tool} · ${BYLINE.runBy} ${BYLINE.author}`;
 /** The anchor of the change note in the sources panel. */
 export const CHANGE_NOTE_ID = "change-note";
 
-/** "Data as of" is the latest retrieval date of the page's sources (design/content-style.md), as YYYY-MM-DD. */
+/** "Data as of" is the latest retrieval date of the sources the page cites (design/content-style.md), as YYYY-MM-DD. */
 export function latestRetrieval(sources: readonly Pick<SourceT, "retrieved_at">[]): string | null {
   const dates = sources.map((s) => s.retrieved_at.slice(0, 10)).sort();
   return dates.at(-1) ?? null;
@@ -38,7 +39,8 @@ export interface PageMetaProps {
   updatedOn?: string | null;
   methodologyHref?: string;
   authorHref?: string;
-  changeNoteHref?: string;
+  /** null: no change note to link to, so "Updated on" is plain text. */
+  changeNoteHref?: string | null;
 }
 
 const sentence = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
@@ -57,16 +59,16 @@ export function PageMeta({
       <p className="page-meta__line">
         <a href={methodologyHref}>{BYLINE.tool}</a> · {BYLINE.runBy} <a href={authorHref}>{BYLINE.author}</a>
       </p>
-      <p className="page-meta__line">
-        {dataAsOf ? (
-          <>
-            Data as of <time dateTime={dataAsOf}>{formatDate(dataAsOf)}</time>.
-          </>
-        ) : (
-          "Data date not available."
-        )}
-        {fiscalNote?.trim() ? ` ${sentence(fiscalNote)}` : null}
-      </p>
+      {dataAsOf || fiscalNote?.trim() ? (
+        <p className="page-meta__line">
+          {dataAsOf ? (
+            <>
+              Data as of <time dateTime={dataAsOf}>{formatDate(dataAsOf)}</time>.
+            </>
+          ) : null}
+          {fiscalNote?.trim() ? `${dataAsOf ? " " : ""}${sentence(fiscalNote)}` : null}
+        </p>
+      ) : null}
       {topics.length > 0 ? (
         <ul className="page-meta__line page-meta__topics" aria-label="Topics">
           {topics.map((t) => (
@@ -78,9 +80,15 @@ export function PageMeta({
       ) : null}
       {updatedOn ? (
         <p className="page-meta__line page-meta__updated">
-          <a href={changeNoteHref}>
-            Updated on <time dateTime={updatedOn}>{formatDate(updatedOn)}</time>
-          </a>
+          {changeNoteHref ? (
+            <a href={changeNoteHref}>
+              Updated on <time dateTime={updatedOn}>{formatDate(updatedOn)}</time>
+            </a>
+          ) : (
+            <>
+              Updated on <time dateTime={updatedOn}>{formatDate(updatedOn)}</time>
+            </>
+          )}
         </p>
       ) : null}
     </div>
@@ -92,7 +100,7 @@ export function pageMetaMarkdown(props: PageMetaProps): string {
   const lines = [
     escapeMarkdown(BYLINE_TEXT),
     [
-      props.dataAsOf ? `Data as of ${formatDate(props.dataAsOf)}.` : "Data date not available.",
+      props.dataAsOf ? `Data as of ${formatDate(props.dataAsOf)}.` : "",
       props.fiscalNote?.trim() ? escapeMarkdown(sentence(props.fiscalNote)) : "",
     ]
       .filter(Boolean)

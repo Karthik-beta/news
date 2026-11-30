@@ -15,7 +15,7 @@ import ImageGalleryIsland from "../../src/components/ImageGallery/ImageGallery.c
 import { Masthead } from "../../src/components/Masthead/Masthead";
 import { methodRows } from "../../src/components/MethodSummary/MethodSummary";
 import { noteAttribution } from "../../src/components/Note/Note";
-import { PageMeta } from "../../src/components/PageMeta/PageMeta";
+import { PageMeta, pageMetaMarkdown } from "../../src/components/PageMeta/PageMeta";
 import { RegionFilter, regionHref } from "../../src/components/RegionFilter/RegionFilter";
 import { SkipLink } from "../../src/components/SkipLink/SkipLink";
 import { orderSources, SourcesPanel, sourceBadges } from "../../src/components/SourcesPanel/SourcesPanel";
@@ -33,6 +33,7 @@ import { fixtureLibrary } from "../../src/renderer/fixtures/library";
 import { staticMarkup } from "../../src/renderer/markup";
 import { RenderError, renderPage } from "../../src/renderer/render";
 import { hydrateAndCollectWarnings } from "../support/hydrate";
+import { expectNoAxeViolations, renderComponent } from "../support/render";
 
 const source = (over: Partial<SourceT> = {}): SourceT =>
   ({
@@ -197,7 +198,9 @@ describe("Rendering every prop of the template parts", () => {
         changeNoteHref="#x-change-note"
       />,
     );
-    expect(screen.getByText(/Data date not available\. Microsoft's fiscal year runs from July to June\./)).toBeTruthy();
+    // No cited source: no "Data as of", only the fiscal note (FP-10).
+    expect(screen.getByText("Microsoft's fiscal year runs from July to June.")).toBeTruthy();
+    expect(screen.queryByText(/Data as of|Data date/)).toBeNull();
     expect(screen.getByRole("list", { name: "Topics" }).querySelectorAll("a")).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Updated on 3 December 2024" })).toHaveAttribute("href", "#x-change-note");
     expect(screen.getByRole("link", { name: "Built with Claude (AI) · Automated checks" })).toHaveAttribute(
@@ -573,5 +576,95 @@ describe("Fix round: image fallback layer (IMG-1)", () => {
     host.innerHTML = html;
     expect(host.querySelector(".image-frame")?.getAttribute("data-alt")).toBe('Alt with "quotes" & <angle>.');
     expect(host.querySelector(".image-frame")?.getAttribute("data-credit")).toBe("A. B.");
+  });
+});
+
+// Re-test of PageMeta after PR #117's fix round 3 (FP-10 and the merge with the corrections work), by a tester that
+// built neither: no data date means no "Data as of" line (it was "Data date not available."), and "Updated on" is
+// plain text when there is no change note to link to (changeNoteHref null).
+describe("Re-test 3: PageMeta without a data date, and Updated on as plain text", () => {
+  const topics = [{ label: "Science", href: "/science" }];
+  // A Markdown hard break: a backslash, then the newline.
+  const BR = "\\\n";
+  const BYLINE = "Built with Claude (AI) · Automated checks · Run by Karthik";
+  const lines = (c: Element) => [...(c.querySelector(".page-meta")?.children ?? [])];
+
+  it.each([null, ""])("dataAsOf %j and no fiscal note: no data line at all, no empty paragraph", (d) => {
+    const { container } = render(<PageMeta dataAsOf={d} topics={topics} />);
+    expect(lines(container).map((l) => l.className)).toEqual(["page-meta__line", "page-meta__line page-meta__topics"]);
+    for (const l of lines(container)) expect(l.textContent?.trim()).not.toBe("");
+    expect(container.textContent).not.toMatch(/Data as of|Data date|not available/);
+    expect(container.querySelector("time")).toBeNull();
+  });
+
+  it("only the byline when there is no date, no note, no topic and no update", () => {
+    const { container } = render(<PageMeta dataAsOf={null} />);
+    expect(lines(container)).toHaveLength(1);
+    expect(container.textContent?.replace(/\s+/g, " ").trim()).toBe(BYLINE);
+  });
+
+  it("a fiscal note with no date stands alone, as a sentence, with no leading space", () => {
+    const { container } = render(<PageMeta dataAsOf={null} fiscalNote="  Apple's fiscal year ends in September " />);
+    expect(lines(container)[1]?.textContent).toBe("Apple's fiscal year ends in September.");
+    const blank = render(<PageMeta dataAsOf={null} fiscalNote="   " />);
+    expect(lines(blank.container)).toHaveLength(1);
+  });
+
+  it("the date and a note still share one line", () => {
+    const { container } = render(<PageMeta dataAsOf="2026-11-18" fiscalNote="Fiscal years end in June." />);
+    expect(lines(container)[1]?.textContent).toBe("Data as of 18 November 2026. Fiscal years end in June.");
+  });
+
+  it("Updated on with changeNoteHref null is plain text in its own line, dated by <time>", () => {
+    const { container } = render(
+      <PageMeta dataAsOf="2026-11-18" topics={topics} updatedOn="2026-12-03" changeNoteHref={null} />,
+    );
+    const updated = container.querySelector(".page-meta__updated");
+    expect(updated?.textContent).toBe("Updated on 3 December 2026");
+    expect(updated?.querySelector("a")).toBeNull();
+    expect(updated?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-03");
+    expect(screen.queryByRole("link", { name: /Updated on/ })).toBeNull();
+    expect(lines(container).at(-1)).toBe(updated);
+  });
+
+  it("Updated on still links the change note by default and to a given anchor", () => {
+    render(<PageMeta dataAsOf={null} updatedOn="2026-12-03" />);
+    expect(screen.getByRole("link", { name: "Updated on 3 December 2026" })).toHaveAttribute("href", "#change-note");
+  });
+
+  it("no Updated on line for a page never revised (null, undefined or empty)", () => {
+    for (const u of [null, undefined, ""]) {
+      const { container, unmount } = render(<PageMeta dataAsOf="2026-11-18" updatedOn={u} changeNoteHref={null} />);
+      expect(container.querySelector(".page-meta__updated")).toBeNull();
+      unmount();
+    }
+  });
+
+  it.each(["light", "dark"] as const)("no axe violations with no date and a plain Updated on (%s)", async (theme) => {
+    const { container } = renderComponent(
+      <PageMeta dataAsOf={null} topics={topics} updatedOn="2026-12-03" changeNoteHref={null} />,
+      { theme },
+    );
+    await expectNoAxeViolations(container);
+  });
+
+  it("server markup has no empty line and no link for the plain update", () => {
+    const html = staticMarkup(
+      <PageMeta dataAsOf={null} topics={topics} updatedOn="2026-12-03" changeNoteHref={null} />,
+    );
+    expect(html).not.toMatch(/<p class="page-meta__line">\s*<\/p>/);
+    expect(html).toContain('<p class="page-meta__line page-meta__updated">Updated on <time datetime="2026-12-03">');
+    expect(html).not.toContain("Data");
+  });
+
+  it("Markdown: no data line and no empty hard break without a date; the update stays last", () => {
+    expect(pageMetaMarkdown({ dataAsOf: null, topics })).toBe(`${BYLINE}${BR}Science`);
+    expect(pageMetaMarkdown({ dataAsOf: null })).toBe(BYLINE);
+    expect(pageMetaMarkdown({ dataAsOf: null, fiscalNote: "Fiscal years end in June", updatedOn: "2026-12-03" })).toBe(
+      `${BYLINE}${BR}Fiscal years end in June.${BR}Updated on 3 December 2026`,
+    );
+    expect(pageMetaMarkdown({ dataAsOf: "2026-11-18", topics, updatedOn: "2026-12-03", changeNoteHref: null })).toBe(
+      `${BYLINE}${BR}Data as of 18 November 2026.${BR}Science${BR}Updated on 3 December 2026`,
+    );
   });
 });

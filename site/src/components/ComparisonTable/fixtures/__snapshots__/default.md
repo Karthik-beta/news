@@ -2,7 +2,7 @@
 title: "ComparisonTable: default"
 fly_title: "Component fixture"
 summary: "The ComparisonTable component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # ComparisonTable: default
 
 The ComparisonTable component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 1 November 2024.
 
 ### Greater China was the only region where sales fell
 

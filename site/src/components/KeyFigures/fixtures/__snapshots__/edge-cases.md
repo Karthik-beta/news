@@ -2,7 +2,7 @@
 title: "KeyFigures: edge-cases"
 fly_title: "Component fixture"
 summary: "The KeyFigures component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # KeyFigures: edge-cases
 
 The KeyFigures component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 16 November 2026.
 
 - **Zero:** 0%
 - **Negative, with a fall:** −5.7%, down 1.9 points on 2022

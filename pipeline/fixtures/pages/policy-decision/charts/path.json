@@ -1,6 +1,6 @@
 {
   "title": "The target is above the rate it replaced",
-  "subtitle": "Target for the overnight rate, %, 2023-06-08 to 2026-10-29",
+  "subtitle": "Target for the overnight rate, %, 8 June 2023 to 29 October 2026",
   "unit": "Percent",
   "currency": null,
   "scale": null,
@@ -11,56 +11,56 @@
     },
     {
       "key": "sr_k5xc5nfhvghh",
-      "label": "Target for the overnight rate, 2023-06-08 to 2026-10-29 (%)"
+      "label": "Target for the overnight rate, 8 June 2023 to 29 October 2026 (%)"
     }
   ],
   "rows": [
     {
-      "label": "2023-06-08",
+      "label": "8 June 2023",
       "sr_k5xc5nfhvghh": "4.75"
     },
     {
-      "label": "2023-07-13",
+      "label": "13 July 2023",
       "sr_k5xc5nfhvghh": "5.00"
     },
     {
-      "label": "2024-06-06",
+      "label": "6 June 2024",
       "sr_k5xc5nfhvghh": "4.75"
     },
     {
-      "label": "2024-07-25",
+      "label": "25 July 2024",
       "sr_k5xc5nfhvghh": "4.50"
     },
     {
-      "label": "2024-09-05",
+      "label": "5 September 2024",
       "sr_k5xc5nfhvghh": "4.25"
     },
     {
-      "label": "2024-10-24",
+      "label": "24 October 2024",
       "sr_k5xc5nfhvghh": "3.75"
     },
     {
-      "label": "2024-12-12",
+      "label": "12 December 2024",
       "sr_k5xc5nfhvghh": "3.25"
     },
     {
-      "label": "2025-01-30",
+      "label": "30 January 2025",
       "sr_k5xc5nfhvghh": "3.00"
     },
     {
-      "label": "2025-03-13",
+      "label": "13 March 2025",
       "sr_k5xc5nfhvghh": "2.75"
     },
     {
-      "label": "2025-09-18",
+      "label": "18 September 2025",
       "sr_k5xc5nfhvghh": "2.50"
     },
     {
-      "label": "2025-10-30",
+      "label": "30 October 2025",
       "sr_k5xc5nfhvghh": "2.25"
     },
     {
-      "label": "2026-10-29",
+      "label": "29 October 2026",
       "sr_k5xc5nfhvghh": "2.50"
     }
   ],
@@ -74,5 +74,5 @@
       "retrieved_at": "2026-11-28"
     }
   ],
-  "generator": "news-renderer 1.1.0"
+  "generator": "news-renderer 1.2.1"
 }

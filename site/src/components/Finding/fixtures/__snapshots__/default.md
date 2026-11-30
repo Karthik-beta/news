@@ -2,7 +2,7 @@
 title: "Finding: default"
 fly_title: "Component fixture"
 summary: "The Finding component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Finding: default
 
 The Finding component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 13 November 2026.
 
 **Adults who walked daily had lower blood pressure after a year than those who did not, in a trial of 1,204 people**
 

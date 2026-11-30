@@ -94,6 +94,8 @@ impl Inputs {
             "sources": self.sources,
             "head": {"flyTitle": self.copy.fly_title, "headline": self.copy.headline, "summary": self.copy.summary,
                      "updatedOn": self.updated_on()},
+            // page.json's, never the Copy's: Plate links them under the standfirst (ADR 0013).
+            "categories": self.facts.categories,
             "indexStatus": self.index_status(),
             "disclaimer": match self.brief.rules.disclaimer.as_deref() {
                 Some("not-investment-advice") => Some("investment"),
@@ -498,6 +500,14 @@ pub(crate) mod tests {
             i.brief.rules.disclaimer = rule.map(str::to_owned);
             assert_eq!(i.render_request()["disclaimer"], kind);
         }
+    }
+
+    #[test]
+    fn plate_gets_the_categories_from_page_json_not_the_copy() {
+        assert_eq!(
+            inputs().render_request()["categories"],
+            json!(["economy/inflation"])
+        );
     }
 
     #[test]

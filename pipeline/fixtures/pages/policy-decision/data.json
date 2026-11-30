@@ -6,7 +6,7 @@
         "dp_7h3kpqgulnihg32a"
       ],
       "rule": "series_max_since",
-      "text": "Target for the overnight rate: highest since 2025-09-18"
+      "text": "Target for the overnight rate: highest since 18 September 2025"
     },
     "cx_2": {
       "inputs": [
@@ -14,69 +14,69 @@
         "dp_yrdtj5oo2xo7kyqz"
       ],
       "rule": "first_hike_since",
-      "text": "Target for the overnight rate: first rise since 2023-07-13"
+      "text": "Target for the overnight rate: first rise since 13 July 2023"
     }
   },
   "derived": {},
   "periods": {
     "pd_2023_06_08": {
       "end": "2023-06-08",
-      "label": "2023-06-08",
+      "label": "8 June 2023",
       "start": "2023-06-08"
     },
     "pd_2023_07_13": {
       "end": "2023-07-13",
-      "label": "2023-07-13",
+      "label": "13 July 2023",
       "start": "2023-07-13"
     },
     "pd_2024_06_06": {
       "end": "2024-06-06",
-      "label": "2024-06-06",
+      "label": "6 June 2024",
       "start": "2024-06-06"
     },
     "pd_2024_07_25": {
       "end": "2024-07-25",
-      "label": "2024-07-25",
+      "label": "25 July 2024",
       "start": "2024-07-25"
     },
     "pd_2024_09_05": {
       "end": "2024-09-05",
-      "label": "2024-09-05",
+      "label": "5 September 2024",
       "start": "2024-09-05"
     },
     "pd_2024_10_24": {
       "end": "2024-10-24",
-      "label": "2024-10-24",
+      "label": "24 October 2024",
       "start": "2024-10-24"
     },
     "pd_2024_12_12": {
       "end": "2024-12-12",
-      "label": "2024-12-12",
+      "label": "12 December 2024",
       "start": "2024-12-12"
     },
     "pd_2025_01_30": {
       "end": "2025-01-30",
-      "label": "2025-01-30",
+      "label": "30 January 2025",
       "start": "2025-01-30"
     },
     "pd_2025_03_13": {
       "end": "2025-03-13",
-      "label": "2025-03-13",
+      "label": "13 March 2025",
       "start": "2025-03-13"
     },
     "pd_2025_09_18": {
       "end": "2025-09-18",
-      "label": "2025-09-18",
+      "label": "18 September 2025",
       "start": "2025-09-18"
     },
     "pd_2025_10_30": {
       "end": "2025-10-30",
-      "label": "2025-10-30",
+      "label": "30 October 2025",
       "start": "2025-10-30"
     },
     "pd_2026_10_29": {
       "end": "2026-10-29",
-      "label": "2026-10-29",
+      "label": "29 October 2026",
       "start": "2026-10-29"
     }
   },
@@ -288,7 +288,7 @@
   "series": {
     "sr_k5xc5nfhvghh": {
       "currency": null,
-      "label": "Target for the overnight rate, 2023-06-08 to 2026-10-29",
+      "label": "Target for the overnight rate, 8 June 2023 to 29 October 2026",
       "points": [
         {
           "period": "pd_2023_06_08",

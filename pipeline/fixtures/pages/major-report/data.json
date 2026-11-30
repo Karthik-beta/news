@@ -53,7 +53,7 @@
   },
   "points": {
     "dp_2kkf6eorryn4eygg": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$)",
       "locator": {
         "country": "USA",
@@ -71,7 +71,7 @@
       "value_text": "29298013000000"
     },
     "dp_4stpfufc74tc24cy": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$)",
       "locator": {
         "country": "USA",
@@ -89,7 +89,7 @@
       "value_text": "30769700000000"
     },
     "dp_qz3sungkfd3u2b7a": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$)",
       "locator": {
         "country": "USA",
@@ -107,7 +107,7 @@
       "value_text": "26054614000000"
     },
     "dp_u5lcrrglxtnd5hut": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$)",
       "locator": {
         "country": "USA",
@@ -125,7 +125,7 @@
       "value_text": "23725645000000"
     },
     "dp_zt2xelifklqugfmy": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$)",
       "locator": {
         "country": "USA",
@@ -146,7 +146,7 @@
   "quotes": {},
   "series": {
     "sr_am7mvf3ghynd": {
-      "currency": null,
+      "currency": "USD",
       "label": "GDP (current US$), 2021 to 2025",
       "points": [
         {

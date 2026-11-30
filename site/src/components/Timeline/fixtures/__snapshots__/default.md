@@ -2,7 +2,7 @@
 title: "Timeline: default"
 fly_title: "Component fixture"
 summary: "The Timeline component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # Timeline: default
 
 The Timeline component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 6 January 2025.
 
 - **16 March 2022:** The Fed raised its rate for the first time in this cycle, to 0.50%.
 - **26 July 2023:** The last rise of the cycle took the upper limit to 5.50%.

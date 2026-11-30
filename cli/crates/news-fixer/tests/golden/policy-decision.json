@@ -14,7 +14,7 @@
     {
       "id": "cx_1",
       "rule": "series_max_since",
-      "text": "Financial market data: highest since 2025-03-12"
+      "text": "Financial market data: highest since 12 March 2025"
     }
   ],
   "entities": [
@@ -27,14 +27,14 @@
   "facts": [
     {
       "label": "Financial market data",
-      "period": "2026-09-16",
+      "period": "16 September 2026",
       "ref": "dp_ayvmv67k6qwi2tu5",
       "unit": "Percent per annum",
       "value": "2.65"
     },
     {
       "label": "Financial market data",
-      "period": "2026-06-17",
+      "period": "17 June 2026",
       "ref": "dp_zqmtgkcrnjro6jq4",
       "unit": "Percent per annum",
       "value": "2.4"
@@ -54,51 +54,51 @@
   },
   "periods": [
     {
-      "label": "2026-09-16",
+      "label": "16 September 2026",
       "ref": "pd_2026_09_16"
     },
     {
-      "label": "2023-08-02",
+      "label": "2 August 2023",
       "ref": "pd_2023_08_02"
     },
     {
-      "label": "2023-09-20",
+      "label": "20 September 2023",
       "ref": "pd_2023_09_20"
     },
     {
-      "label": "2024-06-12",
+      "label": "12 June 2024",
       "ref": "pd_2024_06_12"
     },
     {
-      "label": "2024-09-18",
+      "label": "18 September 2024",
       "ref": "pd_2024_09_18"
     },
     {
-      "label": "2024-10-23",
+      "label": "23 October 2024",
       "ref": "pd_2024_10_23"
     },
     {
-      "label": "2024-12-18",
+      "label": "18 December 2024",
       "ref": "pd_2024_12_18"
     },
     {
-      "label": "2025-02-05",
+      "label": "5 February 2025",
       "ref": "pd_2025_02_05"
     },
     {
-      "label": "2025-03-12",
+      "label": "12 March 2025",
       "ref": "pd_2025_03_12"
     },
     {
-      "label": "2025-04-23",
+      "label": "23 April 2025",
       "ref": "pd_2025_04_23"
     },
     {
-      "label": "2025-06-11",
+      "label": "11 June 2025",
       "ref": "pd_2025_06_11"
     },
     {
-      "label": "2026-06-17",
+      "label": "17 June 2026",
       "ref": "pd_2026_06_17"
     }
   ],
@@ -110,7 +110,7 @@
   },
   "series": [
     {
-      "label": "Financial market data, 2023-08-02 to 2026-09-16",
+      "label": "Financial market data, 2 August 2023 to 16 September 2026",
       "points": 12,
       "ref": "sr_liw7sejpktdh"
     }

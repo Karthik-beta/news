@@ -140,13 +140,16 @@ impl StatSource for WorldBank {
             } else {
                 r.unit.clone()
             };
-            if news_ledger::units::classify(&unit).is_none() {
+            let unit_info = news_ledger::units::classify(&unit);
+            if unit_info.is_none() {
                 out.needs_human.push(NeedsHuman {
                     reason: format!("unit {unit:?} is not in the unit vocabulary"),
                     series_key: series_key.clone(),
                     locator: locator.clone(),
                 });
             }
+            // The currency comes only from the unit ("current US$" is USD; ADR 0018).
+            let currency = unit_info.and_then(|u| u.currency);
             let (start, end) = period_from_label(&r.date)
                 .ok_or_else(|| value_err(&path, "date is not a calendar year"))?;
             let point = Draft {
@@ -157,7 +160,7 @@ impl StatSource for WorldBank {
                 label: r.indicator.value.clone(),
                 value_text: text,
                 unit,
-                currency: None,
+                currency,
                 scale: None,
                 decimals: r.decimal,
                 period_label: r.date.clone(),

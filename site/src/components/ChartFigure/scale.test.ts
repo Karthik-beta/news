@@ -2,7 +2,17 @@
 // axes with 4 to 6 gridlines that include zero for bars, bare labels written from exact decimals, and x labels
 // thinned rather than rotated.
 import { describe, expect, it } from "vitest";
-import { axisWidth, bareNumber, displayExponent, largestMagnitude, niceScale, tightLabels, xLabelPlan } from "./scale";
+import {
+  axisWidth,
+  bareNumber,
+  displayExponent,
+  largestMagnitude,
+  niceScale,
+  seriesSubtitle,
+  tightLabels,
+  withScale,
+  xLabelPlan,
+} from "./scale";
 
 const usdMillions = { unit: "USD", currency: "USD", scale: "millions" as const };
 const percent = { unit: "Percent", currency: null, scale: null };
@@ -131,5 +141,41 @@ describe("x labels", () => {
 
   it("measures the axis labels in ch", () => {
     expect(axisWidth([{ label: "400" }, { label: "−1,000" }])).toBe("6ch");
+  });
+});
+
+describe("withScale", () => {
+  it("names the scale bare labels drop, and nothing when there is none (FP-4)", () => {
+    expect(withScale("GDP, current US$, 2021 to 2025", 12)).toBe("GDP, current US$, 2021 to 2025, trillions");
+    expect(withScale("Net sales, US$", 9)).toBe("Net sales, US$, billions");
+    expect(withScale("Unemployment rate, %", 0)).toBe("Unemployment rate, %");
+  });
+  it("leaves a subtitle that already names the scale as written", () => {
+    expect(withScale("Net sales, US$ bn", 9)).toBe("Net sales, US$ bn");
+    expect(withScale("GDP, trillions of US$", 12)).toBe("GDP, trillions of US$");
+    expect(withScale("Payrolls, thousands", 3)).toBe("Payrolls, thousands");
+    // Another scale's word does not count.
+    expect(withScale("Net sales, US$ bn", 12)).toBe("Net sales, US$ bn, trillions");
+  });
+});
+
+describe("seriesSubtitle", () => {
+  const usd = (scale: "millions" | null, ...values: (string | null)[]) => ({
+    unit: "USD",
+    currency: "USD",
+    scale,
+    points: values.map((value) => ({ value })),
+  });
+  it("uses every series' values in the first series' measure", () => {
+    expect(seriesSubtitle("Net sales, US$", [usd("millions", "274515", null), usd("millions", "391035")])).toBe(
+      "Net sales, US$, billions",
+    );
+  });
+  it("adds nothing for percentages, values written in full, or no series", () => {
+    expect(seriesSubtitle("Rate, %", [{ unit: "%", currency: null, scale: null, points: [{ value: "4.5" }] }])).toBe(
+      "Rate, %",
+    );
+    expect(seriesSubtitle("Price, US$", [usd(null, "212.5")])).toBe("Price, US$");
+    expect(seriesSubtitle("Empty", [])).toBe("Empty");
   });
 });

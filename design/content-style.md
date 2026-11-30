@@ -78,7 +78,7 @@ How the site writes: headlines, chart titles, numbers, dates, units and interfac
 - Short dates in tables, lists and axes: 1 Nov 2024; months on axes: Jan, Feb … ; years: 2024.
 - **Fiscal periods as the company labels them.** Apple: "fiscal 2024", "fourth quarter of fiscal 2024". Microsoft: "first quarter of fiscal 2025". Explain an unusual fiscal year once in a short line ("Microsoft's fiscal year runs from July to June").
 - Calendar quarters: "third quarter of 2024" in prose, "Q3 2024" in labels.
-- "Data as of" is the latest retrieval date of the page's sources.
+- "Data as of" is the latest retrieval date of the sources the page cites.
 - "Updated on 3 December 2024" appears under the byline when a page has been revised, with a one-line reason in the sources panel.
 
 ## The fixed lines

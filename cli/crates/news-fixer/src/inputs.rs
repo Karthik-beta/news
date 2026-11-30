@@ -83,6 +83,36 @@ impl Point {
         })
     }
 
+    /// The period as the page names it (data.json `periods`, and Fixer's own sentences): the
+    /// company's fiscal label where the filing states the fact's fiscal year and period ("fiscal
+    /// 2024", "fourth quarter of fiscal 2024"); a one-day period's ISO date written out ("30 October
+    /// 2025", content-style.md); else the source's label. The Ledger keeps `period_label` verbatim
+    /// (ADR 0018); only what the reader sees changes.
+    pub fn period_name(&self) -> String {
+        const QUARTERS: [&str; 4] = ["first", "second", "third", "fourth"];
+        if let (Some(fy), Some(fp), PeriodType::Duration) = (
+            self.fiscal_year,
+            self.fiscal_period.as_deref(),
+            self.period_type,
+        ) {
+            let quarter = fp
+                .strip_prefix('Q')
+                .and_then(|n| n.parse::<usize>().ok())
+                .and_then(|n| QUARTERS.get(n.wrapping_sub(1)));
+            match (fp, quarter) {
+                ("FY", _) => return format!("fiscal {fy}"),
+                (_, Some(word)) => return format!("{word} quarter of fiscal {fy}"),
+                _ => {}
+            }
+        }
+        match NaiveDate::parse_from_str(&self.period_label, "%Y-%m-%d") {
+            Ok(d) if self.period_start == Some(d) && self.period_end == Some(d) => {
+                d.format("%-d %B %Y").to_string()
+            }
+            _ => self.period_label.clone(),
+        }
+    }
+
     /// The exact decimal of `value_text`, or `None` when it is not a number.
     pub fn dec(&self) -> Option<news_ledger::decimal::Dec> {
         let (numeric, _) = news_ledger::decimal::parse(&self.value_text).ok()?;

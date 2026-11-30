@@ -1,5 +1,5 @@
 {
-  "bundle_sha256": "0077c017a5e45067b9111b3d0975b83648882e95b557a49a0acf9524151f89c0",
+  "bundle_sha256": "0a88cac410504d996143fffbb1c2489c1f5ca9af47253830b3e87161a079087e",
   "files": [
     {
       "bytes": 784,
@@ -7,19 +7,19 @@
       "sha256": "c3b56ee87b48d0ce58449e95bc40e6970f8b6611de9a6392dc750dd93ef30c55"
     },
     {
-      "bytes": 3461,
+      "bytes": 4092,
       "path": "index.html",
-      "sha256": "26fa3f34f23518f879c3bbb570fb040aec213cfb3b43643a6ec57eecb49ff53f"
+      "sha256": "64b9e60737f44863f32d3bc06dea4501dbf414754c1f7014a3cbe30d9aec317f"
     },
     {
-      "bytes": 1731,
+      "bytes": 1832,
       "path": "index.md",
-      "sha256": "46af016275e8ba787d19f3d6edd1beb0a7c8249f1bb1c440a80204cd11c2a866"
+      "sha256": "d969acd12842c9b1a90d2c55a4c3ecae1b7d7732d78fafd4809077ba65831e61"
     },
     {
-      "bytes": 887,
+      "bytes": 881,
       "path": "meta.json",
-      "sha256": "aa7404ed8ae34bf83fcfd37e4a3d7efc630e665616a6dd0b3ccf0b372fb270f1"
+      "sha256": "4a971d9430fdf595bdf5ac9fe9717fc5b94399a6bec02c1dec3bdd77550f67cc"
     },
     {
       "bytes": 669,

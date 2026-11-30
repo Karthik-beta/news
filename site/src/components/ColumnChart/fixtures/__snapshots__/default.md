@@ -2,7 +2,7 @@
 title: "ColumnChart: default"
 fly_title: "Component fixture"
 summary: "The ColumnChart component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # ColumnChart: default
 
 The ColumnChart component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 15 January 2025.
 
 ### Services sales have grown every year since fiscal 2020
 

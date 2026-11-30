@@ -14,7 +14,7 @@ import { type BarChartData, barChartData, barPlot } from "../BarChart/BarChart";
 import BarChartPlot from "../BarChart/BarChartPlot.client";
 import { ChartFigure, hasValues } from "../ChartFigure/ChartFigure";
 import { modelSummary, type TableModel } from "../ChartFigure/model";
-import { displayExponent } from "../ChartFigure/scale";
+import { displayExponent, withScale } from "../ChartFigure/scale";
 import { TableView } from "../DataTable/TableView";
 import { VisuallyHidden } from "../VisuallyHidden/VisuallyHidden";
 import { classText, type MapClasses, mapClasses } from "./classes";
@@ -38,6 +38,8 @@ export interface ChoroplethData extends BarChartData {
   /** The ramp step (1-5) and data reference of each region with a value, by code; regions not here are hatched. */
   steps: Map<string, { step: number; ref: string }>;
   classes: MapClasses | null;
+  /** The power of ten the legend's bare breaks are written in. */
+  exponent: number;
 }
 
 /** What the rows of a map's table are, for the accessible summary. */
@@ -52,13 +54,14 @@ export function choroplethData(props: ChoroplethMapProps, data: PageDataResolver
   const model: TableModel | null = chart.model ? { ...chart.model, head: "Country" } : null;
   const steps: ChoroplethData["steps"] = new Map();
   const values = chart.bars.flatMap((b) => (b.value ? [b.value.value] : []));
-  if (!chart.measure || values.length === 0) return { ...chart, model, steps, classes: null };
-  const classes = mapClasses(values, chart.measure, displayExponent(values, chart.measure));
+  if (!chart.measure || values.length === 0) return { ...chart, model, steps, classes: null, exponent: 0 };
+  const exponent = displayExponent(values, chart.measure);
+  const classes = mapClasses(values, chart.measure, exponent);
   for (const b of chart.bars) {
     const step = b.value ? classes.steps[classes.classOf(b.value.value)] : undefined;
     if (step !== undefined) steps.set((b.input as RegionInput).region, { step, ref: b.input.value });
   }
-  return { ...chart, model, steps, classes };
+  return { ...chart, model, steps, classes, exponent };
 }
 
 /** The legend bar above the map: one swatch per class, each break under its join, then "No data". */
@@ -157,7 +160,12 @@ export const ChoroplethMap: ComponentRenderer<ChoroplethMapProps> = ({ props, st
     );
   }
   return (
-    <ChartFigure statementId={statementId} title={props.title} subtitle={props.subtitle} model={model}>
+    <ChartFigure
+      statementId={statementId}
+      title={props.title}
+      subtitle={withScale(props.subtitle, chart.exponent)}
+      model={model}
+    >
       {body}
     </ChartFigure>
   );

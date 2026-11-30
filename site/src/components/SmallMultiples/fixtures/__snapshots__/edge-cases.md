@@ -2,7 +2,7 @@
 title: "SmallMultiples: edge-cases"
 fly_title: "Component fixture"
 summary: "The SmallMultiples component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,9 @@ Component fixture
 # SmallMultiples: edge-cases
 
 The SmallMultiples component's "edge-cases" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik\
+Data as of 16 November 2026.
 
 ### Eight measures on one scale, with gaps, zeros and negatives
 

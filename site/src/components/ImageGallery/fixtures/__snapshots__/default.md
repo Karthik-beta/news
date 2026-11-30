@@ -2,7 +2,7 @@
 title: "ImageGallery: default"
 fly_title: "Component fixture"
 summary: "The ImageGallery component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.1.0"
+generator: "news-renderer 1.2.1"
 ---
 
 Component fixture
@@ -10,6 +10,8 @@ Component fixture
 # ImageGallery: default
 
 The ImageGallery component's "default" fixture, rendered by the page renderer.
+
+Built with Claude (AI) · Automated checks · Run by Karthik
 
 Images released by the mission teams in the first week.
 
