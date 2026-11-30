@@ -2,9 +2,9 @@
 //! keyed (ADR 0008 §6.4): a step re-entered after a restart finds its own earlier work in PostgreSQL and
 //! goes on from there.
 //!
-//! Built here (#20): Edition (all steps), Frontpage, Followup, Flash, Catchup, Salvage and Reprint; Errata (#21). Whatever a
-//! preset still lacks is [`NotBuilt`] (`news_chief::driver::NotBuilt`), so such a run ends `failed` at that
-//! step and says so.
+//! Built here (#20): Edition (all steps), Frontpage, Followup, Flash, Catchup, Salvage and Reprint; Errata (#21); Rollcall's proposals draft only (A11; the
+//! rest is #16). Whatever a preset still lacks is [`NotBuilt`] (`news_chief::driver::NotBuilt`), so such a run ends
+//! `failed` at that step and says so.
 
 pub mod accept;
 pub mod catchup;
@@ -18,6 +18,7 @@ pub mod pipeline;
 pub mod plan;
 pub mod reprint;
 pub mod revise;
+pub mod rollcall;
 pub mod salvage;
 pub mod tools;
 
@@ -97,6 +98,7 @@ pub fn register(h: Handlers, ctx: Ctx) -> Handlers {
     let h = reprint::register(h, ctx.clone());
     let h = salvage::register(h, ctx.clone());
     let h = errata::register(h, ctx.clone());
+    let h = rollcall::register(h, ctx.clone());
     frontpage::register(h, ctx)
 }
 
@@ -125,6 +127,7 @@ pub fn register_unset(h: Handlers, message: String) -> Handlers {
     let h = reprint::register_unset(h, unset.clone());
     let h = salvage::register_unset(h, unset.clone());
     let h = errata::register_unset(h, unset.clone());
+    let h = rollcall::register_unset(h, unset.clone());
     frontpage::register_unset(h, unset)
 }
 
