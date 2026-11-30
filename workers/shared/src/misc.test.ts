@@ -31,6 +31,12 @@ describe("keys", () => {
     ]);
     expect(categoryLineage("a/b/c")).toEqual(["a", "a/b", "a/b/c"]);
   });
+
+  it("lists a corrected page in the corrections hub, at /corrections/pages", () => {
+    expect(hubsForPage(makeMeta())).not.toContain("corrections");
+    expect(hubsForPage(makeMeta({ corrected_at: "2026-11-29T10:00:00Z" }))).toContain("corrections");
+    expect(hubPath("corrections")).toBe("/corrections/pages");
+  });
 });
 
 describe("timestamps", () => {

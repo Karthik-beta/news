@@ -126,3 +126,12 @@ describe("entity hubs", () => {
     expect(html).not.toContain("Latest figures");
   });
 });
+
+describe("the corrections hub", () => {
+  it("is an ordinary hub titled 'Corrected pages', read from HUB#corrections, with no region filter", async () => {
+    const { v, table } = await view("/corrections/pages");
+    expect(v.body.type === "hub" && v.body.title).toBe("Corrected pages");
+    expect(v.body.type === "hub" && v.body.filter).toBeUndefined();
+    expect(JSON.stringify(table.calls)).toContain("HUB#corrections");
+  });
+});

@@ -21,7 +21,7 @@ export const HOME_EDGE_TTL = 300;
 export const POLICY = {
   /** `/` and `/region/<code>`, first page. Purged by the api on a curation change. */
   home: { edge: HOME_EDGE_TTL, browser: 60 },
-  /** `/latest`, a category hub, an entity hub: the first page, no query. Purged by the api. */
+  /** `/latest`, `/corrections/pages`, a category hub, an entity hub: the first page, no query. Purged by the api. */
   hub: { edge: 86_400, browser: 60 },
   /** The same with `?after=` or `?region=`. Not purged. */
   hubPage: { edge: 3600, browser: 60 },
@@ -49,7 +49,17 @@ const SLUG_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 /** A hub sort key: the first publication time, '#', the page ID. */
 const CURSOR_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z#[a-z0-9][a-z0-9-]*$/;
 
-export type RouteKind = "home" | "region" | "latest" | "entity" | "category" | "search" | "feed" | "sitemap" | "llms";
+export type RouteKind =
+  | "home"
+  | "region"
+  | "latest"
+  | "corrections"
+  | "entity"
+  | "category"
+  | "search"
+  | "feed"
+  | "sitemap"
+  | "llms";
 
 export type Match =
   /** Not a route of this Worker (a static page, search or a feed from another part of the site). */
@@ -183,6 +193,9 @@ export function matchRoute(url: URL, origin: string, regions: readonly string[])
     });
   }
   if (first === "latest") return segments.length === 1 ? page("latest", { region: true, after: true }) : notFound;
+  // The corrected pages (the `corrections` hub); `/corrections/` itself is the static policy page.
+  if (first === "corrections" && second === "pages")
+    return segments.length === 2 ? page("corrections", { after: true }) : notFound;
   if (first === "region")
     return segments.length === 2 && regions.includes(second as string) ? page("region", { after: true }) : notFound;
   if (first === "entity")

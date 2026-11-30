@@ -47,8 +47,10 @@ export const idempotencyKey = (keyHash: string): Key => ({ PK: `IDEM#${keyHash}`
 /** What the request with this key committed, written in its commit transaction (ADR 0005). */
 export const operationResultKey = (keyHash: string): Key => ({ PK: `IDEM#${keyHash}`, SK: "RESULT" });
 
-/** Hub IDs: 'latest', 'cat/<slug>', 'ent/<entity id>', 'region/<region>'. */
+/** Hub IDs: 'latest', 'corrections', 'cat/<slug>', 'ent/<entity id>', 'region/<region>'. */
 export const HUB_LATEST = "latest";
+/** The pages Errata corrected after a reader's report (meta `corrected_at`), shown at /corrections/pages. */
+export const HUB_CORRECTIONS = "corrections";
 export const categoryHub = (slug: string) => `cat/${slug}`;
 export const entityHub = (entityId: string) => `ent/${entityId}`;
 export const regionHub = (region: string) => `region/${region}`;
@@ -59,9 +61,15 @@ export function categoryLineage(slug: string): string[] {
   return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
 }
 
-/** The hubs a page is listed in: latest, each category and its parents, each entity, its region. */
-export function hubsForPage(meta: { categories: string[]; entities: { id: string }[]; region: string }): string[] {
+/** The hubs a page is listed in: latest, each category and its parents, each entity, its region, and corrections. */
+export function hubsForPage(meta: {
+  categories: string[];
+  entities: { id: string }[];
+  region: string;
+  corrected_at?: string;
+}): string[] {
   const hubs = new Set<string>([HUB_LATEST]);
+  if (meta.corrected_at) hubs.add(HUB_CORRECTIONS);
   for (const c of meta.categories) for (const slug of categoryLineage(c)) hubs.add(categoryHub(slug));
   for (const e of meta.entities) hubs.add(entityHub(e.id));
   hubs.add(regionHub(meta.region));

@@ -1877,6 +1877,10 @@ async fn errata_pulls_triages_confirms_a_figure_and_publishes_the_correction_aft
     );
     let data = news_proof::work::read_json(&page_dir(&w).join("data.json")).unwrap();
     assert_eq!(data["points"]["dp_t30"]["value_text"], "2.1");
+    // meta.json lists the page in the corrections hub, and a later re-render keeps it listed.
+    let meta = news_proof::work::read_json(&page_dir(&w).join("meta.json")).unwrap();
+    assert!(meta["corrected_at"].is_string(), "{meta}");
+    assert_eq!(rerendered_corrected_at(&w).await, meta["corrected_at"]);
     assert_eq!(
         w.n("select count(*) from publish_outbox where op = 'put_page' and sent_at is not null")
             .await,
@@ -1989,6 +1993,55 @@ async fn errata_never_publishes_a_figure_that_changed_after_its_approval() {
         1,
         "only the edition's first publication"
     );
+    // `e`'s fix rendered a draft with `corrected_at`, but the report was refused: a later re-render
+    // must not list the page on /corrections/pages.
+    assert_eq!(rerendered_corrected_at(&w).await, Value::Null);
+    w.finish().await;
+}
+
+/// meta.json's `corrected_at` after a later re-render of the page (Reprint's), from its `page.json`.
+async fn rerendered_corrected_at(w: &World) -> Value {
+    w.tools.render_error.lock().unwrap().clear();
+    let work = Work::new(w.root.join("work"));
+    w.tools.render(&work, &w.story.to_string()).await.unwrap();
+    news_proof::work::read_json(&page_dir(w).join("meta.json")).unwrap()["corrected_at"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn errata_leaves_no_corrected_at_when_the_fix_ends_by_hand() {
+    let _one = ERRATA.lock().await;
+    let w = world().await;
+    let first = w.start("edition", json!({})).await;
+    wait_status(&w.f, first.run_id, "succeeded").await;
+    let page = w.f.scalar_str("select page_id from pages").await;
+    revise_point(&w.f, "2.1").await;
+    *REPORTS.lock().unwrap() = vec![report(
+        'e',
+        &page,
+        "figure",
+        "The figure for the latest month is out of date.",
+    )];
+    // The fix's re-render breaks, so the report goes by hand.
+    w.tools
+        .render_error
+        .lock()
+        .unwrap()
+        .insert(w.story.to_string());
+    let run = w.start("errata", json!({})).await;
+    wait_status(&w.f, run.run_id, "waiting_approval").await;
+    for g in &open_gates(&w, run.run_id).await {
+        answer(&w.ch, &run.short_id, g, Decision::Approved, None).await;
+    }
+    wait_status(&w.f, run.run_id, "succeeded").await;
+    let fix = step_output(&w, run.run_id, "fix").await;
+    assert_eq!(fix["by_hand"][0]["report_id"], rid('e'), "{fix}");
+    assert_eq!(
+        w.n("select count(*) from error_reports where status = 'open'")
+            .await,
+        1
+    );
+    assert_eq!(rerendered_corrected_at(&w).await, Value::Null);
     w.finish().await;
 }
 

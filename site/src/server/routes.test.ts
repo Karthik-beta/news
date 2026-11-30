@@ -15,6 +15,7 @@ describe("what a URL is", () => {
     ["/", "home"],
     ["/region/india", "region"],
     ["/latest", "latest"],
+    ["/corrections/pages", "corrections"],
     ["/economy", "category"],
     ["/economy/inflation", "category"],
     ["/entity/company%3Aapple", "entity"],
@@ -31,8 +32,9 @@ describe("what a URL is", () => {
   });
 
   it("routes that belong to other parts of the site pass through", () => {
-    for (const path of ["/methodology", "/report", "/feeds", "/fixtures/x", "/_astro/a.js"])
+    for (const path of ["/methodology", "/report", "/feeds", "/fixtures/x", "/_astro/a.js", "/corrections"])
       expect(match(path)).toEqual({ type: "pass" });
+    expect(match("/corrections/pages/x")).toMatchObject({ type: "reject", status: 404 });
   });
 
   it("a trailing slash answers 301 to the path without it, keeping the query", () => {
@@ -132,6 +134,7 @@ describe("the canonical cache key", () => {
   it("is the exact URL the api purges: home, every region view and every hub path", () => {
     const hubs = [
       "latest",
+      "corrections",
       "cat/economy",
       "cat/economy/inflation",
       "cat/g7",

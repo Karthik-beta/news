@@ -438,7 +438,8 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         if let Some(done) = done_pages.get(&page) {
             if done["pair"] == pair {
                 fixed.push(json!({"report_id": r.report_id, "page_id": page,
-                                  "version": done["version"], "from": from}));
+                                  "version": done["version"], "from": from,
+                                  "story": done["story"], "corrected_at": done["corrected_at"]}));
             } else {
                 by_hand.push(hand("another report's fix changed this page in this run"));
             }
@@ -498,11 +499,18 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         let mut copy = stored.copy.clone();
         let noted = errata::add_correction_note(&mut copy).map_err(step_err)?;
         work::save(&w, &s, copy, stored.flags, "save", None, cx.now).map_err(step_err)?;
-        match pipeline::render_one(cx, ctx, story).await? {
+        // meta.json's `corrected_at` lists the page on /corrections/pages. It is in page.json only for
+        // this render: publish writes it back once the report is corrected, so a refused or by-hand
+        // report never lists the page on a later re-render.
+        let corrected_at = work::timestamp(cx.now);
+        match render_corrected(cx, ctx, &w, story, &corrected_at).await? {
             Rendered::Registered(reg) => {
-                done_pages.insert(page.clone(), json!({"version": reg.version, "pair": pair}));
+                let done = json!({"version": reg.version, "pair": pair, "story": s,
+                                  "corrected_at": corrected_at});
+                done_pages.insert(page.clone(), done);
                 fixed.push(json!({"report_id": r.report_id, "page_id": page, "version": reg.version,
-                                  "from": from, "note": noted}));
+                                  "from": from, "note": noted, "story": s,
+                                  "corrected_at": corrected_at}));
             }
             Rendered::Failed(f) => by_hand.push(json!({"report_id": r.report_id, "page_id": page,
                                                          "why": "the re-rendered page failed its checks", "failures": f})),
@@ -513,6 +521,34 @@ async fn fix(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         "fixed": fixed, "by_hand": by_hand,
         "wrap": {"reports_fixed": fixed.len(), "reports_by_hand": by_hand.len()},
     })))
+}
+
+/// Render the story with `corrected_at` in its page.json, then put page.json back as it was, whatever
+/// the render did.
+async fn render_corrected(
+    cx: &StepCx,
+    ctx: &Ctx,
+    w: &work::Work,
+    story: i64,
+    corrected_at: &str,
+) -> Result<Rendered, StepError> {
+    let path = w.page(&story.to_string()).join("page.json");
+    let before = work::read_json(&path).map_err(step_err)?;
+    let mut facts = before.clone();
+    facts["corrected_at"] = json!(corrected_at);
+    work::write_atomic(&path, &work::pretty(&facts)).map_err(step_err)?;
+    let rendered = pipeline::render_one(cx, ctx, story).await;
+    work::write_atomic(&path, &work::pretty(&before)).map_err(step_err)?;
+    rendered
+}
+
+/// Keep `corrected_at` in the story's page.json once its report is corrected, so later re-renders
+/// keep the page on /corrections/pages.
+fn keep_corrected_at(ctx: &Ctx, story: &str, corrected_at: &str) -> Result<(), StepError> {
+    let path = pipeline::work(ctx).page(story).join("page.json");
+    let mut facts = work::read_json(&path).map_err(step_err)?;
+    facts["corrected_at"] = json!(corrected_at);
+    work::write_atomic(&path, &work::pretty(&facts)).map_err(step_err)
 }
 
 /// The page's change is only the approved move, `evidence.point` to `evidence.source_point`, and the
@@ -612,7 +648,7 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
     .await
     .map_err(db_err)?
     .rows_affected();
-    let fixed: Vec<(String, String, i64, Option<i32>)> = cx
+    let fixed: Vec<(String, String, i64, Option<i32>, &Value)> = cx
         .outputs
         .get("fix")
         .and_then(|o| o["fixed"].as_array())
@@ -624,13 +660,14 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
                 f["page_id"].as_str()?.to_owned(),
                 f["version"].as_i64()?,
                 f["from"].as_i64().and_then(|v| i32::try_from(v).ok()),
+                f,
             ))
         })
         .collect();
     let mut staged = 0;
     let mut corrected = 0;
     let mut refused = Vec::new();
-    for (report, page, version, from) in &fixed {
+    for (report, page, version, from, f) in &fixed {
         let mut tx = cx.db.begin().await.map_err(db_err)?;
         let row: Option<(String, String, Option<Value>, Option<Value>)> = sqlx::query_as(
             "select status, page_id, triage, evidence from error_reports where report_id = $1 for update",
@@ -712,6 +749,9 @@ async fn publish(ctx: &Ctx, cx: &StepCx) -> Result<StepOutcome, StepError> {
         .map_err(db_err)?;
         tx.commit().await.map_err(db_err)?;
         corrected += 1;
+        if let (Some(story), Some(at)) = (f["story"].as_str(), f["corrected_at"].as_str()) {
+            keep_corrected_at(ctx, story, at)?;
+        }
     }
     let (sent, dead) = if fixed.is_empty() {
         (0, 0)

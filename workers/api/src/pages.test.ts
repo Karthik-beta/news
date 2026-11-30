@@ -231,6 +231,17 @@ describe("PUT /v1/pages/{id}", () => {
     expect(h.purger.calls[1]).toContain(`${ORIGIN}/economy/inflation`);
     expectItemsValid(h.table.dump());
   });
+
+  it("a corrected version is listed in the corrections hub and /corrections/pages is purged", async () => {
+    const h = harness();
+    await put(h, await makeBundle());
+    const v2 = makeMeta({ version: 2, updated_at: "2026-11-29T10:00:00Z", corrected_at: "2026-11-29T10:00:00Z" });
+    expect((await put(h, await makeBundle(v2))).status).toBe(200);
+    const keys = h.table.dump().map((i) => `${i.PK} ${i.SK}`);
+    expect(keys).toContain("HUB#corrections 2026-11-10T12:00:00.000Z#test-page");
+    expect(h.purger.calls[1]).toContain(`${ORIGIN}/corrections/pages`);
+    expectItemsValid(h.table.dump());
+  });
 });
 
 describe("POST /v1/pages/{id}/withdraw", () => {

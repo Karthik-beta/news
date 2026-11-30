@@ -61,6 +61,15 @@ describe("production smoke test", () => {
     expect(out.join("\n")).toContain("no article to fetch");
   });
 
+  test("fails when a page sets a cookie", async () => {
+    const { fetchFn } = site({
+      "/": () => new Response("<html>home", { headers: { "set-cookie": "_ga=1; Path=/" } }),
+    });
+    const out: string[] = [];
+    expect(await smoke(O, (l) => out.push(l), fetchFn, noWait, 1)).toBe(1);
+    expect(out.join("\n")).toContain("FAIL home: / sets a cookie");
+  });
+
   test("refuses an origin that is not a bare https host", async () => {
     await expect(smoke("http://news.example.test", () => {}, site().fetchFn, noWait)).rejects.toThrow("https");
     await expect(smoke(`${O}/path`, () => {}, site().fetchFn, noWait)).rejects.toThrow("https");
