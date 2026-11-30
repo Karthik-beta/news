@@ -48,9 +48,9 @@ Shared conventions: type styles from [typography.md](typography.md), spacing ste
 ### Byline and meta (`PageMeta`)
 - Three short lines in Fira 13.5, ink-2, 3px apart:
   1. "Built with Claude (AI) · Automated checks · Run by Karthik" (Karthik links to the author's site; the line links to the methodology page).
-  2. "Data as of 1 November 2024." plus the fiscal period note when useful.
+  2. "Data as of 1 November 2024." (the latest retrieval of the sources the page cites) plus the fiscal period note when useful. No cited source: no date; the line stays only for a fiscal note.
   3. Categories, entity and region as plain text links, 14px apart.
-- When updated: a fourth line, "Updated on 3 December 2024", in ink, linking to the change note in the sources panel.
+- When updated: a fourth line, "Updated on 3 December 2024", in ink, linking to the change note in the sources panel; plain text when the page has no change note.
 
 ### Disclaimer (`Disclaimer`)
 - "Not investment advice." or "Not medical advice." in Fira 13, ink-3, at the end of the sources panel. Never a banner or a box.
