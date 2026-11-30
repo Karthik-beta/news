@@ -5,7 +5,7 @@ use super::fixture::Fixture;
 use news_core::job::{ErrorClass, JobFailure};
 use news_dispatch::queue::{self, NewJob};
 use news_dispatch::schedule;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -505,6 +505,58 @@ async fn permanent_classes_go_straight_to_the_dead_list_and_retry_brings_them_ba
     let id_s = c.jobs[0].job_id.to_string();
     let (env, code, _, _) = f.call(&["jobs", "retry", &id_s]);
     assert_eq!((code, env["error"]["code"].as_str()), (4, Some("conflict")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn retry_by_class_takes_every_dead_job_salvage_would() {
+    // Dead is Salvage's definition: discarded, or cancelled after a failure, and in no live run.
+    let f = Fixture::migrated().await;
+    let live = uuid::Uuid::new_v4();
+    sqlx::query(
+        "insert into runs (run_id, short_id, preset, args, heavy, origin, settings_version, status, config, budget,
+                           started_at, last_seen_at)
+         values ($1, 'r_live1', 'salvage', '{}', false, 'board', 1, 'running', '{}', '{}', now(), now())",
+    )
+    .bind(live)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let job = |state: &'static str,
+               class: Option<&'static str>,
+               errors: Value,
+               run: Option<uuid::Uuid>| {
+        let pool = f.pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "insert into jobs (kind, pool, state, error_class, errors, run_id, finished_at)
+                 values ('doc.fetch', 'net', $1, $2, $3, $4, now()) returning job_id",
+            )
+            .bind(state)
+            .bind(class)
+            .bind(errors)
+            .bind(run)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let failed = json!([{"class": "transient", "message": "db busy"}]);
+    let discarded = job("discarded", Some("transient"), failed.clone(), None).await;
+    // A Salvage re-run clears `error_class`: its cancel, or the discard of a leftover at the run's end,
+    // leaves only the error list.
+    let cancelled_after_failure = job("cancelled", None, failed.clone(), None).await;
+    let leftover = job("discarded", None, failed.clone(), None).await;
+    job("cancelled", Some("transient"), json!([]), None).await;
+    job("discarded", Some("transient"), failed.clone(), Some(live)).await;
+    job("discarded", Some("invalid_data"), failed, None).await;
+
+    let (env, code, _, _) = f.call(&["jobs", "retry", "--class", "transient"]);
+    assert_eq!(code, 0, "{env}");
+    assert_eq!(
+        env["data"]["requeued"],
+        json!([discarded, cancelled_after_failure, leftover])
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -182,27 +182,24 @@ async fn dead(cx: &StepCx) -> Result<StepOutcome, StepError> {
         c.parse::<ErrorClass>()
             .map_err(|e| fail(ErrorClass::InvalidData, e))?;
     }
-    let rows: Vec<DeadRow> = sqlx::query_as(
-        "select j.job_id, j.kind, coalesce(j.error_class, j.errors -> 0 ->> 'class', 'unknown') as error_class,
-                j.args,
-                left(regexp_replace(lower(coalesce(j.errors -> 0 ->> 'message', '')), '[0-9]+', '#', 'g'), 120)
+    let rows: Vec<DeadRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "select jobs.job_id, jobs.kind,
+                coalesce(jobs.error_class, jobs.errors -> 0 ->> 'class', 'unknown') as error_class, jobs.args,
+                left(regexp_replace(lower(coalesce(jobs.errors -> 0 ->> 'message', '')), '[0-9]+', '#', 'g'), 120)
                   as fingerprint,
                 -- A page job (A1 `write:`, A2 `repair:`) is superseded by any later completed one of its story.
-                case when j.kind in ('ai.write', 'ai.repair') and j.item_ref is not null
+                case when jobs.kind in ('ai.write', 'ai.repair') and jobs.item_ref is not null
                   then exists (select 1 from jobs l where l.kind in ('ai.write', 'ai.repair')
-                                 and l.item_ref = j.item_ref and l.job_id > j.job_id and l.state = 'completed')
-                  else exists (select 1 from jobs l where l.unique_key = j.unique_key and l.job_id > j.job_id
+                                 and l.item_ref = jobs.item_ref and l.job_id > jobs.job_id and l.state = 'completed')
+                  else exists (select 1 from jobs l where l.unique_key = jobs.unique_key and l.job_id > jobs.job_id
                                  and l.state = 'completed')
                 end as superseded
-           from jobs j
-          -- Dead: discarded, or cancelled after a failure (a re-run Salvage moved in, then cancelled).
-          where (j.state = 'discarded' or (j.state = 'cancelled' and jsonb_array_length(j.errors) > 0))
-            and ($1::text is null or coalesce(j.error_class, j.errors -> 0 ->> 'class') = $1)
-            and ($2::text is null or j.finished_at >= $2::text::date)
-            and not exists (select 1 from runs r where r.run_id = j.run_id
-                              and r.status not in ('succeeded', 'failed', 'cancelled', 'skipped'))
-          order by j.job_id",
-    )
+           from jobs
+          where {}
+            and ($2::text is null or jobs.finished_at >= $2::text::date)
+          order by jobs.job_id",
+        queue::DEAD_JOB
+    )))
     .bind(class)
     .bind(cx.args["since"].as_str().filter(|s| !s.is_empty()))
     .fetch_all(&cx.db)
