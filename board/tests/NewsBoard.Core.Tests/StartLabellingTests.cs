@@ -23,7 +23,7 @@ public sealed class StartLabellingTests
         Assert.Equal(11, presets!.Items.Count);
         Assert.Equal(120, presets.Items[0].Args[0].DefaultValue.GetInt32());
 
-        Assert.Equal(3, OkReplies("eval.items").Count(d => d.Deserialize(StartLabellingJson.Default.EvalItemsData) is not null));
+        Assert.Equal(4, OkReplies("eval.items").Count(d => d.Deserialize(StartLabellingJson.Default.EvalItemsData) is not null));
         Assert.Equal(2, OkReplies("eval.label").Count(d => d.Deserialize(StartLabellingJson.Default.EvalLabelData) is not null));
     }
 
