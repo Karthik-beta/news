@@ -51,7 +51,10 @@ public sealed class CredentialsTests
         await screen.RefreshAsync(Ct);
 
         Assert.Equal("Last used, last accepted and the last refusal are recorded only since the service started.", screen.UsageNote);
-        Assert.Equal(("15:10", "02:44", "Last refusal: http_401"), (screen.Rows[0].LastUsed, screen.Rows[0].LastAccepted, screen.Rows[0].LastError));
+        Assert.Equal(("15:10", "02:44", "Refused 15:10: unauthorised (HTTP 401)"), (screen.Rows[0].LastUsed, screen.Rows[0].LastAccepted, screen.Rows[0].LastError));
+        Assert.Equal("forbidden (HTTP 403)", CredentialsViewModel.RefusalWords("http_403"));
+        Assert.Equal("HTTP 418", CredentialsViewModel.RefusalWords("http_418"));
+        Assert.Equal("dns failed", CredentialsViewModel.RefusalWords("dns_failed"));
         Assert.Equal(("15:35", "15:35", ""), (screen.Rows[1].LastUsed, screen.Rows[1].LastAccepted, screen.Rows[1].LastError));
 
         // Not set: nothing to say about use.

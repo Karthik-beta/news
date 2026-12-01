@@ -100,6 +100,80 @@
       }
     },
     {
+      "name": "recent_with_a_failure",
+      "note": "The same afternoon with the open Flash failure from status's problems.failed_runs; the fake Bureau's failures scenario answers with it.",
+      "request": {
+        "v": 1,
+        "id": "b-2105",
+        "cmd": "run.list",
+        "args": {
+          "limit": 4
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2105",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+                "short_id": "r_f4v8",
+                "preset": "frontpage",
+                "status": "waiting_approval",
+                "origin": "board",
+                "created_at": "2026-12-01T08:40:10.500100Z",
+                "started_at": "2026-12-01T08:40:10.600200Z",
+                "finished_at": null,
+                "headline": "Frontpage r_f4v8 waits for your approval",
+                "tokens": 171000
+              },
+              {
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "preset": "edition",
+                "status": "running",
+                "origin": "schedule",
+                "created_at": "2026-12-01T06:00:00.000000Z",
+                "started_at": "2026-12-01T06:00:04.120311Z",
+                "finished_at": null,
+                "headline": "Edition r_a7k2 is writing pages (41 of 120)",
+                "tokens": 2061000
+              },
+              {
+                "run_id": "9bf31c7f-f035-4e1c-a8d2-4b6f0c3e7a97",
+                "short_id": "r_z3t6",
+                "preset": "flash",
+                "status": "failed",
+                "origin": "schedule",
+                "created_at": "2026-11-30T21:00:00.000000Z",
+                "started_at": "2026-11-30T21:00:02.000000Z",
+                "finished_at": "2026-11-30T21:14:55.000000Z",
+                "headline": "Flash r_z3t6 failed: source sec-edgar returned 429 for 3 attempts",
+                "tokens": 0
+              },
+              {
+                "run_id": "1679091c-5a88-4faf-b5b6-3d9e0a7c4f75",
+                "short_id": "r_s2p7",
+                "preset": "salvage",
+                "status": "succeeded",
+                "origin": "board",
+                "created_at": "2026-11-29T20:02:11.000000Z",
+                "started_at": "2026-11-29T20:02:12.000000Z",
+                "finished_at": "2026-11-29T20:31:40.000000Z",
+                "headline": "Salvage r_s2p7 re-ran 14 dead jobs",
+                "tokens": 508000
+              }
+            ],
+            "next_cursor": "2026-11-29T20:02:11.000000Z|1679091c"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
       "name": "limit_out_of_range",
       "note": "The frame layer rejects args that break the command's input schema before any handler runs.",
       "request_invalid": true,

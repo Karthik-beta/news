@@ -179,6 +179,57 @@
       }
     },
     {
+      "name": "nothing_left_anywhere",
+      "note": "Every set labelled to its target: the fake Bureau's quiet scenario answers with it, whichever set Board opens.",
+      "request": {
+        "v": 1,
+        "id": "b-4307",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "judge",
+          "judge": "wrong_direction"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4307",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "judge",
+            "judge": "wrong_direction",
+            "items": [],
+            "judges": [
+              {
+                "id": "wrong_direction",
+                "name": "Wrong direction",
+                "question": "Does the copy say a figure rose when the data shows it fell, or the reverse?",
+                "labelled": 50,
+                "waiting": 0,
+                "target": 50
+              },
+              {
+                "id": "unsupported_claim",
+                "name": "Unsupported claim",
+                "question": "Does the copy claim something its sources do not support?",
+                "labelled": 50,
+                "waiting": 0,
+                "target": 50
+              }
+            ],
+            "pairs": {
+              "labelled": 60,
+              "waiting": 0,
+              "target": 60
+            },
+            "text": "Wrong direction: 50 of 50 labelled."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
       "name": "no_such_judge",
       "request_invalid": true,
       "request": {

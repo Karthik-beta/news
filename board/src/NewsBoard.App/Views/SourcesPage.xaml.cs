@@ -13,7 +13,11 @@ public sealed partial class SourceRows : ObservableCollection<SourceRow>;
 public sealed partial class SourcesPage
 {
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
-    public SourcesPage() => InitializeComponent();
+    public SourcesPage()
+    {
+        InitializeComponent();
+        Sideways.Freeze(TableScroller, PaperSwatch.Fill);
+    }
 
     /// <summary>The Sources view model.</summary>
     public SourcesViewModel ViewModel { get; private set; } = null!;
@@ -54,5 +58,7 @@ public sealed partial class SourcesPage
         {
             Rows.Add(row);
         }
+
+        Sideways.Place(TableScroller, PaperSwatch.Fill);
     }
 }

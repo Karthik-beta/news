@@ -18,14 +18,9 @@
       <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}" />
     </Style>
     <!-- board.row-dense rows with a hairline under each, no rounded inset. -->
-    <Style x:Key="RunsRowStyle" BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+    <Style x:Key="RunsRowStyle" BasedOn="{StaticResource NewsTableRowStyle}" TargetType="ListViewItem">
       <Setter Property="Height" Value="{StaticResource NewsBoardRowDense}" />
       <Setter Property="MinHeight" Value="{StaticResource NewsBoardRowDense}" />
-      <Setter Property="Margin" Value="0" />
-      <Setter Property="Padding" Value="0" />
-      <Setter Property="CornerRadius" Value="{StaticResource NewsRadiusNone}" />
-      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-      <Setter Property="VerticalContentAlignment" Value="Stretch" />
     </Style>
     <!-- A chosen item in a row of choices: words, a 2 epx ink underline and Fira Sans 600 when chosen (set in
          ShowTab, which also tells UI Automation through ItemStatus); never a filled segmented control. Based on the
@@ -68,17 +63,24 @@
       <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
     </StackPanel>
 
-    <StackPanel Spacing="4">
+    <!-- Every screen's heading row: the heading, and Refresh at its right. -->
+    <Grid RowSpacing="4">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
       <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Runs" />
-      <StackPanel Orientation="Horizontal" Spacing="16">
-        <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ZoneLine, Mode=OneWay}" />
-        <Button Click="OnRefresh" Content="Refresh" />
-      </StackPanel>
-    </StackPanel>
+      <Button Grid.Column="1" VerticalAlignment="Center" AutomationProperties.Name="Refresh the runs" Click="OnRefresh" Content="Refresh" />
+      <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ZoneLine, Mode=OneWay}" />
+    </Grid>
 
     <Grid Grid.Row="1">
       <Grid.ColumnDefinitions>
-        <ColumnDefinition x:Name="ListColumn" Width="400" />
+        <ColumnDefinition x:Name="ListColumn" Width="464" />
         <ColumnDefinition Width="Auto" />
         <ColumnDefinition x:Name="DetailColumn" Width="*" />
       </Grid.ColumnDefinitions>
@@ -91,24 +93,27 @@
           <RowDefinition Height="*" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Grid Padding="8,0,8,4" ColumnSpacing="16">
+        <!-- Header and rows share these columns. A figure never ends in an ellipsis: Took and Tokens show only when the
+             list fills the sheet, and otherwise move to the detail's Figures line (ShowFigures). -->
+        <Grid x:Name="ListHeader" Padding="8,0,8,4">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="5*" />
-            <ColumnDefinition Width="4*" />
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="3*" />
-            <ColumnDefinition Width="5*" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="128" />
+            <ColumnDefinition Width="104" />
+            <ColumnDefinition Width="112" />
+            <ColumnDefinition Width="172" />
           </Grid.ColumnDefinitions>
           <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Run" />
-          <TextBlock Grid.Column="1" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Started" />
+          <TextBlock Grid.Column="1" Margin="16,0,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Started" />
           <TextBlock Grid.Column="2" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Took" />
           <TextBlock Grid.Column="3" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Tokens" />
-          <TextBlock Grid.Column="4" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Result" />
+          <TextBlock Grid.Column="4" Margin="16,0,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Result" />
         </Grid>
         <Border Grid.Row="1" Height="{StaticResource NewsBorderHairline}" Background="{ThemeResource NewsInkBrush}" />
         <ListView
           x:Name="RunList"
           Grid.Row="2"
+          ContainerContentChanging="OnRunContainer"
           IsItemClickEnabled="True"
           ItemClick="OnRunClick"
           ItemContainerStyle="{StaticResource RunsRowStyle}"
@@ -120,20 +125,20 @@
           </ListView.ItemContainerTransitions>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="shell:RunRow">
-              <Grid Padding="8,0,8,0" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="16">
+              <Grid Padding="8,0,8,0" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="5*" />
-                  <ColumnDefinition Width="4*" />
-                  <ColumnDefinition Width="3*" />
-                  <ColumnDefinition Width="3*" />
-                  <ColumnDefinition Width="5*" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="128" />
+                  <ColumnDefinition Width="104" />
+                  <ColumnDefinition Width="112" />
+                  <ColumnDefinition Width="172" />
                 </Grid.ColumnDefinitions>
                 <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Run, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" />
+                <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" />
+                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" />
+                <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" />
+                <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" />
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
@@ -159,6 +164,7 @@
           <Button x:Name="BackButton" Click="OnBack" Content="Back to runs" Visibility="Collapsed" />
           <TextBlock Style="{StaticResource SubtitleTextBlockStyle}" Text="{x:Bind ViewModel.Heading, Mode=OneWay}" TextWrapping="Wrap" />
           <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Meta, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Figures, Mode=OneWay}" TextWrapping="Wrap" />
           <!-- A failure: bold ink under a 2 epx ink left rule, with Copy. Never crimson. -->
           <Border Padding="12,0,0,0" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="2,0,0,0" Visibility="{x:Bind ViewModel.HasFailure, Mode=OneWay}">
             <StackPanel Spacing="8">

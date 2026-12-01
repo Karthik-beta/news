@@ -3,6 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:s="using:NewsBoard.Core.Shell"
+  xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <!-- design/board.md W12: sections under 2 epx ink rules, rows under hairlines, no cards. Sections are a SelectorBar.
        Save (the one primary button) shows at the right of the heading when something changed and is H tier: its
@@ -15,14 +16,21 @@
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-          <Button AutomationProperties.Name="Reload settings from the service" Click="{x:Bind ViewModel.Reload}" Content="Reload" IsEnabled="{x:Bind ViewModel.CanReload, Mode=OneWay}" />
+        <!-- Every screen's heading row: Refresh at its right (here after Save, the one primary button). -->
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
           <Button AutomationProperties.Name="{x:Bind ViewModel.SaveName, Mode=OneWay}" Click="{x:Bind ViewModel.Save}" Content="Save" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.HasChanges, Mode=OneWay}" />
+          <Button AutomationProperties.Name="Refresh settings from the service" Click="{x:Bind ViewModel.Reload}" Content="Refresh" IsEnabled="{x:Bind ViewModel.CanReload, Mode=OneWay}" />
         </StackPanel>
       </Grid>
-      <!-- The answer sits under the controls it came from; a refusal is bold ink in words, never crimson. -->
-      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Answer, Mode=OneWay}" TextWrapping="Wrap" />
-      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" />
+      <!-- Swatches: the faces Choices.Mark sets, read through typed properties (Native AOT cannot cast a resource lookup). -->
+      <StackPanel Visibility="Collapsed">
+        <TextBlock x:Name="Sans400Swatch" FontFamily="{StaticResource NewsFontSans400}" />
+        <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
+      </StackPanel>
+      <!-- The answer sits under the controls it came from; a refusal is bold ink in words, never crimson. Each takes
+           room only when it has words. -->
+      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Answer, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Answer), Mode=OneWay}" />
+      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Refusal), Mode=OneWay}" />
 
       <SelectorBar x:Name="Sections" Margin="0,8,0,0" SelectionChanged="OnSectionChanged">
         <SelectorBarItem Tag="appearance" Text="Appearance" />

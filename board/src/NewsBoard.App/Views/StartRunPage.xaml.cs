@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 using NewsBoard.Core.Shell;
 
@@ -22,6 +23,13 @@ public sealed partial class FormQuestions : ObservableCollection<FormQuestion>;
 /// <summary>Each preset, what it does, its due and heavy markers, and its form.</summary>
 public sealed partial class StartRunPage
 {
+    // design/board.md "Screen layouts": the sheet is 931, 1271 and 1751 epx at 1100, 1440 and 1920 windows.
+    private const double MediumSheet = 1100;
+    private const double WideSheet = 1500;
+
+    // Whether a preset's form is open in the stacked layout (below 960 epx), where it replaces the list.
+    private bool _drilled;
+
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
     public StartRunPage() => InitializeComponent();
 
@@ -63,6 +71,57 @@ public sealed partial class StartRunPage
         {
             ViewModel.Select(row);
         }
+    }
+
+    // A click (or Enter) on a preset opens its form; in the stacked layout that drills in.
+    private void OnPresetClick(object sender, ItemClickEventArgs e)
+    {
+        _drilled = true;
+        Layout();
+    }
+
+    private void OnBack(object sender, RoutedEventArgs e) => Back();
+
+    // Esc first leaves a text field (the keyboard map); only then does it go back.
+    private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        args.Handled = FocusManager.GetFocusedElement(XamlRoot) is not TextBox && Back();
+
+    private bool Back()
+    {
+        if (BackButton.Visibility != Visibility.Visible)
+        {
+            return false;
+        }
+
+        _drilled = false;
+        Layout();
+        PresetList.Focus(FocusState.Programmatic);
+        return true;
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Layout();
+
+    // design/board.md "Screen layouts": presets 320, 360 and 400 beside the form at 1100, 1440 and 1920; below 960 epx
+    // the presets fill the sheet and the form replaces them once one is opened.
+    private void Layout()
+    {
+        if (XamlRoot is null)
+        {
+            return;
+        }
+
+        var stacked = XamlRoot.Size.Width < (double)Application.Current.Resources["NewsBoardStackBelow"];
+        var star = new GridLength(1, GridUnitType.Star);
+        var width = ActualWidth;
+        ListColumn.Width = stacked
+            ? (_drilled ? new GridLength(0) : star)
+            : new GridLength(width < MediumSheet ? 320 : width < WideSheet ? 360 : 400);
+        FormColumn.Width = stacked && !_drilled ? new GridLength(0) : star;
+        PresetList.Visibility = stacked && _drilled ? Visibility.Collapsed : Visibility.Visible;
+        PresetList.BorderThickness = stacked ? default : new Thickness(0, 0, (double)Application.Current.Resources["NewsBorderHairline"], 0);
+        FormPane.Visibility = stacked && !_drilled ? Visibility.Collapsed : Visibility.Visible;
+        FormPane.Padding = new Thickness(stacked ? 0 : (double)Application.Current.Resources["NewsSpace7"], 0, 0, 0);
+        BackButton.Visibility = stacked && _drilled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnStart(object sender, RoutedEventArgs e) => _ = ViewModel.StartAsync();

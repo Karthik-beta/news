@@ -209,7 +209,7 @@ When Windows' "Animation effects" is off (`UISettings.AnimationsEnabled == false
 - A count follows its item at the right edge in ink figures, never in a chip: "Desk 8" (open Needs you items), "Credentials 2" (credentials to fix). Tooltips say it in words ("8 items need you").
 - The indicator keeps Fluent's shape (a 3 × 16 epx bar in Left mode, an underline in Top mode); a square 2 epx rule would need a copy of a private template. Its colour carries the News rule.
 - **To confirm in spike:** a `NavigationViewItem` with no icon in Left mode does not keep an empty 48 epx icon column (spike item 1). Fallback: set the icon column to 0 through the `NavigationViewItemPresenter` resources, not a template copy.
-- **Below 960 epx** (`board.stack-below`) the pane becomes `Top`: the same words with the crimson underline, overflow into "More".
+- **Below 960 epx** (`board.stack-below`) the pane becomes `Top`: the same words with the crimson underline; the upkeep group goes under "More", which carries the indicator while one of its screens is open (V4).
 
 ## Numbers, dates and times (W13)
 
@@ -280,6 +280,19 @@ The Desk is the default screen and opens at start. Top to bottom:
 - **D8** Below a 640 epx window height (the 720 × 480 minimum) the Today band folds into one spend line ("AI tokens today 1,840,000, no daily cap"; the strip goes, the inbox carries its runs) and the Next line keeps only its buttons, so at least three inbox rows stay in view; CI fails otherwise. Strip labels go only where they fit whole: inside a running bar (paper on ink) ending before Now, or in free space beside their mark on its side of Now; otherwise they are left out. Nothing covers a mark. An hour label next to Now is left out. The spend meter shows only when a cap is set and the figure known.
 - **D9** The state banner is a docked grid in the InfoBar's place (wash, 2 epx ink top rule, radius 0, title and reason in ink, one standard button: Copy), because Fluent's InfoBar template keeps its rounded border. The Fixture build says "Fixture data, not the Bureau:" before the title-bar status words instead of a second bar (ADR 0019 §6.5's permanent notice, moved), so banner and status never disagree and the minimum window keeps its height.
 
+**Visual fix round, 1 Dec 2026, decisions V1–V11** (from the CI screenshot review of PR #173; each can be overruled by id):
+- **V1** Runs never ends a figure in an ellipsis. Beside the detail the list is 464, 500 and 560 epx (sheet under 1100, under 1500, wider) and shows Run, Started and Result; Took and Tokens show only when the list fills the sheet (stacked), and otherwise sit in the detail as "Took 2 h 59 min, 2,061,000 AI tokens" under the meta line. Only the Run name may end in an ellipsis, as a last resort.
+- **V2** Runs opens a run on its first load: the newest failed run in the list, else the newest run, so the detail is never an empty pane. The fake Bureau's `failures` scenario lists and shows the Desk's failed Flash `r_z3t6` (fixtures `run.list` `recent_with_a_failure`, `run.show` `failed_flash`).
+- **V3** Tables (Credentials, Sources, Runs): the header and the item template have the same column definitions, and rows stretch to the header's width (`NewsTableRowStyle`: no inset margin, radius 0). Text columns wrap; figure and date columns are fixed and wide enough for a whole "12 Nov 16:02". A table wider than its pane scrolls sideways in its own area with the first column fixed (Credentials from 840 epx, Sources from 872). Sources' Health is the star column, and Turn on or off and Probe sit in the source's own cell, so they stay in view.
+- **V4** Top navigation (below 960 epx) keeps the daily screens in view: the upkeep group moves under a "More" item after them (a hierarchical item that opens a menu and is never a screen), and while an upkeep screen is open the crimson indicator sits on "More". In Left mode the group is back at the pane's foot.
+- **V5** An empty Usage window is one plain line, "No AI calls recorded in the last 7 days." (the reply's window), with no figures, chart or tables. With no daily cap the chart's takeaway is the busiest day ("Tue 1 Dec counted the most tokens: 2,232,000"), which is then the one highlight.
+- **V6** Refresh is called "Refresh" and sits at the right of the heading row on every screen that has one (Runs, Docker, Settings; on Settings after Save).
+- **V7** At the 720 × 480 minimum, every list screen keeps at least three whole rows of its first list in view (all of them when it has fewer): Runs, Start a run, Sources, Home versions, Credentials and Docker, besides the Desk's inbox (D8). Usage opens with its chart, so it is not checked. CI fails otherwise.
+- **V8** A row of choices is Fluent's `SelectorBar` with its item retemplated in `NewsStyles.xaml`: the words, and a 2 epx ink underline with Fira Sans 600 on the chosen one (`Choices.Mark`). No pill, no fill.
+- **V9** A credential's last refusal is in words under its name, in bold ink: "Refused 1 Dec 09:40: unauthorised (HTTP 401)" (the time is when it was last sent). Codes without words show as "HTTP 418"; others with spaces for underscores.
+- **V10** Start a run stacks below 960 epx like the other two-pane screens: the presets fill the sheet, a preset opens its form with "Back to presets" (Esc and Alt+Left; Esc leaves a text field first). Start and Queue sit under the form's scrolling area, so they are always in view. The chosen preset has the 2 epx ink rule at its left edge, full width, radius 0.
+- **V11** Lines with no words take no room (answers, refusals, empty notes), and an empty list says so once, in its own place (Home versions drops the service's matching summary). Docker's note wraps under its container's name instead of having a column, so no width drops it.
+
 ### Screen layouts at 1100, 1440 and 1920 epx
 
 Widths are window widths. The pane takes 168 and the sheet edge 1, so the sheet is 931, 1271 and 1751 epx wide. Sheet gutters are `space.7` (24) at 1100 and `layout.gutter-desktop` (32) from 1440. Single-column screens cap their content at `layout.container` (1120); reading columns and forms at `layout.article` (720).
@@ -290,9 +303,9 @@ Widths are window widths. The pane takes 168 and the sheet edge 1, so the sheet 
 | **Desk: inbox** | 320 | 360 | 400 (28% of the sheet, clamped 320–400) |
 | **Desk: gate detail** | 611 wide: the decision column sits **above** the stage (heading, hash, buttons first, so Approve is in view without scrolling); preview Phone width by default; P hides the inbox and gives the stage the full 931 | Stage and decision column side by side, decision column 300; preview Phone by default | Decision column 320; stage ~1030, preview Desktop (1440 page scaled to fit) by default |
 | **Desk: run and errata detail** | Fills 611 | Text capped at 720; the step timeline fills the pane | Same; timeline fills up to 1120 |
-| **Runs** | List 400 (dense table: Run, Started, Took, Result, Tokens) and detail 531 | List 480, detail 791 | List 560, detail 1191 (text at 720) |
+| **Runs** | List 464 (dense table: Run, Started, Result; Took and Tokens in the detail, V1) and detail 467 | List 500, detail 771 | List 560, detail 1191 (text at 720) |
 | **Start a run** | Presets 320 (rows grow to show the whole description; 11 presets need no virtualizing), form 611 (fields at most 560) | Presets 360, form capped at 560 | Presets 400, form capped at 560 |
-| **Sources** | One table, sheet width; Health wraps | Table at 1120 | Table at 1120, left-aligned to the gutter |
+| **Sources** | One table, sheet width; Health is the star column and wraps (V3) | Table at 1120 | Table at 1120, left-aligned to the gutter |
 | **Usage** | Figures row (3 figures), chart full width, then By preset, By model, By step stacked | Figures, chart (at most 900), the tables two side by side | Same as 1440, at 1120 |
 | **Labelling** | One item, column 720 | 720 | 720 |
 | **Home versions** | Table, at most 900 | 900 | 900 |

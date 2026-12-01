@@ -172,6 +172,7 @@ public sealed partial class RunsViewModel : ObservableObject
         ShownRun = "";
         Heading = "";
         Meta = "Choose a run to see its steps, log and Wrap.";
+        Figures = "";
         FailureReason = "";
         WrapText = "";
         WrapFacts = "";
@@ -230,6 +231,10 @@ public sealed partial class RunsViewModel : ObservableObject
     /// <summary>The service's code-rendered sentence about the run, a hint when none is open, or why it could not be read.</summary>
     [ObservableProperty]
     public partial string Meta { get; private set; }
+
+    /// <summary>"Took 2 h 59 min, 2,061,000 AI tokens": the list's figures, which a narrow list leaves out.</summary>
+    [ObservableProperty]
+    public partial string Figures { get; private set; }
 
     /// <summary>Whether the run failed with a reason.</summary>
     [ObservableProperty]
@@ -298,6 +303,15 @@ public sealed partial class RunsViewModel : ObservableObject
             await OpenAsync(OpenRun, cancellationToken);
         }
     }
+
+    /// <summary>
+    /// Opens a run when none is open: the newest failed run in the list, else the newest run (design/board.md V2).
+    /// The page calls it after its first refresh, so the detail never starts empty while runs exist.
+    /// </summary>
+    public Task OpenFirstAsync(CancellationToken cancellationToken = default) =>
+        OpenRun.Length > 0 || Runs.Count == 0
+            ? Task.CompletedTask
+            : OpenAsync((Runs.FirstOrDefault(r => r.ResultStrong.Length > 0) ?? Runs[0]).Id, cancellationToken);
 
     /// <summary>Adds the next older page of runs.</summary>
     public async Task LoadOlderAsync(CancellationToken cancellationToken = default)
@@ -459,6 +473,9 @@ public sealed partial class RunsViewModel : ObservableObject
         ShownRun = Text(run, "short_id");
         Heading = Text(run, "preset_name") + " " + ShownRun;
         Meta = Text(data, "text");
+        Figures = Runs.FirstOrDefault(r => r.Id == ShownRun) is { Took.Length: > 0 } row
+            ? "Took " + row.Took + (row.Tokens.Length > 0 ? ", " + row.Tokens + " AI tokens" : "")
+            : "";
         CanCancel = status is not ("succeeded" or "failed" or "cancelled" or "skipped");
 
         Steps.Clear();
@@ -556,6 +573,7 @@ public sealed partial class RunsViewModel : ObservableObject
         ShownRun = "";
         Heading = "";
         Meta = why;
+        Figures = "";
         HasFailure = false;
         FailureReason = "";
         CanCancel = false;

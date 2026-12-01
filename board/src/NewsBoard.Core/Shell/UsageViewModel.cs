@@ -21,7 +21,7 @@ public sealed partial class UsageBar : ObservableObject
         ValueText = NewsFormat.Whole(counted);
         IsHighlight = highlight;
         HasCap = cap > 0;
-        Description = day + ": " + ValueText + " tokens counted" + (highlight ? ", at least 90% of the daily cap" : "");
+        Description = day + ": " + ValueText + " tokens counted" + (!highlight ? "" : cap > 0 ? ", at least 90% of the daily cap" : ", the most in the window");
     }
 
     /// <summary><c>Tue 1 Dec</c>.</summary>
@@ -115,6 +115,7 @@ public sealed partial class UsageViewModel : ObservableObject
         ChartTitle = "";
         ChartSubtitle = "";
         ChartSource = "";
+        EmptyLine = "";
         Refusal = "";
     }
 
@@ -178,6 +179,14 @@ public sealed partial class UsageViewModel : ObservableObject
     [ObservableProperty]
     public partial string Refusal { get; private set; }
 
+    /// <summary>Whether the window has any AI calls: the figures, chart and tables show only then.</summary>
+    [ObservableProperty]
+    public partial bool HasCalls { get; private set; }
+
+    /// <summary>"No AI calls recorded in the last 7 days." when the window is empty; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string EmptyLine { get; private set; }
+
     /// <summary>The page reports the width of the bar area; bars are re-placed to fit.</summary>
     public void SetPlotWidth(double width)
     {
@@ -217,25 +226,34 @@ public sealed partial class UsageViewModel : ObservableObject
         var scale = Math.Max(cap, data.Items.Select(d => d.TokensCounted).DefaultIfEmpty(0).Max());
         var near = data.Items.Count(d => cap > 0 && d.TokensCounted * 100 >= cap * NearCapPercent);
 
+        // Without a cap the takeaway is the busiest day, which is then the one highlight (charts.md, R14).
+        var peak = cap == 0 ? data.Items.OrderByDescending(d => d.TokensCounted).ThenBy(d => d.Day, StringComparer.Ordinal).FirstOrDefault() : null;
+        string Label(UsageDay d) => DateOnly.ParseExact(d.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("ddd d MMM", NewsFormat.Culture);
+
         // The contract says oldest first, but its fixture lists the newest day first; a chart reads left to right in time.
         Bars = data.Items
             .OrderBy(d => d.Day, StringComparer.Ordinal)
             .Select(d => new UsageBar(
-                DateOnly.ParseExact(d.Day, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("ddd d MMM", NewsFormat.Culture),
+                Label(d),
                 d.TokensCounted,
                 cap,
                 scale,
-                cap > 0 && d.TokensCounted * 100 >= cap * NearCapPercent))
+                cap > 0 ? d.TokensCounted * 100 >= cap * NearCapPercent : ReferenceEquals(d, peak)))
             .ToList();
         SetPlotWidth(_plotWidth);
 
+        // Nothing to chart: one plain line instead of an empty chart and empty tables (design/board.md V5).
+        HasCalls = data.Totals.Calls > 0;
+        var window = NewsFormat.Whole(data.Days) + (data.Days == 1 ? " day" : " days");
+        EmptyLine = HasCalls ? "" : "No AI calls recorded in the last " + window + ".";
+
         var days = NewsFormat.Whole(data.Items.Count);
-        ChartTitle = cap == 0
-            ? "Tokens counted per day, with no daily cap set"
+        ChartTitle = peak is not null
+            ? Label(peak) + " counted the most tokens: " + NewsFormat.Whole(peak.TokensCounted)
             : near == 0
                 ? "No day used 90% of the daily token cap"
                 : NewsFormat.Whole(near) + " of " + days + " days used at least 90% of the daily token cap";
-        ChartSubtitle = "Tokens counted per day over the last " + days + " days. Input, output and cache writes count; cache reads do not."
+        ChartSubtitle = "Tokens counted per day over the last " + window + ". Input, output and cache writes count; cache reads do not."
             + (cap > 0 ? " The line marks the daily cap of " + NewsFormat.Whole(cap) + "." : "");
         ChartSource = "Source: Bureau's AI call log";
         CapLine = (cap > 0 ? "Daily cap " + NewsFormat.Whole(cap) + " tokens" : "No daily cap is set")

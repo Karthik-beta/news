@@ -13,6 +13,13 @@ namespace NewsBoard.Desktop;
 /// <summary>The shell: title bar, navigation pane, state banner and the sheet every screen sits on.</summary>
 public sealed partial class MainWindow : Window
 {
+    // Every screen's navigation item, wherever the pane mode has put it.
+    private readonly Dictionary<Screen, NavigationViewItem> _items = [];
+
+    // Top mode's "More": the upkeep group, so the daily screens stay in view and, while an upkeep screen is open, the
+    // current-screen indicator sits on "More" (design/board.md V4). It opens a menu; it is never a screen.
+    private readonly NavigationViewItem _more = new() { Content = "More", SelectsOnInvoked = false };
+
     private Screen? _current;
 
     /// <summary>Builds the window around <paramref name="shell"/>.</summary>
@@ -42,6 +49,7 @@ public sealed partial class MainWindow : Window
         foreach (var screen in Screens.All)
         {
             var item = new NavigationViewItem { Content = screen.Title, Tag = screen.Screen };
+            _items[screen.Screen] = item;
             (screen.Upkeep ? Nav.FooterMenuItems : Nav.MenuItems).Add(item);
         }
 
@@ -161,9 +169,7 @@ public sealed partial class MainWindow : Window
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
         }
 
-        Nav.SelectedItem = Nav.MenuItems.Concat(Nav.FooterMenuItems)
-            .OfType<NavigationViewItem>()
-            .First(i => (Screen)i.Tag == screen);
+        Nav.SelectedItem = _items[screen];
         Shell.Guard.Disarm();
     }
 
@@ -185,8 +191,31 @@ public sealed partial class MainWindow : Window
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var stackBelow = (double)Application.Current.Resources["NewsBoardStackBelow"];
-        Nav.PaneDisplayMode = e.NewSize.Width < stackBelow ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+        var top = e.NewSize.Width < (double)Application.Current.Resources["NewsBoardStackBelow"];
+        var mode = top ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+        if (Nav.PaneDisplayMode == mode)
+        {
+            return;
+        }
+
+        // Left: the upkeep group at the pane's foot. Top: under "More", after the daily screens, so Top's own overflow
+        // never hides a daily screen. The selection is put back once the items have moved.
+        var selected = Nav.SelectedItem;
+        Nav.PaneDisplayMode = mode;
+        Nav.FooterMenuItems.Clear();
+        _more.MenuItems.Clear();
+        Nav.MenuItems.Remove(_more);
+        foreach (var screen in Screens.All.Where(s => s.Upkeep))
+        {
+            (top ? _more.MenuItems : Nav.FooterMenuItems).Add(_items[screen.Screen]);
+        }
+
+        if (top)
+        {
+            Nav.MenuItems.Add(_more);
+        }
+
+        Nav.SelectedItem = selected;
     }
 
     // design/board.md keyboard map: Ctrl+1 to Ctrl+6 for the daily screens, Ctrl+, for Settings, Ctrl+K the palette.

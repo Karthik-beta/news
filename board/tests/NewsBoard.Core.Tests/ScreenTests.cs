@@ -181,9 +181,11 @@ public sealed class ScreenTests
         Assert.Equal("Estimated from token counts at list prices; not a bill.", vm.CostNote);
         Assert.StartsWith("Days in ", vm.ZoneLine, StringComparison.Ordinal);
         Assert.Equal("No daily cap is set, gate reserve 4,000,000 tokens", vm.CapLine);
-        Assert.Equal("Tokens counted per day, with no daily cap set", vm.ChartTitle);
+        Assert.Equal("Tue 1 Dec counted the most tokens: 2,232,000", vm.ChartTitle);
         Assert.Equal("Mon 30 Nov,Tue 1 Dec", string.Join(",", vm.Bars.Select(b => b.Day)));
-        Assert.All(vm.Bars, b => Assert.False(b.IsHighlight));
+        Assert.Equal(new[] { false, true }, vm.Bars.Select(b => b.IsHighlight));
+        Assert.True(vm.HasCalls);
+        Assert.Equal("", vm.EmptyLine);
         Assert.Equal("edition,salvage,frontpage", string.Join(",", vm.Presets.Select(p => p.Name)));
         Assert.Equal("380,2,061,000,$13.10", vm.Presets[0].Calls + "," + vm.Presets[0].Tokens + "," + vm.Presets[0].Cost);
     }
@@ -370,6 +372,8 @@ public sealed class ScreenTests
         var empty = new UsageViewModel(new FakeHotline(_ => Reply("usage.history", "default_window_with_no_calls")));
         await empty.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Empty(empty.Bars);
+        Assert.False(empty.HasCalls);
+        Assert.Equal("No AI calls recorded in the last 30 days.", empty.EmptyLine);
         Assert.Equal("0", empty.TokensFigure);
         Assert.Equal("Est. $0.00", empty.CostFigure);
 

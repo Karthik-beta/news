@@ -77,6 +77,7 @@ public sealed partial class SettingsPage
 
     private void OnSectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
+        Choices.Mark(sender, Sans400Swatch.FontFamily, Sans600Swatch.FontFamily);
         var tag = sender.SelectedItem?.Tag as string;
         AppearancePanel.Visibility = Show(tag == "appearance");
         NotificationsPanel.Visibility = Show(tag == "notifications");
@@ -87,6 +88,7 @@ public sealed partial class SettingsPage
 
     private void OnThemeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
+        Choices.Mark(sender, Sans400Swatch.FontFamily, Sans600Swatch.FontFamily);
         if (sender.SelectedItem?.Tag is string theme)
         {
             ViewModel.SetTheme(theme);
