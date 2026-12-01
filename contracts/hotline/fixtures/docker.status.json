@@ -1,0 +1,134 @@
+{
+  "cmd": "docker.status",
+  "cases": [
+    {
+      "name": "engine_up",
+      "request": {
+        "v": 1,
+        "id": "b-3601",
+        "cmd": "docker.status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3601",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "engine": {
+              "reachable": true,
+              "reason": null
+            },
+            "containers": [
+              {
+                "name": "news-postgres",
+                "role": "postgres",
+                "managed": true,
+                "state": "running",
+                "health": "healthy",
+                "started_at": "2026-12-01T05:41:02.000000Z"
+              },
+              {
+                "name": "news-otel",
+                "role": "otel",
+                "managed": true,
+                "state": "exited",
+                "health": "none",
+                "started_at": null
+              },
+              {
+                "name": "news-dynamodb",
+                "role": "dynamodb",
+                "managed": true,
+                "state": "missing",
+                "health": "unknown",
+                "started_at": null
+              },
+              {
+                "name": "shorts-clickhouse-1",
+                "role": "clickhouse",
+                "managed": false,
+                "state": "running",
+                "health": "unhealthy",
+                "started_at": "2026-11-26T11:15:40.000000Z"
+              }
+            ],
+            "text": "PostgreSQL healthy. otel stopped. DynamoDB missing. ClickHouse (shared) unhealthy."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "engine_stopped",
+      "note": "Kiri's engine can be stopped while `docker info` still answers; the reply then names the reason.",
+      "request": {
+        "v": 1,
+        "id": "b-3602",
+        "cmd": "docker.status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3602",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "engine": {
+              "reachable": false,
+              "reason": "Kiri is stopped"
+            },
+            "containers": [],
+            "text": "Docker is not reachable: Kiri is stopped"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3603",
+        "cmd": "docker.status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3603",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "not_ready",
+      "request": {
+        "v": 1,
+        "id": "b-3604",
+        "cmd": "docker.status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3604",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "Docker is not installed",
+            "retryable": false
+          }
+        }
+      }
+    }
+  ]
+}

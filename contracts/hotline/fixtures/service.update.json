@@ -1,0 +1,127 @@
+{
+  "cmd": "service.update",
+  "cases": [
+    {
+      "name": "waiting_for_a_safe_point",
+      "request": {
+        "v": 1,
+        "id": "b-4001",
+        "cmd": "service.update",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4001",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "state": "waiting_for_safe_point",
+            "waiting_on": [
+              {
+                "kind": "ai_call",
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "job_id": 48213
+              }
+            ],
+            "text": "Update staged. It applies when 1 AI call has finished (r_a7k2); no new AI or publish work starts meanwhile."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "restarting",
+      "request": {
+        "v": 1,
+        "id": "b-4002",
+        "cmd": "service.update",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4002",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "state": "restarting",
+            "waiting_on": [],
+            "text": "Nothing is in flight: the service is restarting now."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_staged_build",
+      "note": "Karthik stages a build with scripts/update-bureau.ps1 first.",
+      "request": {
+        "v": 1,
+        "id": "b-4003",
+        "cmd": "service.update",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4003",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "no staged build at C:\\Program Files\\News\\news.exe.new",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-40",
+        "cmd": "service.update",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-40",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "service.update is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4004",
+        "cmd": "service.update",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4004",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

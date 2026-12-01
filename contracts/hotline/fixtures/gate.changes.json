@@ -1,0 +1,274 @@
+{
+  "cmd": "gate.changes",
+  "cases": [
+    {
+      "name": "changes_requested",
+      "request": {
+        "v": 1,
+        "id": "b-2601",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2601",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "decision": "changes",
+            "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+            "short_id": "r_f4v8",
+            "gate": "publish",
+            "round": 1,
+            "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+            "run_status": "running",
+            "text": "Gate publish of r_f4v8 changes; the run is running."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "subject_changed",
+      "note": "The approval is bound to the hash of what Board displayed; a stale hash is gated with the current one in details.",
+      "request": {
+        "v": 1,
+        "id": "b-261",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "2c5472a5d15e26e2e6d5a5932b5ee36ab250ab9387da1707ac8e0c13a87d75c0",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-261",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "gate publish holds a different subject: what you saw has changed",
+            "retryable": false,
+            "details": {
+              "reason": "subject_changed",
+              "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941"
+            },
+            "text": "What you approved has changed since Board showed it. Open the run again to see the current version."
+          }
+        }
+      }
+    },
+    {
+      "name": "no_open_gate",
+      "request": {
+        "v": 1,
+        "id": "b-262",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_h5n3",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-262",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "r_h5n3 has no open gate \"publish\"",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong_round",
+      "request": {
+        "v": 1,
+        "id": "b-263",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 2,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-263",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "gate publish is in round 1, not 2",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-264",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_zzzz",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-264",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-26",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-26",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "gate.changes is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-265",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-265",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "bad_hash",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-266",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "9c1e",
+          "note": "Move the ECB story above the CPI one."
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-266",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "gate.changes: invalid args: \"9c1e\" does not match \"^[0-9a-f]{64}$\" at /subject_sha",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"9c1e\" does not match \"^[0-9a-f]{64}$\" at /subject_sha"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "note_is_blank",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-2607",
+        "cmd": "gate.changes",
+        "args": {
+          "run": "r_f4v8",
+          "gate": "publish",
+          "round": 1,
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "note": "  "
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2607",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "gate.changes: invalid args: \"  \" does not match \"\\\\S\" at /note",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"  \" does not match \"\\\\S\" at /note"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
