@@ -159,11 +159,59 @@ public sealed class HotlineTests
         Assert.Contains("did not trust", shell.BannerMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ASecretGoesOnItsOwnConnectionAndClosesIt()
+    {
+        // ADR 0019 6.3: credential.set opens a fresh connection, sends one request and closes.
+        var streams = new List<ScriptedStream>();
+        using var client = new HotlineClient(_ =>
+        {
+            var id = "b-" + (streams.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var stream = new ScriptedStream(HotlineFrame.Encode(Encoding.UTF8.GetBytes("{\"v\":1,\"id\":\"" + id + "\",\"envelope\":{\"ok\":true,\"data\":{},\"warnings\":[],\"truncated\":false}}")));
+            streams.Add(stream);
+            return Task.FromResult<Stream>(stream);
+        });
+
+        await client.RequestAsync("credential.list", "{}"u8.ToArray(), TestContext.Current.CancellationToken);
+        await client.RequestAsync("credential.set", "{\"name\":\"fred-api-key\",\"value\":\"sentinel-not-a-real-key\"}"u8.ToArray(), TestContext.Current.CancellationToken);
+        Assert.Equal(2, streams.Count);
+        Assert.False(streams[0].CanRead, "the earlier connection is closed before the secret goes");
+        Assert.False(streams[1].CanRead, "the secret's connection is closed after its reply");
+
+        await client.RequestAsync("credential.list", "{}"u8.ToArray(), TestContext.Current.CancellationToken);
+        Assert.Equal(3, streams.Count);
+    }
+
+    [Fact]
+    public async Task TheRequestBufferIsZeroedAfterTheSend()
+    {
+        var reply = "{\"v\":1,\"id\":\"b-1\",\"envelope\":{\"ok\":true,\"data\":{},\"warnings\":[],\"truncated\":false}}"u8.ToArray();
+        var service = new KeepingStream(HotlineFrame.Encode(reply));
+        using var client = new HotlineClient(_ => Task.FromResult<Stream>(service));
+
+        await client.RequestAsync("credential.set", "{\"name\":\"fred-api-key\",\"value\":\"sentinel-not-a-real-key\"}"u8.ToArray(), TestContext.Current.CancellationToken);
+
+        Assert.True(service.Kept.Length > 4);
+        Assert.True(service.Kept.Span.IndexOfAnyExcept((byte)0) < 0, "the frame the stream was given is zeroed after the send");
+    }
+
     private static JsonDocument Fixture(string name) =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "hotline", name)));
 
     private static JsonElement Frame(JsonDocument framing, string name) =>
         framing.RootElement.GetProperty("frames").EnumerateArray().Single(f => f.GetProperty("name").GetString() == name);
+
+    /// <summary>Reads back a scripted reply and keeps the caller's own buffer (no copy), to see it zeroed afterwards.</summary>
+    private sealed class KeepingStream(byte[] replies) : MemoryStream(replies)
+    {
+        public ReadOnlyMemory<byte> Kept { get; private set; }
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Kept = buffer;
+            return ValueTask.CompletedTask;
+        }
+    }
 
     /// <summary>Reads back a scripted reply and records what was written.</summary>
     private sealed class ScriptedStream(byte[] replies) : MemoryStream(replies)
