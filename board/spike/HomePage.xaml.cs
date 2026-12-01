@@ -10,7 +10,13 @@ public sealed partial class HomePage : Page
 {
     public HomeViewModel ViewModel { get; } = new();
 
-    public HomePage() => InitializeComponent();
+    public HomePage()
+    {
+        InitializeComponent();
+#if !NO_LIST
+        ItemsList.ItemsSource = ViewModel.Items; // under Native AOT this throws E_INVALIDARG
+#endif
+    }
 }
 
 public partial class HomeViewModel : ObservableObject

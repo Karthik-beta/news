@@ -13,7 +13,7 @@
     <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" />
     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
     <Button Content="Refresh" Command="{x:Bind ViewModel.RefreshCommand}" />
-    <ListView ItemsSource="{x:Bind ViewModel.Items}" Height="120" />
+    <ListView x:Name="ItemsList" Height="120" />
 
     <!-- Literata 700 at the draft's heading sizes and block line heights: do ascenders/accents clip? -->
     <Border BorderBrush="Red" BorderThickness="0,1,0,1" HorizontalAlignment="Left">

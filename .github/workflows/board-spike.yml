@@ -66,11 +66,19 @@ jobs:
         id: aot
         continue-on-error: true
         run: |
-          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -p:PublishAot=true -o out/aot 2>&1 | Tee-Object out/logs/publish-aot.log
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -p:PublishAot=true -p:CsWinRTAotWarningLevel=2 -p:EmitCompilerGeneratedFiles=true -o out/aot 2>&1 | Tee-Object out/logs/publish-aot.log
           $code = $LASTEXITCODE
           $w = Select-String -Path out/logs/publish-aot.log -Pattern 'warning [A-Z]+\d+' | ForEach-Object { $_.Matches[0].Value } | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }
           "AOT publish exit $code; warnings: $(if ($w) { $w -join ', ' } else { 'none' })`n" >> $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem board/spike/obj -Recurse -Filter *.g.cs | Where-Object FullName -match 'generated' | ForEach-Object { $_.FullName.Substring($PWD.Path.Length) } | Tee-Object out/logs/aot-generated-files.txt
+          Select-String -Path (Get-ChildItem board/spike/obj -Recurse -Filter *.g.cs).FullName -Pattern 'ItemList' -List | ForEach-Object Path | Tee-Object -Append out/logs/aot-generated-files.txt
           exit $code
+      - name: Publish Native AOT without the list binding
+        id: aotnolist
+        continue-on-error: true
+        run: |
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -p:PublishAot=true -p:SpikeNoList=true -o out/aot-nolist 2>&1 | Tee-Object out/logs/publish-aot-nolist.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Sizes
         if: always()
@@ -111,6 +119,10 @@ jobs:
         if: steps.aot.outcome == 'success'
         continue-on-error: true
         run: ./board/spike/measure.ps1 -Exe out/aot/BoardSpike.exe -Label aot
+      - name: Cold start AOT without the list binding
+        if: steps.aotnolist.outcome == 'success'
+        continue-on-error: true
+        run: ./board/spike/measure.ps1 -Exe out/aot-nolist/BoardSpike.exe -Label aot-nolist
       - name: Diagnose AOT crash (cdb)
         if: steps.aotrun.outcome == 'failure'
         continue-on-error: true
@@ -166,13 +178,14 @@ jobs:
               if (Test-Path $f) {
                 $b = [IO.File]::ReadAllBytes($f)
                 $c.Response.ContentType = if ($f -like '*.appinstaller') { 'application/appinstaller' } else { 'application/msix' }
-                $c.Response.OutputStream.Write($b, 0, $b.Length)
+                $c.Response.ContentLength64 = $b.Length
+                if ($c.Request.HttpMethod -ne 'HEAD') { $c.Response.OutputStream.Write($b, 0, $b.Length) }
               } else { $c.Response.StatusCode = 404 }
               $c.Response.Close()
             }
           }
           Start-Sleep 2
-          try { Add-AppxPackage -AppInstallerFile http://localhost:8765/local.appinstaller } finally { Receive-Job $job; Stop-Job $job }
+          try { Add-AppxPackage -AppInstallerFile http://localhost:8765/local.appinstaller } finally { Receive-Job $job -ErrorAction Continue; Stop-Job $job }
           Get-AppxPackage NewsBoardSpike | Format-List Name, Version, PackageFullName
           "App Installer install (http://localhost): ok`n" >> $env:GITHUB_STEP_SUMMARY
 
