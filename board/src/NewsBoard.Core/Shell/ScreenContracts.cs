@@ -41,6 +41,9 @@ public sealed record SettingChange(string Key, bool Value);
 /// <summary><c>standing.set</c> input (no note: the contract's <c>note</c> is optional).</summary>
 public sealed record StandingSetArgs(long BaseVersion, IReadOnlyList<SettingChange> Changes);
 
+/// <summary><c>sources.probe</c> input.</summary>
+public sealed record ProbeArgs(string Source);
+
 /// <summary>The figures <c>usage.history</c> repeats for the window.</summary>
 public sealed record UsageTotals(long Calls, long TokensIn, long TokensOut, long CacheRead, long TokensCounted, double EstCostUsd);
 
@@ -86,4 +89,5 @@ public sealed record UsageArgs(int Days);
 [JsonSerializable(typeof(UsageData))]
 [JsonSerializable(typeof(UsageArgs))]
 [JsonSerializable(typeof(StandingSetArgs))]
+[JsonSerializable(typeof(ProbeArgs))]
 public sealed partial class ScreenJson : JsonSerializerContext;

@@ -83,8 +83,8 @@ public sealed class UsageRow
 }
 
 /// <summary>
-/// The Usage screen: the last 7 days of Bureau's own AI tokens against the cap, by preset (<c>usage.history</c>,
-/// R tier). The contract has no per-model or per-step figures, so those two tables wait for it.
+/// The Usage screen: the last 7 days of Bureau's own AI tokens against the cap, by preset, by model and by step
+/// (<c>usage.history</c>, R tier).
 /// </summary>
 public sealed partial class UsageViewModel : ObservableObject
 {
@@ -103,6 +103,9 @@ public sealed partial class UsageViewModel : ObservableObject
         _hotline = hotline;
         Bars = [];
         Presets = [];
+        Models = [];
+        Steps = [];
+        BreakdownNote = "";
         ZoneLine = "";
         TokensFigure = "";
         CallsFigure = "";
@@ -122,6 +125,18 @@ public sealed partial class UsageViewModel : ObservableObject
     /// <summary>The By preset table, most tokens first.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<UsageRow> Presets { get; private set; }
+
+    /// <summary>The By model table, most tokens first.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<UsageRow> Models { get; private set; }
+
+    /// <summary>The By step table, most tokens first.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<UsageRow> Steps { get; private set; }
+
+    /// <summary>Why the By model and By step tables are missing: a service from before they were added. Empty when it sent them.</summary>
+    [ObservableProperty]
+    public partial string BreakdownNote { get; private set; }
 
     /// <summary>"Days in IST".</summary>
     [ObservableProperty]
@@ -233,11 +248,19 @@ public sealed partial class UsageViewModel : ObservableObject
         CostNote = data.CostNote;
         Presets = data.ByPreset
             .OrderByDescending(p => p.TokensCounted)
-            .Select(p => new UsageRow(
-                p.Preset ?? "No run",
-                NewsFormat.Whole(p.Calls),
-                NewsFormat.Whole(p.TokensCounted),
-                "$" + NewsFormat.Number((decimal)p.EstCostUsd, 2)))
+            .Select(p => Row(p.Preset ?? "No run", p.Calls, p.TokensCounted, p.EstCostUsd))
             .ToList();
+        Models = (data.ByModel ?? [])
+            .OrderByDescending(m => m.TokensCounted)
+            .Select(m => Row(m.Model, m.Calls, m.TokensCounted, m.EstCostUsd))
+            .ToList();
+        Steps = (data.ByStep ?? [])
+            .OrderByDescending(t => t.TokensCounted)
+            .Select(t => Row(t.Step, t.Calls, t.TokensCounted, t.EstCostUsd))
+            .ToList();
+        BreakdownNote = data.ByModel is null || data.ByStep is null ? "Tokens by model and by step are not available from this service." : "";
     }
+
+    private static UsageRow Row(string name, long calls, long tokens, double cost) =>
+        new(name, NewsFormat.Whole(calls), NewsFormat.Whole(tokens), "$" + NewsFormat.Number((decimal)cost, 2));
 }

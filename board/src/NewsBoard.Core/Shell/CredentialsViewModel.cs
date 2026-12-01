@@ -11,7 +11,7 @@ namespace NewsBoard.Core.Shell;
 /// One vault credential as <c>credential.list</c> gives it: never a value, nor its length (ADR 0019 section 9).
 /// Get-only (not a record): the XAML compiler writes setters for init-only properties.
 /// </summary>
-public sealed class CredentialRow(string name, string label, string usedBy, bool isSet, string changed)
+public sealed class CredentialRow(string name, string label, string usedBy, bool isSet, string changed, string lastUsed, string lastAccepted, string lastError)
 {
     /// <summary>The contract enum name.</summary>
     public string Name { get; } = name;
@@ -30,6 +30,15 @@ public sealed class CredentialRow(string name, string label, string usedBy, bool
 
     /// <summary>When it last changed, in the service's zone; empty when never.</summary>
     public string Changed { get; } = changed;
+
+    /// <summary>When the service last sent it to its provider; "None yet" if not since the service started; empty when not set or the service does not say.</summary>
+    public string LastUsed { get; } = lastUsed;
+
+    /// <summary>When the provider last accepted it; as <see cref="LastUsed"/>.</summary>
+    public string LastAccepted { get; } = lastAccepted;
+
+    /// <summary>"Last refusal: http_401" when the provider refused it last time; empty otherwise.</summary>
+    public string LastError { get; } = lastError;
 }
 
 /// <summary>
@@ -40,6 +49,7 @@ public sealed class CredentialRow(string name, string label, string usedBy, bool
 public sealed partial class CredentialsViewModel : ObservableObject
 {
     private const string ValueRule = "Enter 1 to 4,096 characters, with no line breaks or control characters.";
+    private const string UsageSinceStart = "Last used, last accepted and the last refusal are recorded only since the service started.";
     private const string ListCommand = "credential.list";
     private const string SetCommand = "credential.set";
     private const string DeleteCommand = "credential.delete";
@@ -57,6 +67,7 @@ public sealed partial class CredentialsViewModel : ObservableObject
         Guard = guard;
         Rows = [];
         Summary = "";
+        UsageNote = UsageSinceStart;
         FieldError = "";
         Answer = "";
         Refusal = "";
@@ -93,6 +104,10 @@ public sealed partial class CredentialsViewModel : ObservableObject
     /// <summary><c>credential.list</c>'s text ("2 of 5 credentials set."), or why the list could not be read.</summary>
     [ObservableProperty]
     public partial string Summary { get; private set; }
+
+    /// <summary>What the usage columns cover, or that the service does not report them.</summary>
+    [ObservableProperty]
+    public partial string UsageNote { get; private set; }
 
     /// <summary>A form error under the value field. Never contains the value.</summary>
     [ObservableProperty]
@@ -144,18 +159,23 @@ public sealed partial class CredentialsViewModel : ObservableObject
             }
 
             var rows = new List<CredentialRow>();
+            var reported = true;
             foreach (var item in reply.Data.GetProperty("items").EnumerateArray())
             {
                 var name = item.GetProperty("name").GetString();
                 if (name is not null && Names.Contains(name))
                 {
-                    rows.Add(Row(name, Text(item, "label") ?? name, Text(item, "used_by") ?? "", item.GetProperty("set").GetBoolean(), Text(item, "changed_at")));
+                    var set = item.GetProperty("set").GetBoolean();
+                    reported &= item.TryGetProperty("last_used_at", out _);
+                    var (used, accepted, refusal) = Usage(item, set);
+                    rows.Add(Row(name, Text(item, "label") ?? name, Text(item, "used_by") ?? "", set, Text(item, "changed_at"), used, accepted, refusal));
                 }
             }
 
             var keep = Selected?.Name;
             Rows = rows;
             Summary = reply.Data.GetProperty("text").GetString() ?? "";
+            UsageNote = reported ? UsageSinceStart : "Last used, last accepted and the last refusal are not available from this service.";
             Selected = rows.FirstOrDefault(r => r.Name == keep);
         }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException or FormatException)
@@ -276,7 +296,8 @@ public sealed partial class CredentialsViewModel : ObservableObject
     // The new snapshot behind the controls: swap the row, keep it chosen (which disarms), then show the answer.
     private void Replace(CredentialRow row, bool set, string? changedAt, string? text)
     {
-        var next = Row(row.Name, row.Label, row.UsedBy, set, changedAt);
+        // Usage is as the service last said: a new value has not been sent anywhere, but only a re-read can say what the service now records.
+        var next = Row(row.Name, row.Label, row.UsedBy, set, changedAt, set ? row.LastUsed : "", set ? row.LastAccepted : "", set ? row.LastError : "");
         Rows = Rows.Select(r => r.Name == row.Name ? next : r).ToList();
         Selected = next;
         Answer = text ?? "";
@@ -302,13 +323,25 @@ public sealed partial class CredentialsViewModel : ObservableObject
     private static string? Text(JsonElement data, string name) =>
         data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    private CredentialRow Row(string name, string label, string usedBy, bool set, string? changedAt)
+    private CredentialRow Row(string name, string label, string usedBy, bool set, string? changedAt, string lastUsed, string lastAccepted, string lastError) =>
+        new(name, label, usedBy, set, When(changedAt, ""), lastUsed, lastAccepted, lastError);
+
+    // The three usage columns for a credential that is set: a missing field is a service that does not say, null is "none yet".
+    private (string Used, string Accepted, string Error) Usage(JsonElement item, bool set)
     {
-        var changed = DateTimeOffset.TryParse(changedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
-            ? NewsFormat.Time(at, _time.GetUtcNow(), _zone())
-            : "";
-        return new CredentialRow(name, label, usedBy, set, changed);
+        if (!set || !item.TryGetProperty("last_used_at", out _))
+        {
+            return ("", "", "");
+        }
+
+        var error = Text(item, "last_error_code");
+        return (When(Text(item, "last_used_at"), "None yet"), When(Text(item, "last_ok_at"), "None yet"), error is null ? "" : "Last refusal: " + error);
     }
+
+    private string When(string? timestamp, string none) =>
+        DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+            ? NewsFormat.Time(at, _time.GetUtcNow(), _zone())
+            : none;
 
     partial void OnSelectedChanged(CredentialRow? value)
     {

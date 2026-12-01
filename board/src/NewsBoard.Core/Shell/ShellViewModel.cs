@@ -18,14 +18,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         _hotline = hotline;
         Guard = new HTierGuard(time);
+        Features = new ServiceFeatures();
         Desk = new DeskViewModel(hotline, Guard);
         Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
-        Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
+        Sources = new SourcesViewModel(hotline, time, Guard, () => Zone, Features);
         Usage = new UsageViewModel(hotline);
         StartRun = new StartRunViewModel(hotline, time, Guard, () => Zone);
         Labelling = new LabellingViewModel(hotline, Guard);
         Settings = new SettingsViewModel(hotline, time, Guard, () => Zone);
-        HomeVersions = new HomeVersionsViewModel(hotline, Guard);
+        HomeVersions = new HomeVersionsViewModel(hotline, Guard, time, () => Zone, Features);
         Docker = new DockerViewModel(hotline, time, Guard, () => Zone);
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
@@ -63,6 +64,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Docker screen's view model.</summary>
     public DockerViewModel Docker { get; }
+
+    /// <summary>The commands the service answers, for per-feature gating.</summary>
+    public ServiceFeatures Features { get; }
 
     /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
     public HTierGuard Guard { get; }
@@ -104,6 +108,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Zone = NewsFormat.Zone(ping.TimeZone);
             if (ping.State == "up")
             {
+                Features.Update(ping.Commands);
                 StatusWords = "Service up";
                 IsBannerOpen = false;
                 await Desk.RefreshAsync(cancellationToken);
