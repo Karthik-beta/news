@@ -19,10 +19,14 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - id: meta
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
-      - if: steps.meta.outputs.update-type != 'version-update:semver-major'
-        run: gh pr merge --auto --squash "$PR_URL"
-        env:
+      # Dependabot writes each dependency's update type into its commit message (the block fetch-metadata parses);
+      # read it with gh instead of adding a third-party action to the allowlist.
+      - env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          types=$(gh pr view "$PR_URL" --json commits --jq '[.commits[].messageBody] | join(" ")' | grep -o 'update-type: version-update:semver-[a-z]*' || true)
+          echo "$types"
+          if [ -z "$types" ]; then echo "No update type found; leaving it for an agent."; exit 0; fi
+          if echo "$types" | grep -q semver-major; then echo "A major update; leaving it for an agent."; exit 0; fi
+          gh pr merge --auto --squash "$PR_URL"
