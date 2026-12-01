@@ -106,7 +106,7 @@ All values come from `color.*` in `tokens.json` (`$value` light, `news.dark` dar
 | Error | `color.error` | Form errors: glyph and words |
 
 - **The Windows accent never shows.** `SystemAccentColor` and its six steps map to `color.ink`; accent fills map to ink and text on accent to paper. A checked box, a switched-on toggle, the primary button and a focused text box's bottom line are ink.
-- **Severity colours are not used.** `SystemFillColorCritical`, `Caution`, `Success` and `Attention` (and their background and InfoBar brushes) map to ink or wash; only `Critical` maps to `color.error`, used for form errors alone.
+- **Severity colours are not used.** `SystemFillColorCritical`, `Caution` and `Success` (and their background and InfoBar brushes; `SystemFillColorAttention` does not exist in Windows App SDK 2.7.0, so the InfoBar informational keys carry that role) map to ink or wash; only `Critical` maps to `color.error`, used for form errors alone.
 - **Charts in Board** follow `charts.md` completely (R14): the crimson rule and tag, takeaway title, subtitle, source line, one highlight in `chart.highlight` (or `chart.neutral-highlight` when the subject fell), the rest in `chart.context`. The Desk time strip is an interface control, not a chart: no rule and tag, runs in `chart.context`, running in ink, failed in `chart.neutral`.
 - **High contrast.** In a Windows contrast theme, the generated `HighContrast` dictionary points every News colour at a system colour (W14); Fluent's own contrast resources stay untouched.
 
@@ -319,7 +319,7 @@ P and K mean different things on Desk and in Labelling; each screen has its own 
 
 ## Token generation (W14, W15)
 
-Values are never copied by hand into XAML or C#. **This PR adds the plan and `design/tokens/winui.json` only; `build.mjs`, `tokens.json` and CI change in the generator PR (Phase 3).**
+Values are never copied by hand into XAML or C#. **Built 1 Dec 2026: `tokens.json` has the `board.*` and five `font.line-height` tokens below, and `build.mjs` (code in `winui.mjs`) writes `board/src/NewsBoard.App/Themes/NewsTokens.g.xaml`.**
 
 **Inputs.**
 1. `design/tokens/tokens.json`: the values, unchanged as source of truth.
@@ -330,7 +330,7 @@ Values are never copied by hand into XAML or C#. **This PR adds the plan and `de
    - `highContrast`: News colour token → Windows system colour key.
    Changing a value means changing `tokens.json`. Changing what a Fluent key means is a design decision: change `winui.json` and add a decisions-log row.
 
-**Tokens the generator PR adds to `tokens.json`** (so that `winui.json` stays references-only):
+**Tokens added to `tokens.json`** (so that `winui.json` stays references-only):
 
 | Token | Value | Use |
 |---|---|---|

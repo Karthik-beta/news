@@ -1,0 +1,504 @@
+<!-- GENERATED from tokens.json and winui.json by build.mjs. Do not edit by hand. -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <Color x:Key="NewsPaperColor">#FFF4F4F1</Color>
+      <SolidColorBrush x:Key="NewsPaperBrush" Color="{StaticResource NewsPaperColor}"/>
+      <Color x:Key="NewsWashColor">#FFE9E9E4</Color>
+      <SolidColorBrush x:Key="NewsWashBrush" Color="{StaticResource NewsWashColor}"/>
+      <Color x:Key="NewsRuleColor">#FFDADAD4</Color>
+      <SolidColorBrush x:Key="NewsRuleBrush" Color="{StaticResource NewsRuleColor}"/>
+      <Color x:Key="NewsInkColor">#FF181818</Color>
+      <SolidColorBrush x:Key="NewsInkBrush" Color="{StaticResource NewsInkColor}"/>
+      <Color x:Key="NewsInk2Color">#FF555551</Color>
+      <SolidColorBrush x:Key="NewsInk2Brush" Color="{StaticResource NewsInk2Color}"/>
+      <Color x:Key="NewsInk3Color">#FF656561</Color>
+      <SolidColorBrush x:Key="NewsInk3Brush" Color="{StaticResource NewsInk3Color}"/>
+      <Color x:Key="NewsBrandColor">#FFC8213A</Color>
+      <SolidColorBrush x:Key="NewsBrandBrush" Color="{StaticResource NewsBrandColor}"/>
+      <Color x:Key="NewsOnBrandColor">#FFFFFFFF</Color>
+      <SolidColorBrush x:Key="NewsOnBrandBrush" Color="{StaticResource NewsOnBrandColor}"/>
+      <Color x:Key="NewsControlBorderColor">#FF8A8A85</Color>
+      <SolidColorBrush x:Key="NewsControlBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <Color x:Key="NewsFocusColor">#FF065DA0</Color>
+      <SolidColorBrush x:Key="NewsFocusBrush" Color="{StaticResource NewsFocusColor}"/>
+      <Color x:Key="NewsSelectionColor">#FFD9EAFC</Color>
+      <SolidColorBrush x:Key="NewsSelectionBrush" Color="{StaticResource NewsSelectionColor}"/>
+      <Color x:Key="NewsErrorColor">#FFC8213A</Color>
+      <SolidColorBrush x:Key="NewsErrorBrush" Color="{StaticResource NewsErrorColor}"/>
+      <Color x:Key="NewsChartHighlightColor">#FFC8213A</Color>
+      <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{StaticResource NewsChartHighlightColor}"/>
+      <Color x:Key="NewsChartNeutralHighlightColor">#FF3D3D3A</Color>
+      <SolidColorBrush x:Key="NewsChartNeutralHighlightBrush" Color="{StaticResource NewsChartNeutralHighlightColor}"/>
+      <Color x:Key="NewsChartComparisonColor">#FF065DA0</Color>
+      <SolidColorBrush x:Key="NewsChartComparisonBrush" Color="{StaticResource NewsChartComparisonColor}"/>
+      <Color x:Key="NewsChartContextColor">#FF8DAECB</Color>
+      <SolidColorBrush x:Key="NewsChartContextBrush" Color="{StaticResource NewsChartContextColor}"/>
+      <Color x:Key="NewsChartNeutralColor">#FFB6B6AF</Color>
+      <SolidColorBrush x:Key="NewsChartNeutralBrush" Color="{StaticResource NewsChartNeutralColor}"/>
+      <Color x:Key="NewsChartGridColor">#FFDADAD4</Color>
+      <SolidColorBrush x:Key="NewsChartGridBrush" Color="{StaticResource NewsChartGridColor}"/>
+      <Color x:Key="NewsChartBaselineColor">#FF181818</Color>
+      <SolidColorBrush x:Key="NewsChartBaselineBrush" Color="{StaticResource NewsChartBaselineColor}"/>
+      <Color x:Key="NewsChartCat1Color">#FF065DA0</Color>
+      <SolidColorBrush x:Key="NewsChartCat1Brush" Color="{StaticResource NewsChartCat1Color}"/>
+      <Color x:Key="NewsChartCat2Color">#FFA14F09</Color>
+      <SolidColorBrush x:Key="NewsChartCat2Brush" Color="{StaticResource NewsChartCat2Color}"/>
+      <Color x:Key="NewsChartCat3Color">#FF05A4D4</Color>
+      <SolidColorBrush x:Key="NewsChartCat3Brush" Color="{StaticResource NewsChartCat3Color}"/>
+      <Color x:Key="NewsChartCat4Color">#FF006E30</Color>
+      <SolidColorBrush x:Key="NewsChartCat4Brush" Color="{StaticResource NewsChartCat4Color}"/>
+      <Color x:Key="NewsChartCat5Color">#FF8463B8</Color>
+      <SolidColorBrush x:Key="NewsChartCat5Brush" Color="{StaticResource NewsChartCat5Color}"/>
+      <Color x:Key="NewsChartCat6Color">#FF718109</Color>
+      <SolidColorBrush x:Key="NewsChartCat6Brush" Color="{StaticResource NewsChartCat6Color}"/>
+      <Color x:Key="NewsChartCat7Color">#FF8B376B</Color>
+      <SolidColorBrush x:Key="NewsChartCat7Brush" Color="{StaticResource NewsChartCat7Color}"/>
+      <Color x:Key="NewsChartCat8Color">#FFCD9C34</Color>
+      <SolidColorBrush x:Key="NewsChartCat8Brush" Color="{StaticResource NewsChartCat8Color}"/>
+      <Color x:Key="NewsChartSeqBlue100Color">#FFD9EAFC</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue100Brush" Color="{StaticResource NewsChartSeqBlue100Color}"/>
+      <Color x:Key="NewsChartSeqBlue200Color">#FFAECEF1</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue200Brush" Color="{StaticResource NewsChartSeqBlue200Color}"/>
+      <Color x:Key="NewsChartSeqBlue300Color">#FF7FAFE2</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue300Brush" Color="{StaticResource NewsChartSeqBlue300Color}"/>
+      <Color x:Key="NewsChartSeqBlue400Color">#FF4E90D2</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue400Brush" Color="{StaticResource NewsChartSeqBlue400Color}"/>
+      <Color x:Key="NewsChartSeqBlue500Color">#FF2672B7</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue500Brush" Color="{StaticResource NewsChartSeqBlue500Color}"/>
+      <Color x:Key="NewsChartSeqBlue600Color">#FF085491</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue600Brush" Color="{StaticResource NewsChartSeqBlue600Color}"/>
+      <Color x:Key="NewsChartSeqBlue700Color">#FF003967</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue700Brush" Color="{StaticResource NewsChartSeqBlue700Color}"/>
+      <Color x:Key="NewsChartSeqGold100Color">#FFF4E6CE</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold100Brush" Color="{StaticResource NewsChartSeqGold100Color}"/>
+      <Color x:Key="NewsChartSeqGold200Color">#FFE3C697</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold200Brush" Color="{StaticResource NewsChartSeqGold200Color}"/>
+      <Color x:Key="NewsChartSeqGold300Color">#FFCCA45E</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold300Brush" Color="{StaticResource NewsChartSeqGold300Color}"/>
+      <Color x:Key="NewsChartSeqGold400Color">#FFB28324</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold400Brush" Color="{StaticResource NewsChartSeqGold400Color}"/>
+      <Color x:Key="NewsChartSeqGold500Color">#FF906600</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold500Brush" Color="{StaticResource NewsChartSeqGold500Color}"/>
+      <Color x:Key="NewsChartSeqGold600Color">#FF6C4C02</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold600Brush" Color="{StaticResource NewsChartSeqGold600Color}"/>
+      <Color x:Key="NewsChartSeqGold700Color">#FF4B3301</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold700Brush" Color="{StaticResource NewsChartSeqGold700Color}"/>
+      <Color x:Key="NewsChartDivMidColor">#FFE4E4DF</Color>
+      <SolidColorBrush x:Key="NewsChartDivMidBrush" Color="{StaticResource NewsChartDivMidColor}"/>
+      <StaticResource x:Key="SystemAccentColor" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight1" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight2" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight3" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark1" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark2" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark3" ResourceKey="NewsInkColor"/>
+      <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{StaticResource NewsInk2Color}"/>
+      <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="{StaticResource NewsInk2Color}"/>
+      <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="{StaticResource NewsInk3Color}"/>
+      <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorTertiaryBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ControlStrongStrokeColorDefaultBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SubtleFillColorTransparentBrush" Color="Transparent"/>
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{StaticResource NewsFocusColor}"/>
+      <SolidColorBrush x:Key="FocusStrokeColorInnerBrush" Color="{StaticResource NewsPaperColor}"/>
+      <StaticResource x:Key="TextSelectionHighlightColor" ResourceKey="NewsSelectionColor"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="{StaticResource NewsErrorColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ContentDialogBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{StaticResource NewsBrandColor}"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="{StaticResource NewsInk2Color}"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <Color x:Key="NewsPaperColor">#FF17181A</Color>
+      <SolidColorBrush x:Key="NewsPaperBrush" Color="{StaticResource NewsPaperColor}"/>
+      <Color x:Key="NewsWashColor">#FF222428</Color>
+      <SolidColorBrush x:Key="NewsWashBrush" Color="{StaticResource NewsWashColor}"/>
+      <Color x:Key="NewsRuleColor">#FF313337</Color>
+      <SolidColorBrush x:Key="NewsRuleBrush" Color="{StaticResource NewsRuleColor}"/>
+      <Color x:Key="NewsInkColor">#FFEDEDEA</Color>
+      <SolidColorBrush x:Key="NewsInkBrush" Color="{StaticResource NewsInkColor}"/>
+      <Color x:Key="NewsInk2Color">#FFB4B4B0</Color>
+      <SolidColorBrush x:Key="NewsInk2Brush" Color="{StaticResource NewsInk2Color}"/>
+      <Color x:Key="NewsInk3Color">#FF9C9C97</Color>
+      <SolidColorBrush x:Key="NewsInk3Brush" Color="{StaticResource NewsInk3Color}"/>
+      <Color x:Key="NewsBrandColor">#FFF4687C</Color>
+      <SolidColorBrush x:Key="NewsBrandBrush" Color="{StaticResource NewsBrandColor}"/>
+      <Color x:Key="NewsOnBrandColor">#FF17181A</Color>
+      <SolidColorBrush x:Key="NewsOnBrandBrush" Color="{StaticResource NewsOnBrandColor}"/>
+      <Color x:Key="NewsControlBorderColor">#FF6E6F73</Color>
+      <SolidColorBrush x:Key="NewsControlBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <Color x:Key="NewsFocusColor">#FF8FC0EA</Color>
+      <SolidColorBrush x:Key="NewsFocusBrush" Color="{StaticResource NewsFocusColor}"/>
+      <Color x:Key="NewsSelectionColor">#FF085491</Color>
+      <SolidColorBrush x:Key="NewsSelectionBrush" Color="{StaticResource NewsSelectionColor}"/>
+      <Color x:Key="NewsErrorColor">#FFF4687C</Color>
+      <SolidColorBrush x:Key="NewsErrorBrush" Color="{StaticResource NewsErrorColor}"/>
+      <Color x:Key="NewsChartHighlightColor">#FFF4687C</Color>
+      <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{StaticResource NewsChartHighlightColor}"/>
+      <Color x:Key="NewsChartNeutralHighlightColor">#FFB0B0AB</Color>
+      <SolidColorBrush x:Key="NewsChartNeutralHighlightBrush" Color="{StaticResource NewsChartNeutralHighlightColor}"/>
+      <Color x:Key="NewsChartComparisonColor">#FF4E90D2</Color>
+      <SolidColorBrush x:Key="NewsChartComparisonBrush" Color="{StaticResource NewsChartComparisonColor}"/>
+      <Color x:Key="NewsChartContextColor">#FF45556A</Color>
+      <SolidColorBrush x:Key="NewsChartContextBrush" Color="{StaticResource NewsChartContextColor}"/>
+      <Color x:Key="NewsChartNeutralColor">#FF4C4E53</Color>
+      <SolidColorBrush x:Key="NewsChartNeutralBrush" Color="{StaticResource NewsChartNeutralColor}"/>
+      <Color x:Key="NewsChartGridColor">#FF313337</Color>
+      <SolidColorBrush x:Key="NewsChartGridBrush" Color="{StaticResource NewsChartGridColor}"/>
+      <Color x:Key="NewsChartBaselineColor">#FFEDEDEA</Color>
+      <SolidColorBrush x:Key="NewsChartBaselineBrush" Color="{StaticResource NewsChartBaselineColor}"/>
+      <Color x:Key="NewsChartCat1Color">#FF2470B4</Color>
+      <SolidColorBrush x:Key="NewsChartCat1Brush" Color="{StaticResource NewsChartCat1Color}"/>
+      <Color x:Key="NewsChartCat2Color">#FFB3622A</Color>
+      <SolidColorBrush x:Key="NewsChartCat2Brush" Color="{StaticResource NewsChartCat2Color}"/>
+      <Color x:Key="NewsChartCat3Color">#FF0BA5C0</Color>
+      <SolidColorBrush x:Key="NewsChartCat3Brush" Color="{StaticResource NewsChartCat3Color}"/>
+      <Color x:Key="NewsChartCat4Color">#FF1B763A</Color>
+      <SolidColorBrush x:Key="NewsChartCat4Brush" Color="{StaticResource NewsChartCat4Color}"/>
+      <Color x:Key="NewsChartCat5Color">#FF8667B9</Color>
+      <SolidColorBrush x:Key="NewsChartCat5Brush" Color="{StaticResource NewsChartCat5Color}"/>
+      <Color x:Key="NewsChartCat6Color">#FF74841B</Color>
+      <SolidColorBrush x:Key="NewsChartCat6Brush" Color="{StaticResource NewsChartCat6Color}"/>
+      <Color x:Key="NewsChartCat7Color">#FFA83E83</Color>
+      <SolidColorBrush x:Key="NewsChartCat7Brush" Color="{StaticResource NewsChartCat7Color}"/>
+      <Color x:Key="NewsChartCat8Color">#FFA17924</Color>
+      <SolidColorBrush x:Key="NewsChartCat8Brush" Color="{StaticResource NewsChartCat8Color}"/>
+      <Color x:Key="NewsChartSeqBlue100Color">#FFD9EAFC</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue100Brush" Color="{StaticResource NewsChartSeqBlue100Color}"/>
+      <Color x:Key="NewsChartSeqBlue200Color">#FFAECEF1</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue200Brush" Color="{StaticResource NewsChartSeqBlue200Color}"/>
+      <Color x:Key="NewsChartSeqBlue300Color">#FF7FAFE2</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue300Brush" Color="{StaticResource NewsChartSeqBlue300Color}"/>
+      <Color x:Key="NewsChartSeqBlue400Color">#FF4E90D2</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue400Brush" Color="{StaticResource NewsChartSeqBlue400Color}"/>
+      <Color x:Key="NewsChartSeqBlue500Color">#FF2672B7</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue500Brush" Color="{StaticResource NewsChartSeqBlue500Color}"/>
+      <Color x:Key="NewsChartSeqBlue600Color">#FF085491</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue600Brush" Color="{StaticResource NewsChartSeqBlue600Color}"/>
+      <Color x:Key="NewsChartSeqBlue700Color">#FF003967</Color>
+      <SolidColorBrush x:Key="NewsChartSeqBlue700Brush" Color="{StaticResource NewsChartSeqBlue700Color}"/>
+      <Color x:Key="NewsChartSeqGold100Color">#FFF4E6CE</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold100Brush" Color="{StaticResource NewsChartSeqGold100Color}"/>
+      <Color x:Key="NewsChartSeqGold200Color">#FFE3C697</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold200Brush" Color="{StaticResource NewsChartSeqGold200Color}"/>
+      <Color x:Key="NewsChartSeqGold300Color">#FFCCA45E</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold300Brush" Color="{StaticResource NewsChartSeqGold300Color}"/>
+      <Color x:Key="NewsChartSeqGold400Color">#FFB28324</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold400Brush" Color="{StaticResource NewsChartSeqGold400Color}"/>
+      <Color x:Key="NewsChartSeqGold500Color">#FF906600</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold500Brush" Color="{StaticResource NewsChartSeqGold500Color}"/>
+      <Color x:Key="NewsChartSeqGold600Color">#FF6C4C02</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold600Brush" Color="{StaticResource NewsChartSeqGold600Color}"/>
+      <Color x:Key="NewsChartSeqGold700Color">#FF4B3301</Color>
+      <SolidColorBrush x:Key="NewsChartSeqGold700Brush" Color="{StaticResource NewsChartSeqGold700Color}"/>
+      <Color x:Key="NewsChartDivMidColor">#FF3A3C40</Color>
+      <SolidColorBrush x:Key="NewsChartDivMidBrush" Color="{StaticResource NewsChartDivMidColor}"/>
+      <StaticResource x:Key="SystemAccentColor" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight1" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight2" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorLight3" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark1" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark2" ResourceKey="NewsInkColor"/>
+      <StaticResource x:Key="SystemAccentColorDark3" ResourceKey="NewsInkColor"/>
+      <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="{StaticResource NewsInk2Color}"/>
+      <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="TextFillColorPrimaryBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="TextFillColorSecondaryBrush" Color="{StaticResource NewsInk2Color}"/>
+      <SolidColorBrush x:Key="TextFillColorTertiaryBrush" Color="{StaticResource NewsInk3Color}"/>
+      <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="LayerFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="CardBackgroundFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="CardStrokeColorDefaultBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="SolidBackgroundFillColorBaseBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="DividerStrokeColorDefaultBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorDefaultBrush" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorSecondaryBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ControlFillColorTertiaryBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ControlStrokeColorDefaultBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ControlStrongStrokeColorDefaultBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ControlElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="TextControlElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="CircleElevationBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SubtleFillColorTransparentBrush" Color="Transparent"/>
+      <SolidColorBrush x:Key="SubtleFillColorSecondaryBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SubtleFillColorTertiaryBrush" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundSelected" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundSelectedPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="{StaticResource NewsRuleColor}"/>
+      <SolidColorBrush x:Key="FocusStrokeColorOuterBrush" Color="{StaticResource NewsFocusColor}"/>
+      <SolidColorBrush x:Key="FocusStrokeColorInnerBrush" Color="{StaticResource NewsPaperColor}"/>
+      <StaticResource x:Key="TextSelectionHighlightColor" ResourceKey="NewsSelectionColor"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBrush" Color="{StaticResource NewsErrorColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBrush" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCriticalBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorCautionBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="SystemFillColorSuccessBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="{StaticResource NewsInkColor}"/>
+      <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ToolTipBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ToolTipBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ContentDialogBackground" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="{StaticResource NewsControlBorderColor}"/>
+      <SolidColorBrush x:Key="ContentDialogTopOverlay" Color="{StaticResource NewsPaperColor}"/>
+      <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewSelectionIndicatorForeground" Color="{StaticResource NewsBrandColor}"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundSelected" Color="Transparent"/>
+      <SolidColorBrush x:Key="NavigationViewItemBackgroundSelectedPointerOver" Color="{StaticResource NewsWashColor}"/>
+      <SolidColorBrush x:Key="TitleBarForegroundBrush" Color="{StaticResource NewsInk2Color}"/>
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="HighContrast">
+      <SolidColorBrush x:Key="NewsPaperBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="NewsWashBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+      <SolidColorBrush x:Key="NewsRuleBrush" Color="{ThemeResource SystemColorGrayTextColor}"/>
+      <SolidColorBrush x:Key="NewsInkBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsInk2Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsInk3Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsBrandBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="NewsOnBrandBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsControlBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}"/>
+      <SolidColorBrush x:Key="NewsFocusBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="NewsSelectionBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
+      <SolidColorBrush x:Key="NewsErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartNeutralHighlightBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartComparisonBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartContextBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartNeutralBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartGridBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartBaselineBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat1Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat2Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat3Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat4Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat5Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat6Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat7Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartCat8Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue100Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue200Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue300Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue400Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue500Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue600Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqBlue700Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold100Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold200Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold300Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold400Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold500Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold600Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartSeqGold700Brush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsChartDivMidBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+  <x:Double x:Key="NewsFontSizeSource">12.5</x:Double>
+  <x:Double x:Key="NewsFontSizeLabel">13.5</x:Double>
+  <x:Double x:Key="NewsFontSizeChartSubtitle">14.5</x:Double>
+  <x:Double x:Key="NewsFontSizeUi">15</x:Double>
+  <x:Double x:Key="NewsFontSizeBodyS">15.5</x:Double>
+  <x:Double x:Key="NewsFontSizeControl">16</x:Double>
+  <x:Double x:Key="NewsFontSizeBody">17.5</x:Double>
+  <x:Double x:Key="NewsFontSizeChartTitle">18</x:Double>
+  <x:Double x:Key="NewsFontSizeSearch">18</x:Double>
+  <x:Double x:Key="NewsFontSizeHeadlineS">18.5</x:Double>
+  <x:Double x:Key="NewsFontSizeStandfirst">20</x:Double>
+  <x:Double x:Key="NewsFontSizeHeadlineM">21</x:Double>
+  <x:Double x:Key="NewsFontSizeHeadlineL">23</x:Double>
+  <x:Double x:Key="NewsFontSizeFigureS">24</x:Double>
+  <x:Double x:Key="NewsFontSizeFigure">28</x:Double>
+  <x:Double x:Key="NewsFontSizeWordmark">30</x:Double>
+  <x:Double x:Key="NewsSpace1">2</x:Double>
+  <x:Double x:Key="NewsSpace2">4</x:Double>
+  <x:Double x:Key="NewsSpace3">8</x:Double>
+  <x:Double x:Key="NewsSpace4">12</x:Double>
+  <x:Double x:Key="NewsSpace5">16</x:Double>
+  <x:Double x:Key="NewsSpace6">20</x:Double>
+  <x:Double x:Key="NewsSpace7">24</x:Double>
+  <x:Double x:Key="NewsSpace8">28</x:Double>
+  <x:Double x:Key="NewsSpace9">32</x:Double>
+  <x:Double x:Key="NewsSpace10">40</x:Double>
+  <x:Double x:Key="NewsSpace11">56</x:Double>
+  <x:Double x:Key="NewsSpace12">72</x:Double>
+  <x:Double x:Key="NewsBorderHairline">1</x:Double>
+  <x:Double x:Key="NewsBorderSection">2</x:Double>
+  <x:Double x:Key="NewsBorderChartTagWidth">36</x:Double>
+  <x:Double x:Key="NewsBorderChartTagHeight">7</x:Double>
+  <x:Double x:Key="NewsBorderFocus">2</x:Double>
+  <x:Double x:Key="NewsLayoutContainer">1120</x:Double>
+  <x:Double x:Key="NewsLayoutArticle">720</x:Double>
+  <x:Double x:Key="NewsLayoutRail">250</x:Double>
+  <x:Double x:Key="NewsLayoutGutterPhone">16</x:Double>
+  <x:Double x:Key="NewsLayoutGutterTablet">24</x:Double>
+  <x:Double x:Key="NewsLayoutGutterDesktop">32</x:Double>
+  <x:Double x:Key="NewsLayoutBpTablet">600</x:Double>
+  <x:Double x:Key="NewsLayoutBpDesktop">980</x:Double>
+  <x:Double x:Key="NewsLayoutBpWide">1120</x:Double>
+  <x:Double x:Key="NewsBoardRowDense">32</x:Double>
+  <x:Double x:Key="NewsBoardRowDouble">56</x:Double>
+  <x:Double x:Key="NewsBoardTitlebar">48</x:Double>
+  <x:Double x:Key="NewsBoardPaneNav">168</x:Double>
+  <x:Double x:Key="NewsBoardWindowMinWidth">720</x:Double>
+  <x:Double x:Key="NewsBoardWindowMinHeight">480</x:Double>
+  <x:Double x:Key="NewsBoardStackBelow">960</x:Double>
+  <Thickness x:Key="NewsBorderHairlineThickness">1</Thickness>
+  <Thickness x:Key="NewsBorderSectionThickness">2</Thickness>
+  <Thickness x:Key="NewsBorderChartTagWidthThickness">36</Thickness>
+  <Thickness x:Key="NewsBorderChartTagHeightThickness">7</Thickness>
+  <Thickness x:Key="NewsBorderFocusThickness">2</Thickness>
+  <CornerRadius x:Key="NewsRadiusNone">0</CornerRadius>
+  <x:Double x:Key="NewsRadiusNoneValue">0</x:Double>
+  <CornerRadius x:Key="NewsRadiusChip">3</CornerRadius>
+  <x:Double x:Key="NewsRadiusChipValue">3</x:Double>
+  <CornerRadius x:Key="NewsRadiusControl">5</CornerRadius>
+  <x:Double x:Key="NewsRadiusControlValue">5</x:Double>
+  <x:Double x:Key="NewsMotionFastMs">120</x:Double>
+  <x:String x:Key="NewsMotionFast">0:0:0.120</x:String>
+  <x:Double x:Key="NewsMotionBaseMs">200</x:Double>
+  <x:String x:Key="NewsMotionBase">0:0:0.200</x:String>
+  <FontFamily x:Key="NewsFontSans400">ms-appx:///Assets/Fonts/FiraSans-Regular.ttf#Fira Sans</FontFamily>
+  <FontFamily x:Key="NewsFontSans500">ms-appx:///Assets/Fonts/FiraSans-Medium.ttf#Fira Sans</FontFamily>
+  <FontFamily x:Key="NewsFontSans600">ms-appx:///Assets/Fonts/FiraSans-SemiBold.ttf#Fira Sans</FontFamily>
+  <FontFamily x:Key="NewsFontSerif400">ms-appx:///Assets/Fonts/Literata-Regular.ttf#Literata</FontFamily>
+  <FontFamily x:Key="NewsFontSerif700">ms-appx:///Assets/Fonts/Literata-Bold.ttf#Literata</FontFamily>
+  <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
+  <CornerRadius x:Key="OverlayCornerRadius">0</CornerRadius>
+  <StaticResource x:Key="ContentControlThemeFontFamily" ResourceKey="NewsFontSans400"/>
+  <Style x:Key="CaptionTextBlockStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeSource}"/>
+    <Setter Property="LineHeight" Value="18"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsLabelTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeLabel}"/>
+    <Setter Property="LineHeight" Value="18"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="BodyTextBlockStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsNavTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans500}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="BodyStrongTextBlockStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsReadingTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSerif400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeBodyS}"/>
+    <Setter Property="LineHeight" Value="24"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="SubtitleTextBlockStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSerif700}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeHeadlineS}"/>
+    <Setter Property="LineHeight" Value="23"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="TitleTextBlockStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSerif700}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeHeadlineL}"/>
+    <Setter Property="LineHeight" Value="29"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsFigureTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeFigure}"/>
+    <Setter Property="LineHeight" Value="32"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsFigureSmallTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeFigureS}"/>
+    <Setter Property="LineHeight" Value="24"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+  </Style>
+  <Style x:Key="NewsWordmarkTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSerif700}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeHeadlineS}"/>
+    <Setter Property="LineHeight" Value="23"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsBrandBrush}"/>
+  </Style>
+</ResourceDictionary>
