@@ -41,10 +41,29 @@ impl Vault {
         format!("news-vault/{}", s.name).into_bytes()
     }
 
-    /// Store `value`, replacing what was there: a new file, admin-only before anything is written.
+    /// Store `value`, replacing what was there: written to a new admin-only file beside it, then
+    /// renamed over it (`MoveFileExW` with `MOVEFILE_REPLACE_EXISTING`, which replaces a link itself,
+    /// never its target), so a failed write leaves the old value in place.
     pub fn set(&self, s: &'static Secret, value: &str) -> io::Result<()> {
         let blob = news_win::protect(value.as_bytes(), &Self::entropy(s))?;
-        news_win::write_admin_private(&self.path(s), &blob)
+        let tmp = self.dir.join(format!("{}.bin.new", s.name));
+        news_win::write_admin_private(&tmp, &blob)?;
+        std::fs::rename(&tmp, self.path(s)).inspect_err(|_| {
+            let _ = std::fs::remove_file(&tmp);
+        })
+    }
+
+    /// `vault\.migrated`: written once the first migration moved everything, so Credential Manager is
+    /// never read into the vault again. Any `news/<name>` entry found later was planted by a process
+    /// running as Karthik (only Board's `credential.set` may set a credential): it is deleted unread.
+    fn marker(&self) -> PathBuf {
+        self.dir.join(".migrated")
+    }
+
+    /// Whether the first migration is done. A link or anything unreadable counts as done, so an error
+    /// never reopens the import.
+    fn migrated(&self) -> bool {
+        !matches!(news_win::read_no_link(&self.marker()), Ok(None))
     }
 
     /// The value, or `None` when it is not set. A link or an undecryptable file is an error.
@@ -75,12 +94,36 @@ impl Vault {
         m.modified().ok().map(DateTime::from)
     }
 
-    /// The one-time move out of Windows Credential Manager (ADR 0019 §9.2): each registry entry's
-    /// `news/<name>` is copied into the vault unless the vault already holds one, read back, and only
-    /// then deleted from Credential Manager; each retired name's entry is deleted. Returns one line per
-    /// name it acted on, never a value. An entry that could not be moved stays where it was.
+    /// The one-time move out of Windows Credential Manager (ADR 0019 §9.2), run at every start: until
+    /// [`Self::marker`] exists, each registry entry's `news/<name>` is copied into the vault unless the
+    /// vault already holds one, read back, and only then deleted from Credential Manager; the marker
+    /// is written once every entry moved (one that could not stays where it was, for the next start).
+    /// After that, entries are deleted unread. Each retired name's entry is always deleted. Returns one
+    /// line per name it acted on, never a value.
     pub fn migrate(&self, cm: &dyn CredStore) -> Vec<String> {
         let mut said = Vec::new();
+        if self.migrated() {
+            for name in SECRETS
+                .iter()
+                .map(|s| s.name)
+                .chain(RETIRED.iter().copied())
+            {
+                let t = target(name);
+                if !cm.exists(&t) {
+                    continue;
+                }
+                said.push(match cm.delete(&t) {
+                    Ok(()) => format!(
+                        "credential {name}: an entry appeared in Credential Manager after the migration; deleted, not imported (set credentials in Board)"
+                    ),
+                    Err(e) => format!(
+                        "credential {name}: an entry appeared in Credential Manager after the migration and could not be deleted: {e}"
+                    ),
+                });
+            }
+            return said;
+        }
+        let mut all_moved = true;
         for s in SECRETS {
             let t = target(s.name);
             let Some(old) = cm.read(&t).map(Zeroizing::new) else {
@@ -101,15 +144,18 @@ impl Vault {
                     "credential {}: {m}, removed from Credential Manager",
                     s.name
                 ),
-                Err(e) => format!(
-                    "credential {}: not moved, left in Credential Manager: {e}",
-                    s.name
-                ),
+                Err(e) => {
+                    all_moved = false;
+                    format!(
+                        "credential {}: not moved, left in Credential Manager: {e}",
+                        s.name
+                    )
+                }
             });
         }
         for name in RETIRED {
             let t = target(name);
-            if cm.read(&t).map(Zeroizing::new).is_none() {
+            if !cm.exists(&t) {
                 continue;
             }
             said.push(match cm.delete(&t) {
@@ -118,6 +164,11 @@ impl Vault {
                 ),
                 Err(e) => format!("credential {name}: could not remove it from Credential Manager: {e}"),
             });
+        }
+        if all_moved && let Err(e) = news_win::write_admin_private(&self.marker(), b"") {
+            said.push(format!(
+                "cannot record that the migration is done ({e}); it runs again at the next start"
+            ));
         }
         said
     }
@@ -128,6 +179,10 @@ impl Vault {
 pub trait CredStore {
     fn read(&self, target: &str) -> Option<String>;
     fn delete(&self, target: &str) -> io::Result<()>;
+    /// Whether an entry exists, its value dropped (and wiped) at once.
+    fn exists(&self, target: &str) -> bool {
+        self.read(target).map(Zeroizing::new).is_some()
+    }
 }
 
 /// The current user's Credential Manager.
@@ -345,6 +400,74 @@ pub(crate) mod tests {
         assert_eq!(v.get(bea).unwrap().unwrap().as_str(), "vault-bea");
         // Nothing retired ever reaches the vault; a second start has nothing to do.
         assert!(!v.dir.join("github-token.bin").exists());
+        assert!(v.dir.join(".migrated").is_file());
         assert!(v.migrate(&cm).is_empty());
+
+        // After the migration nothing is imported again: a key planted in Credential Manager (any
+        // process running as Karthik can write one) is deleted unread, also after a vault delete.
+        let bls = news_core::secrets::secret("bls-api-key").unwrap();
+        v.delete(fred()).unwrap();
+        w("bls-api-key", &format!("{sentinel}-planted"));
+        w("fred-api-key", &format!("{sentinel}-planted"));
+        w("aws-access-key-id", &format!("{sentinel}-planted"));
+        let said = v.migrate(&cm);
+        assert_eq!(said.len(), 3, "{said:?}");
+        assert!(
+            said.iter()
+                .all(|l| l.contains("not imported") && !l.contains(&sentinel)),
+            "{said:?}"
+        );
+        assert!(v.get(bls).unwrap().is_none() && v.get(fred()).unwrap().is_none());
+        for n in ["bls-api-key", "fred-api-key", "aws-access-key-id"] {
+            assert!(
+                cm.read(&target(n)).is_none(),
+                "{n} is still in Credential Manager"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_first_migration_writes_no_marker_and_a_linked_marker_counts_as_done() {
+        let Some((v, base)) = temp_vault("marker") else {
+            return;
+        };
+        struct Stuck;
+        impl CredStore for Stuck {
+            fn read(&self, t: &str) -> Option<String> {
+                (t == "news/fred-api-key").then(|| "k".to_owned())
+            }
+            fn delete(&self, _: &str) -> io::Result<()> {
+                Err(io::Error::other("cannot delete"))
+            }
+        }
+        let said = v.migrate(&Stuck);
+        assert!(said[0].contains("not moved"), "{said:?}");
+        assert!(
+            !v.dir.join(".migrated").exists(),
+            "a failed move must be retried"
+        );
+        // A marker that is a link is never trusted to reopen the import: it counts as done.
+        let elsewhere = base.join("elsewhere");
+        std::fs::write(&elsewhere, b"").unwrap();
+        std::os::windows::fs::symlink_file(&elsewhere, v.dir.join(".migrated")).unwrap();
+        assert!(v.migrated());
+    }
+
+    #[test]
+    fn setting_replaces_the_old_value_in_one_rename_and_leaves_no_temporary_file() {
+        let Some((v, _)) = temp_vault("replace") else {
+            return;
+        };
+        v.set(fred(), "old").unwrap();
+        // A stale temporary file from a crash is replaced, not an obstacle.
+        std::fs::write(v.dir.join("fred-api-key.bin.new"), b"stale").unwrap();
+        v.set(fred(), "new").unwrap();
+        assert_eq!(v.get(fred()).unwrap().unwrap().as_str(), "new");
+        assert!(!v.dir.join("fred-api-key.bin.new").exists());
+        let sddl = news_win::dacl_sddl(&v.dir.join("fred-api-key.bin")).unwrap();
+        assert!(
+            sddl.starts_with("O:BAD:P") && !sddl.contains(";BU)"),
+            "{sddl}"
+        );
     }
 }
