@@ -187,7 +187,9 @@ $noPins = New-PinDir 'pins-none' @()
 $j = Invoke-Served 'installed Board, pinned' $pinsA 'ok' $boardAdmit { $null = Start-Exe $alias '' }
 if ($j) {
     if ($j.package_family -ne $family -or $j.package_full_name -ne $full) { $failures.Add('the token does not carry the installed package''s names') }
-    if ($j.authenticode.status -ne $untrustedRoot) { $failures.Add("WinVerifyTrust on the installed NewsBoard.exe gave $($j.authenticode.status), not $untrustedRoot") }
+    # Found by this probe (1 Dec 2026): with the certificate in LocalMachine\TrustedPeople only, WinVerifyTrust returns
+    # ERROR_SUCCESS, not CERT_E_UNTRUSTEDROOT; a key in no store gives CERT_E_UNTRUSTEDROOT. The rule accepts both.
+    if ($j.authenticode.status -notin '0x00000000', $untrustedRoot) { $failures.Add("WinVerifyTrust on the installed NewsBoard.exe gave $($j.authenticode.status)") }
 }
 $null = Invoke-Served 'installed Board, no pin file' $noPins 'board_not_trusted' '' { $null = Start-Exe $alias '' }
 $null = Invoke-Served 'installed Board, another key pinned' $pinsB 'unpinned_signer' '' { $null = Start-Exe $alias '' }
@@ -200,18 +202,25 @@ $null = Invoke-Served 'Invoke-CommandInDesktopPackage with powershell.exe' $pins
 
 # --- Files that cannot be installed: the signature rule through the real WinVerifyTrust -----------------------------
 $null = Invoke-File 'signed copy, pinned' $signedExe $pinsA 'ok'
-$tampered = Join-Path $Work 'NewsBoard-tampered.exe'
-$bytes = [IO.File]::ReadAllBytes($signedExe)
-$pe = [BitConverter]::ToInt32($bytes, 0x3C)
-$sections = $pe + 24 + [BitConverter]::ToUInt16($bytes, $pe + 20)
-$text = 0..([BitConverter]::ToUInt16($bytes, $pe + 6) - 1) | ForEach-Object { $sections + 40 * $_ } |
-    Where-Object { [Text.Encoding]::ASCII.GetString($bytes, $_, 8).TrimEnd([char] 0) -eq '.text' } | Select-Object -First 1
-if ($null -eq $text) { throw 'NewsBoard.exe has no .text section' }
-$offset = [BitConverter]::ToInt32($bytes, $text + 20) + [int] ([BitConverter]::ToInt32($bytes, $text + 16) / 2)
-$bytes[$offset] = $bytes[$offset] -bxor 0xff # one byte in the code section
-[IO.File]::WriteAllBytes($tampered, $bytes)
-$j = Invoke-File 'one code byte changed after signing' $tampered $pinsA 'bad_signature'
-if ($j -and $j.authenticode.status -ne $badDigest) { $failures.Add("the tampered copy gave $($j.authenticode.status), not $badDigest (the chain was reported before the digest)") }
+# A copy of $source with one byte changed in the middle of its code section (.text).
+function New-Tampered([string] $source, [string] $name) {
+    $bytes = [IO.File]::ReadAllBytes($source)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    $sections = $pe + 24 + [BitConverter]::ToUInt16($bytes, $pe + 20)
+    $text = 0..([BitConverter]::ToUInt16($bytes, $pe + 6) - 1) | ForEach-Object { $sections + 40 * $_ } |
+        Where-Object { [Text.Encoding]::ASCII.GetString($bytes, $_, 8).TrimEnd([char] 0) -eq '.text' } | Select-Object -First 1
+    if ($null -eq $text) { throw "$source has no .text section" }
+    $offset = [BitConverter]::ToInt32($bytes, $text + 20) + [int] ([BitConverter]::ToInt32($bytes, $text + 16) / 2)
+    $bytes[$offset] = $bytes[$offset] -bxor 0xff
+    $path = Join-Path $Work $name
+    [IO.File]::WriteAllBytes($path, $bytes)
+    $path
+}
+function Test-BadDigest([string] $case, [string] $file, [string] $pins) {
+    $j = Invoke-File $case $file $pins 'bad_signature'
+    if ($j -and $j.authenticode.status -ne $badDigest) { $failures.Add("$case gave $($j.authenticode.status), not $badDigest (the chain was reported before the digest)") }
+}
+Test-BadDigest 'one code byte changed after signing (key in TrustedPeople)' (New-Tampered $signedExe 'NewsBoard-tampered.exe') $pinsA
 $twice = Join-Path $Work 'NewsBoard-twice.exe'
 Copy-Item -LiteralPath $signedExe $twice
 $pfxA = Export-Pfx $certA
@@ -225,6 +234,8 @@ $pfxB = Export-Pfx $certB
 Invoke-Sign $other $pfxB
 Remove-Item -LiteralPath $pfxB.Path -Force
 $null = Invoke-File 'signed by another key (same subject)' $other $pinsA 'unpinned_signer'
+# The ordering S3 asks about: a tampered file whose signer is in no store (an untrusted root) and is pinned.
+Test-BadDigest 'one code byte changed after signing (key in no store, pinned)' (New-Tampered $other 'NewsBoard-other-tampered.exe') $pinsB
 $null = Invoke-File 'unsigned' $unsignedExe $pinsA 'bad_signature'
 
 # --- A loose-registered look-alike (Developer Mode), same name and publisher, files outside WindowsApps --------------
