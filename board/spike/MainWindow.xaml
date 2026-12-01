@@ -1,0 +1,15 @@
+<Window x:Class="BoardSpike.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="News Board spike">
+  <Window.SystemBackdrop>
+    <MicaBackdrop />
+  </Window.SystemBackdrop>
+  <NavigationView x:Name="Nav" IsBackButtonVisible="Collapsed" IsSettingsVisible="False">
+    <NavigationView.MenuItems>
+      <NavigationViewItem Content="Home" Icon="Home" IsSelected="True" />
+      <NavigationViewItem Content="Runs" Icon="List" />
+    </NavigationView.MenuItems>
+    <Frame x:Name="ContentFrame" />
+  </NavigationView>
+</Window>

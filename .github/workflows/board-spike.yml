@@ -1,0 +1,154 @@
+# Throwaway spike: does a WinUI 3 Board build, publish (JIT / ReadyToRun / Native AOT), package as MSIX and start fast
+# on GitHub's Windows runner? Findings: docs/spikes (draft folder). Never runs on pull_request, so it never touches
+# required checks.
+name: Board spike
+
+on:
+  workflow_dispatch:
+    inputs:
+      tfm:
+        description: Target framework (net11.0, or the net10.0 fallback)
+        default: net11.0
+  push:
+    branches: ["spike/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TFM: ${{ inputs.tfm || 'net11.0' }}
+  PROJ: board/spike/BoardSpike.csproj
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  spike:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Tool versions
+        run: |
+          dotnet --version
+          dotnet --list-sdks
+          New-Item -ItemType Directory out/logs -Force | Out-Null
+          "## Board spike ($env:TFM)`n`nSDK: $(dotnet --version); image: $env:ImageOS $env:ImageVersion`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: dotnet build
+        run: |
+          dotnet build $env:PROJ -c Release -p:SpikeTfm=$env:TFM 2>&1 | Tee-Object out/logs/build.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Publish JIT (self-contained, no R2R)
+        run: |
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -o out/jit 2>&1 | Tee-Object out/logs/publish-jit.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Publish ReadyToRun
+        run: |
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -p:PublishReadyToRun=true -o out/r2r 2>&1 | Tee-Object out/logs/publish-r2r.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Publish Native AOT
+        id: aot
+        continue-on-error: true
+        run: |
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM -p:PublishAot=true -o out/aot 2>&1 | Tee-Object out/logs/publish-aot.log
+          $code = $LASTEXITCODE
+          $w = Select-String -Path out/logs/publish-aot.log -Pattern 'warning [A-Z]+\d+' | ForEach-Object { $_.Matches[0].Value } | Group-Object | ForEach-Object { "$($_.Name) x$($_.Count)" }
+          "AOT publish exit $code; warnings: $(if ($w) { $w -join ', ' } else { 'none' })`n" >> $env:GITHUB_STEP_SUMMARY
+          exit $code
+
+      - name: Sizes
+        if: always()
+        run: |
+          "| Variant | Exe MB | Folder MB | Files |`n|---|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($v in 'jit', 'r2r', 'aot') {
+            if (-not (Test-Path out/$v/BoardSpike.exe)) { continue }
+            $files = Get-ChildItem out/$v -Recurse -File
+            "| $v | $([math]::Round((Get-Item out/$v/BoardSpike.exe).Length / 1MB, 1)) | $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) | $($files.Count) |" >> $env:GITHUB_STEP_SUMMARY
+          }
+          "`n| Variant | First launch ms | Warm median ms | Warm min ms | Working set MB | Private MB |`n|---|---|---|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Cold start JIT
+        continue-on-error: true
+        run: ./board/spike/measure.ps1 -Exe out/jit/BoardSpike.exe -Label jit
+      - name: Cold start R2R
+        continue-on-error: true
+        run: ./board/spike/measure.ps1 -Exe out/r2r/BoardSpike.exe -Label r2r
+      - name: Cold start AOT
+        if: steps.aot.outcome == 'success'
+        continue-on-error: true
+        run: ./board/spike/measure.ps1 -Exe out/aot/BoardSpike.exe -Label aot
+
+      # Throwaway self-signed certificate, made here and never stored: Subject = manifest Publisher.
+      - name: Package MSIX (AOT if it published, else R2R) and sign
+        id: msix
+        continue-on-error: true
+        run: |
+          $aot = '${{ steps.aot.outcome }}' -eq 'success'
+          $mode = if ($aot) { '-p:PublishAot=true' } else { '-p:PublishReadyToRun=true' }
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM $mode -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never "-p:AppxPackageDir=$PWD/out/msix/" 2>&1 | Tee-Object out/logs/msix.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $msix = Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=News Board Spike' -KeyUsage DigitalSignature -FriendlyName 'Board spike throwaway' -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') -NotAfter (Get-Date).AddDays(2)
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName | Select-Object -Last 1
+          & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint /s My $msix.FullName
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Export-Certificate -Cert $cert -FilePath out/msix/BoardSpike.cer | Out-Null
+          Import-Certificate -FilePath out/msix/BoardSpike.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Copy-Item $msix.FullName out/msix/BoardSpike.msix
+          "MSIX ($(if ($aot) { 'AOT' } else { 'R2R' })): $([math]::Round($msix.Length / 1MB, 1)) MB, signed with $([IO.Path]::GetFileName($signtool.FullName)) from $($signtool.Directory.Parent.Name)`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: App Installer file
+        if: steps.msix.outcome == 'success'
+        continue-on-error: true
+        run: |
+          $base = 'https://github.com/${{ github.repository }}/releases/download/board-spike'
+          $xml = @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="1.0.0.0" Uri="__BASE__/BoardSpike.appinstaller">
+            <MainPackage Name="NewsBoardSpike" Publisher="CN=News Board Spike" Version="1.0.0.0" ProcessorArchitecture="x64" Uri="__BASE__/BoardSpike.msix" />
+            <UpdateSettings>
+              <OnLaunch HoursBetweenUpdateChecks="0" />
+            </UpdateSettings>
+          </AppInstaller>
+          "@
+          $xml.Replace('__BASE__', $base) | Set-Content out/msix/BoardSpike.appinstaller
+          # Local copy pointing at the file on disk, to prove the .appinstaller path installs.
+          $xml.Replace('__BASE__', ([uri]"$PWD/out/msix").AbsoluteUri) | Set-Content out/msix/local.appinstaller
+          Get-Content out/msix/local.appinstaller
+          Add-AppxPackage -AppInstallerFile out/msix/local.appinstaller
+          "App Installer install (local file URI): ok`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Install MSIX and cold start (packaged)
+        if: steps.msix.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if (-not (Get-AppxPackage NewsBoardSpike)) { Add-AppxPackage out/msix/BoardSpike.msix }
+          Get-AppxPackage NewsBoardSpike | Format-List Name, Version, PackageFullName, InstallLocation
+          ./board/spike/measure.ps1 -Exe "$env:LOCALAPPDATA\Microsoft\WindowsApps\boardspike.exe" -Label msix
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: board-spike-${{ env.TFM }}
+          path: |
+            out/logs
+            out/msix/BoardSpike.msix
+            out/msix/BoardSpike.cer
+            out/msix/BoardSpike.appinstaller
+          retention-days: 7
