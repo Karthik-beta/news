@@ -23,6 +23,9 @@ pub const SWITCHED_OVER: bool = false;
 /// Recorded in the install folder once the switch-over cleanup has run.
 pub const MARKER: &str = "board-switched-over";
 
+/// The old Board's shortcut (`news_win::SHORTCUT_NAME`, which exists on Windows only).
+pub const SHORTCUT_NAME: &str = "News Board.lnk";
+
 /// The all-users shortcut's name during coexistence.
 pub const OLD_SHORTCUT: &str = "News Board (old).lnk";
 
@@ -104,7 +107,7 @@ pub fn on_packaged_board() -> Option<String> {
 
 /// Coexistence: `News Board.lnk` becomes `News Board (old).lnk` in `common`, when it is a regular file.
 pub fn rename_old(common: &Path) -> Option<String> {
-    let from = common.join(news_win::SHORTCUT_NAME);
+    let from = common.join(SHORTCUT_NAME);
     match regular(&from) {
         Ok(false) => None,
         Ok(true) => Some(match std::fs::rename(&from, common.join(OLD_SHORTCUT)) {
@@ -144,12 +147,12 @@ pub fn switch_over(p: &Places, m: &dyn Machine) -> Vec<String> {
             said.push(format!("cannot read HKCU Run NewsBoard: {e}"));
         }
     }
-    for name in [news_win::SHORTCUT_NAME, OLD_SHORTCUT] {
+    for name in [SHORTCUT_NAME, OLD_SHORTCUT] {
         ok &= remove_if(&p.common_programs.join(name), |_| true, &mut said);
     }
     let exe = p.exe.clone();
     ok &= remove_if(
-        &p.user_programs.join(news_win::SHORTCUT_NAME),
+        &p.user_programs.join(SHORTCUT_NAME),
         move |bytes| lnk_target(bytes).is_some_and(|(t, a)| starts_board_parts(&t, &a, &exe)),
         &mut said,
     );
@@ -467,9 +470,9 @@ mod tests {
     fn switch_over_removes_only_the_old_boards_entries_once() {
         let dir = scratch("a");
         let p = places(dir.as_path());
-        let common = p.common_programs.join(news_win::SHORTCUT_NAME);
+        let common = p.common_programs.join(SHORTCUT_NAME);
         let old = p.common_programs.join(OLD_SHORTCUT);
-        let mine = p.user_programs.join(news_win::SHORTCUT_NAME);
+        let mine = p.user_programs.join(SHORTCUT_NAME);
         let other = p.user_programs.join("Other.lnk");
         std::fs::write(&common, b"anything").unwrap();
         std::fs::write(&old, b"anything").unwrap();
@@ -498,7 +501,7 @@ mod tests {
     fn switch_over_leaves_what_is_not_the_old_board() {
         let dir = scratch("b");
         let p = places(dir.as_path());
-        let mine = p.user_programs.join(news_win::SHORTCUT_NAME);
+        let mine = p.user_programs.join(SHORTCUT_NAME);
         std::fs::write(&mine, lnk(r"C:\Users\k\dev\news.exe", "board")).unwrap();
         let m = Fake::new(Some(r#""C:\Users\k\dev\news.exe" board"#));
         let said = switch_over(&p, &m);
@@ -524,7 +527,7 @@ mod tests {
     fn a_folder_or_link_named_like_the_shortcut_is_left_alone() {
         let dir = scratch("d");
         let p = places(dir.as_path());
-        std::fs::create_dir(p.common_programs.join(news_win::SHORTCUT_NAME)).unwrap();
+        std::fs::create_dir(p.common_programs.join(SHORTCUT_NAME)).unwrap();
         #[cfg(unix)]
         {
             let target = dir.as_path().join("target.lnk");
@@ -534,10 +537,7 @@ mod tests {
         }
         let m = Fake::new(None);
         let said = switch_over(&p, &m);
-        assert!(
-            p.common_programs.join(news_win::SHORTCUT_NAME).is_dir(),
-            "{said:?}"
-        );
+        assert!(p.common_programs.join(SHORTCUT_NAME).is_dir(), "{said:?}");
         #[cfg(unix)]
         assert!(dir.as_path().join("target.lnk").exists());
     }
@@ -547,10 +547,10 @@ mod tests {
         let dir = scratch("e");
         let p = places(dir.as_path());
         assert_eq!(rename_old(&p.common_programs), None);
-        std::fs::write(p.common_programs.join(news_win::SHORTCUT_NAME), b"x").unwrap();
+        std::fs::write(p.common_programs.join(SHORTCUT_NAME), b"x").unwrap();
         assert!(rename_old(&p.common_programs).is_some());
         assert!(p.common_programs.join(OLD_SHORTCUT).is_file());
-        assert!(!p.common_programs.join(news_win::SHORTCUT_NAME).exists());
+        assert!(!p.common_programs.join(SHORTCUT_NAME).exists());
     }
 
     /// The parser against a link Windows itself wrote (WScript.Shell, as `news service install` did).
