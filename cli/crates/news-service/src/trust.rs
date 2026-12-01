@@ -235,9 +235,17 @@ impl<P: Platform> Classifier<P> {
             r"{}\WindowsApps\{full}\{BOARD_EXE}",
             self.program_files.display()
         );
+        // Compared as text before any file access: the service never opens a path the client chose
+        // (a UNC or WebDAV image would send its credentials out; a local one could be oplocked).
+        if f.image.starts_with(r"\\")
+            || f.image.starts_with("//")
+            || !news_win::same_image(&f.image, &want)
+        {
+            return Err(Refusal::NotInstalledPackage);
+        }
         let (handle, img) = self
             .platform
-            .open(Path::new(&f.image))
+            .open(Path::new(&want))
             .map_err(|_| Refusal::NotInstalledPackage)?;
         let got = img.final_path.to_string_lossy();
         if img.is_link || !news_win::same_image(&got, &want) {
@@ -463,6 +471,46 @@ mod tests {
             in_marker_job: false,
             package_family: Some(family()),
             package_full_name: Some(FULL.into()),
+        }
+    }
+
+    /// A platform whose files must never be touched.
+    struct NeverOpens;
+
+    impl Platform for NeverOpens {
+        type Handle = ();
+        fn open(&self, p: &Path) -> io::Result<((), Image)> {
+            panic!("opened {}", p.display())
+        }
+        fn verify(&self, _: &()) -> io::Result<Authenticode> {
+            panic!("verified")
+        }
+    }
+
+    #[test]
+    fn a_client_chosen_path_is_refused_before_any_file_access() {
+        let c = Classifier::new(
+            NeverOpens,
+            PathBuf::from(PF),
+            PathBuf::from(format!(r"{PF}\News\news.exe")),
+        );
+        for image in [
+            format!(r"\\attacker.example\share\WindowsApps\{FULL}\NewsBoard.exe"),
+            r"\\attacker.example@SSL\DavWWWRoot\NewsBoard.exe".to_owned(),
+            format!(r"\\?\UNC\attacker.example\s\{FULL}\NewsBoard.exe"),
+            format!(r"\\.\GLOBALROOT\Device\Mup\h\s\{FULL}\NewsBoard.exe"),
+            format!("//attacker.example/s/{FULL}/NewsBoard.exe"),
+            r"C:\Users\k\NewsBoard.exe".to_owned(),
+        ] {
+            let f = PeerFacts {
+                image: image.clone(),
+                ..packaged()
+            };
+            assert_eq!(
+                c.classify(&f, Some(&trust())),
+                Client::Other(Refusal::NotInstalledPackage),
+                "{image}"
+            );
         }
     }
 
