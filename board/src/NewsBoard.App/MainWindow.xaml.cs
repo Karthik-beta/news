@@ -108,6 +108,14 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(typeof(SettingsPage), Shell.Settings, new SuppressNavigationTransitionInfo());
         }
+        else if (screen == Screen.HomeVersions)
+        {
+            ContentFrame.Navigate(typeof(HomeVersionsPage), Shell.HomeVersions, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Docker)
+        {
+            ContentFrame.Navigate(typeof(DockerPage), Shell.Docker, new SuppressNavigationTransitionInfo());
+        }
         else
         {
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());

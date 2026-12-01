@@ -24,6 +24,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
         Usage = new UsageViewModel(hotline);
         Settings = new SettingsViewModel(hotline, time, Guard, () => Zone);
+        HomeVersions = new HomeVersionsViewModel(hotline, Guard);
+        Docker = new DockerViewModel(hotline, time, Guard, () => Zone);
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
         BannerMessage = "";
@@ -48,6 +50,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Settings screen's view model.</summary>
     public SettingsViewModel Settings { get; }
+
+    /// <summary>The Home versions screen's view model.</summary>
+    public HomeVersionsViewModel HomeVersions { get; }
+
+    /// <summary>The Docker screen's view model.</summary>
+    public DockerViewModel Docker { get; }
 
     /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
     public HTierGuard Guard { get; }
