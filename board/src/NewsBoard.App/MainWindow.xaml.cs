@@ -88,6 +88,30 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(typeof(DeskPage), Shell.Desk, new SuppressNavigationTransitionInfo());
         }
+        else if (screen == Screen.Runs)
+        {
+            ContentFrame.Navigate(typeof(RunsPage), Shell, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Credentials)
+        {
+            ContentFrame.Navigate(typeof(CredentialsPage), Shell.Credentials, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Sources)
+        {
+            ContentFrame.Navigate(typeof(SourcesPage), Shell.Sources, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Usage)
+        {
+            ContentFrame.Navigate(typeof(UsagePage), Shell.Usage, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.HomeVersions)
+        {
+            ContentFrame.Navigate(typeof(HomeVersionsPage), Shell.HomeVersions, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Docker)
+        {
+            ContentFrame.Navigate(typeof(DockerPage), Shell.Docker, new SuppressNavigationTransitionInfo());
+        }
         else
         {
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
