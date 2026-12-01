@@ -298,6 +298,14 @@ fn copy_button(ui: &mut Ui, text: &str) {
         .on_hover_text("Copy the full text")
         .clicked()
     {
+        copy(ui, text);
+    }
+}
+
+/// Puts `text` on the Windows clipboard; egui's own clipboard (in-app only) where that fails or off
+/// Windows, so tests and the in-window paste still work.
+fn copy(ui: &mut Ui, text: &str) {
+    if news_win::copy_text(text).is_err() {
         ui.ctx().copy_text(text.to_owned());
     }
 }
@@ -850,8 +858,7 @@ fn steps(b: &mut Board, ui: &mut Ui, failed: Option<&Value>) {
             .on_hover_text("Copy this run's steps and errors")
             .clicked()
         {
-            ui.ctx()
-                .copy_text(serde_json::to_string_pretty(&d).unwrap_or_default());
+            copy(ui, &serde_json::to_string_pretty(&d).unwrap_or_default());
         }
     });
     let reason = match s(&d["wrap"], "reason") {

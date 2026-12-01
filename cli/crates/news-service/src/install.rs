@@ -114,6 +114,8 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
              PATH lookup",
             "add Board's log-on entry for the account: the installed binary, board --minimized",
             "add \"News Board\" to the all-users Start menu (the installed binary, board)",
+            "back as the user: load the repository's data/sources registry into the database \
+             (news sources sync; new sources only, never re-enables one you turned off)",
         ],
         "text": format!(
             "Would copy {} to {} and register service {} under {} (delayed automatic start, restart \

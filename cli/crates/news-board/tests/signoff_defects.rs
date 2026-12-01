@@ -165,11 +165,24 @@ fn the_current_nav_item_has_no_filled_box() {
     }
 }
 
-/// Copy (errors, the banner, refusals, run details) calls `ctx.copy_text`. eframe reaches the Windows
-/// clipboard only with its `clipboard` feature; without it egui-winit keeps a clipboard inside the
-/// app and Copy puts nothing where Karthik can paste it (seen live: Get-Clipboard unchanged).
+/// Copy (errors, the banner, refusals, run details) must reach the Windows clipboard, not egui's in-app
+/// one (seen live: Get-Clipboard unchanged). Board copies through `news_win::copy_text` (Win32
+/// clipboard calls); eframe's `clipboard` feature stays off because its arboard crashed the release
+/// `news.exe board` at start, inside the delay-load helper for the GUI DLLs (1 Dec 2026).
+#[cfg(windows)]
 #[test]
-fn eframe_is_built_with_the_os_clipboard() {
+fn copy_reaches_the_windows_clipboard() {
+    let text = format!("news board copy test {}", std::process::id());
+    news_win::copy_text(&text).unwrap();
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", "Get-Clipboard"])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), text);
+}
+
+#[test]
+fn eframe_is_built_without_its_clipboard_feature() {
     let toml = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"),
     )
@@ -178,10 +191,9 @@ fn eframe_is_built_with_the_os_clipboard() {
         .lines()
         .find(|l| l.trim_start().starts_with("eframe ="))
         .expect("eframe in the workspace dependencies");
-    let default_off = line.contains("default-features = false");
     assert!(
-        !default_off || line.contains("\"clipboard\""),
-        "eframe without the clipboard feature: {line}"
+        !line.contains("\"clipboard\""),
+        "eframe's clipboard feature crashes the release Board: {line}"
     );
 }
 
