@@ -94,8 +94,9 @@ pub async fn sources_list(db: &PgPool) -> Result<Value, NewsError> {
     let contact_set = st
         .text("wire.contact_email")
         .is_some_and(|e| !e.trim().is_empty());
-    // shortcut: the newest failed job per source is found by scanning jobs newest first; add an index
-    // on (kind, job_id) if `jobs` ever grows past a few hundred thousand rows.
+    // Both per-source lookups below are index seeks: `jobs_source_errors` (partial, same kind and
+    // errors predicate as the lateral) and `fetch_state_source`, migration 0981. Keep the predicates
+    // in step with it.
     let rows = sqlx::query(
         "select s.source_id, s.name, s.publisher, s.source_tier, s.licence, s.attribution, s.enabled,
                 s.auth_env, s.requires_contact_email, s.health, s.health_reason, s.health_since,
