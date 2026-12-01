@@ -21,7 +21,7 @@ public partial class HomeViewModel : ObservableObject
     [ObservableProperty]
     public partial string Status { get; set; } = "Idle";
 
-    public ObservableCollection<string> Items { get; } = ["Edition", "Frontpage", "Rota"];
+    public ItemList Items { get; } = ["Edition", "Frontpage", "Rota"];
 
     [RelayCommand]
     void Refresh()
@@ -30,3 +30,8 @@ public partial class HomeViewModel : ObservableObject
         Items.Add($"Run {Items.Count}");
     }
 }
+
+// AOT: a project-defined partial type lets CsWinRT generate the CCW vtable that x:Bind's ItemsSource needs;
+// a bare ObservableCollection<string> fails with E_INVALIDARG under Native AOT.
+[WinRT.GeneratedWinRTExposedType]
+public sealed partial class ItemList : ObservableCollection<string>;
