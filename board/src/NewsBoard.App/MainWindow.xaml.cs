@@ -17,8 +17,12 @@ public sealed partial class MainWindow : Window
     private readonly Dictionary<Screen, NavigationViewItem> _items = [];
 
     // Top mode's "More": the upkeep group, so the daily screens stay in view and, while an upkeep screen is open, the
-    // current-screen indicator sits on "More" (design/board.md V4). It opens a menu; it is never a screen.
-    private readonly NavigationViewItem _more = new() { Content = "More", SelectsOnInvoked = false };
+    // current-screen indicator sits on "More" (design/board.md V4). It opens a menu; it is never a screen. It stays
+    // selectable, so the indicator can sit on it (a parent that cannot be selected makes WinUI put the old item back).
+    private readonly NavigationViewItem _more = new() { Content = "More" };
+
+    // True while code moves the selection, so OnNavSelectionChanged neither navigates nor re-enters Go.
+    private bool _settingSelection;
 
     private Screen? _current;
 
@@ -120,7 +124,7 @@ public sealed partial class MainWindow : Window
         if (_current == screen)
         {
             // Choosing the open upkeep screen from "More" again: keep the indicator on "More".
-            Nav.SelectedItem = NavItem(screen);
+            Select(NavItem(screen));
             return;
         }
 
@@ -171,15 +175,38 @@ public sealed partial class MainWindow : Window
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
         }
 
-        Nav.SelectedItem = NavItem(screen);
+        Select(NavItem(screen));
         Shell.Guard.Disarm();
     }
 
     private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        if (_settingSelection)
+        {
+            return;
+        }
+
         if (args.SelectedItem is NavigationViewItem { Tag: Screen screen })
         {
             Go(screen);
+        }
+        else if (_current is { } current)
+        {
+            // "More" itself was chosen (it opens its menu): the indicator stays on the screen that is open.
+            Select(NavItem(current));
+        }
+    }
+
+    private void Select(NavigationViewItem item)
+    {
+        _settingSelection = true;
+        try
+        {
+            Nav.SelectedItem = item;
+        }
+        finally
+        {
+            _settingSelection = false;
         }
     }
 
@@ -202,28 +229,36 @@ public sealed partial class MainWindow : Window
 
         // Left: the upkeep group at the pane's foot. Top: under "More", after the daily screens, so Top's own overflow
         // never hides a daily screen. The selection is put back once the items have moved.
-        Nav.PaneDisplayMode = mode;
-        Nav.FooterMenuItems.Clear();
-        _more.MenuItems.Clear();
-        Nav.MenuItems.Remove(_more);
-        foreach (var screen in Screens.All.Where(s => s.Upkeep))
+        _settingSelection = true;
+        try
         {
-            (top ? _more.MenuItems : Nav.FooterMenuItems).Add(_items[screen.Screen]);
-        }
+            Nav.PaneDisplayMode = mode;
+            Nav.FooterMenuItems.Clear();
+            _more.MenuItems.Clear();
+            Nav.MenuItems.Remove(_more);
+            foreach (var screen in Screens.All.Where(s => s.Upkeep))
+            {
+                (top ? _more.MenuItems : Nav.FooterMenuItems).Add(_items[screen.Screen]);
+            }
 
-        if (top)
+            if (top)
+            {
+                Nav.MenuItems.Add(_more);
+            }
+        }
+        finally
         {
-            Nav.MenuItems.Add(_more);
+            _settingSelection = false;
         }
 
         if (_current is { } current)
         {
-            Nav.SelectedItem = NavItem(current);
+            Select(NavItem(current));
         }
     }
 
     // The item that shows the current-screen indicator: in Top mode an upkeep screen's is "More" (WinUI does not mark a
-    // collapsed parent in Top mode); selecting "More" in code navigates nowhere (OnNavSelectionChanged needs a Screen tag).
+    // collapsed parent in Top mode).
     private NavigationViewItem NavItem(Screen screen) =>
         Nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Top && Screens.Of(screen).Upkeep ? _more : _items[screen];
 
