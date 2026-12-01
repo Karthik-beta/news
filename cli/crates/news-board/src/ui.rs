@@ -1512,7 +1512,7 @@ fn secrets(b: &mut Board, ui: &mut Ui) {
     section(ui, "Secrets");
     weak(
         ui,
-        "Stored in Windows Credential Manager under your account. They never go over the Hotline, into PostgreSQL or a file.",
+        "Sent once to the Bureau service, which keeps them in its administrator-only vault. Board cannot read them back; they never go into PostgreSQL or a log.",
     );
     for (secret, set) in b.secrets_set() {
         ui.horizontal_wrapped(|ui| {
@@ -1614,7 +1614,6 @@ mod tests {
     use super::*;
     use crate::app::Scm;
     use crate::link::{BoxStream, Connect, Link};
-    use crate::secrets::Store;
     use news_hotline::BoxFut;
     use std::sync::Arc;
 
@@ -1624,25 +1623,13 @@ mod tests {
             Box::pin(async { Err("The Bureau service is not running.".to_owned()) })
         }
     }
-    struct NoStore;
-    impl Store for NoStore {
-        fn write(&self, _: &str, _: &str) -> std::io::Result<()> {
-            Ok(())
-        }
-        fn exists(&self, _: &str) -> bool {
-            false
-        }
-        fn delete(&self, _: &str) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
 
     /// Every screen draws, in both themes, offline and with data, without panicking.
     #[test]
     fn every_screen_draws_in_both_themes_offline_and_with_data() {
         let ctx = egui::Context::default();
         theme::install(&ctx, Preference::Light);
-        let mut b = Board::new(Link::spawn(Arc::new(Nothing), || {}), Box::new(NoStore));
+        let mut b = Board::new(Link::spawn(Arc::new(Nothing), || {}));
         b.status = serde_json::json!({"text": "Quiet.\nmore",
             "next": {"rule": "rollcall_due", "action": "run.start", "preset": "rollcall", "args": {},
                      "reason": "Rollcall is due and not scheduled."},

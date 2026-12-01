@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/cli/commands/service.trust-board.schema.json",
+  "title": "news service trust-board",
+  "description": "Set up the packaged Board's signing (ADR 0019 §5). Karthik runs the installed `%ProgramFiles%\\News\\news.exe` in an administrator terminal; anything else is refused. It makes an RSA 3072 self-signed code-signing certificate (`CN=News Board Signing`) with the key in memory only, hands the key to GitHub's `board-release` environment, then adds the certificate to `LocalMachine\\TrustedPeople` and pins its SHA-256 in the admin-only `board-trust.json`. `--rotate` keeps the newest existing pin beside the new one; without it an existing pin is refused. The upload is not built yet (the follow-up to ADR 0019 §5), so today it refuses at that step and changes nothing. It is Windows administration, not a Hotline action.",
+  "x-news-tier": "W",
+  "x-news-status": "built",
+  "x-news-errors": ["usage", "precondition", "conflict", "internal"],
+  "$defs": {
+    "input": {
+      "type": "object",
+      "properties": {
+        "rotate": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "family": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "sha1": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": ["family", "sha256", "sha1", "text"],
+      "additionalProperties": false
+    }
+  }
+}

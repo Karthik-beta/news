@@ -106,6 +106,77 @@ pub fn cred_delete(target: &str) -> io::Result<()> {
     Ok(())
 }
 
+// ---- DPAPI ---------------------------------------------------------------------------------------
+
+/// `CryptProtectData` in the current user's scope with `entropy`, no UI: the vault's protection at
+/// rest (ADR 0019 §9.2). The access list on the file is the boundary; this only keeps a copied file
+/// (a backup, a disk image) unreadable elsewhere.
+#[allow(unsafe_code)]
+pub fn protect(plain: &[u8], entropy: &[u8]) -> io::Result<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::CryptProtectData;
+    dpapi(plain, entropy, |i, e, o| {
+        // SAFETY: the blobs point at live buffers for the call; no prompt struct, no description.
+        unsafe { CryptProtectData(i, null(), e, null(), null(), CRYPTPROTECT_UI_FORBIDDEN, o) }
+    })
+    .map(|z| z.to_vec())
+}
+
+/// The inverse of [`protect`]; the plain bytes are zeroed when dropped.
+#[allow(unsafe_code)]
+pub fn unprotect(blob: &[u8], entropy: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
+    use windows_sys::Win32::Security::Cryptography::CryptUnprotectData;
+    dpapi(blob, entropy, |i, e, o| {
+        // SAFETY: as in `protect`; the description out-pointer is not asked for.
+        unsafe {
+            CryptUnprotectData(
+                i,
+                null_mut(),
+                e,
+                null(),
+                null(),
+                CRYPTPROTECT_UI_FORBIDDEN,
+                o,
+            )
+        }
+    })
+}
+
+const CRYPTPROTECT_UI_FORBIDDEN: u32 = 0x1;
+
+#[allow(unsafe_code)]
+fn dpapi(
+    input: &[u8],
+    entropy: &[u8],
+    call: impl FnOnce(
+        *const windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB,
+        *const windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB,
+        *mut windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB,
+    ) -> i32,
+) -> io::Result<Zeroizing<Vec<u8>>> {
+    use windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB;
+    let blob = |b: &[u8]| -> io::Result<CRYPT_INTEGER_BLOB> {
+        Ok(CRYPT_INTEGER_BLOB {
+            cbData: u32::try_from(b.len()).map_err(io::Error::other)?,
+            pbData: b.as_ptr().cast_mut(),
+        })
+    };
+    let (i, e) = (blob(input)?, blob(entropy)?);
+    let mut out = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: null_mut(),
+    };
+    if call(&i, &e, &mut out) == 0 {
+        return Err(last());
+    }
+    // SAFETY: on success `out` describes a LocalAlloc'd buffer of `cbData` bytes.
+    let bytes = unsafe { std::slice::from_raw_parts_mut(out.pbData, out.cbData as usize) };
+    let copy = Zeroizing::new(bytes.to_vec());
+    bytes.fill(0);
+    // SAFETY: frees the buffer the call allocated, once.
+    unsafe { LocalFree(out.pbData.cast()) };
+    Ok(copy)
+}
+
 // ---- Console -------------------------------------------------------------------------------------
 
 /// The longest password the prompt takes, in UTF-16 units (a Windows password is at most 256).
@@ -796,6 +867,76 @@ pub fn write_admin_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let sd = Descriptor::from_sddl("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)")?;
     set_owner_and_dacl(path, &sd)?;
     file.write_all(bytes)
+}
+
+/// Create folder `path` if it is missing and give it owner Administrators and a protected access list
+/// of SYSTEM and Administrators only, inherited by what is created in it: no one else can list, read
+/// or write it (the vault). A link under that name is refused, never followed. Needs an elevated
+/// process.
+pub fn make_private_dir(path: &Path) -> io::Result<()> {
+    match std::fs::create_dir(path) {
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+        _ => {}
+    }
+    // Held while the list is set, so the folder cannot be swapped for a link in between.
+    let _held = crate::startup::open_folder(path)?;
+    let sd = Descriptor::from_sddl("O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")?;
+    set_owner_and_dacl(path, &sd)
+}
+
+/// `path`'s owner and DACL as SDDL (`O:BAD:P(A;;FA;;;SY)...`): for tests that check an access list.
+#[allow(unsafe_code)]
+pub fn dacl_sddl(path: &Path) -> io::Result<String> {
+    use windows_sys::Win32::Security::Authorization::{
+        ConvertSecurityDescriptorToStringSecurityDescriptorW, GetNamedSecurityInfoW,
+        SDDL_REVISION_1, SE_FILE_OBJECT,
+    };
+    use windows_sys::Win32::Security::{DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION};
+    let info = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+    let name: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut sd = null_mut();
+    // SAFETY: `name` is NUL-terminated; `sd` receives a LocalAlloc'd descriptor freed below.
+    let st = unsafe {
+        GetNamedSecurityInfoW(
+            name.as_ptr(),
+            SE_FILE_OBJECT,
+            info,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut sd,
+        )
+    };
+    if st != 0 {
+        return Err(io::Error::from_raw_os_error(st as i32));
+    }
+    let (mut text, mut len) = (null_mut(), 0u32);
+    // SAFETY: `sd` is valid; `text` receives a LocalAlloc'd string of `len` units freed below.
+    let ok = unsafe {
+        ConvertSecurityDescriptorToStringSecurityDescriptorW(
+            sd,
+            SDDL_REVISION_1,
+            info,
+            &mut text,
+            &mut len,
+        )
+    };
+    let out = if ok == 0 {
+        Err(last())
+    } else {
+        // SAFETY: `text` holds `len` UTF-16 units including the NUL.
+        let units = unsafe { std::slice::from_raw_parts(text, len as usize) };
+        let s = String::from_utf16_lossy(units)
+            .trim_end_matches(char::from(0))
+            .to_owned();
+        // SAFETY: frees the string the call allocated, once.
+        unsafe { LocalFree(text.cast()) };
+        Ok(s)
+    };
+    // SAFETY: frees the descriptor GetNamedSecurityInfoW allocated, once.
+    unsafe { LocalFree(sd) };
+    out
 }
 
 /// Set `path`'s DACL (protected) from `sd`.

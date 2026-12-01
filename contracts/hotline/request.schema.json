@@ -47,6 +47,9 @@
         "eval.label",
         "form.submit",
         "home.rollback",
+        "credential.list",
+        "credential.set",
+        "credential.delete",
         "subscribe"
       ]
     },
@@ -565,6 +568,54 @@
         "properties": {
           "args": {
             "$ref": "commands/subscribe.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "credential.list"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/credential.list.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "credential.set"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/credential.set.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "credential.delete"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/credential.delete.schema.json#/$defs/input"
           }
         }
       }

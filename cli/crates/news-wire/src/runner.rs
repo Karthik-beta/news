@@ -272,7 +272,7 @@ pub struct RunnerConfig {
 }
 
 impl RunnerConfig {
-    /// Keys from Credential Manager, then the environment ([`news_core::secrets::source_key`]); the
+    /// Keys from the service's vault, or the environment outside it ([`news_core::secrets::source_key`]); the
     /// e-mail from the environment (development; the service has it from Standing).
     pub fn from_env() -> Self {
         Self {
