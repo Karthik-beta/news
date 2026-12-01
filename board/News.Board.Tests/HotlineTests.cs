@@ -59,7 +59,7 @@ public sealed class HotlineTests
     public async Task TheClientSendsOneFrameAndReadsItsReply()
     {
         var reply = "{\"v\":1,\"id\":\"b-1\",\"envelope\":{\"ok\":true,\"data\":{\"n\":1},\"warnings\":[],\"truncated\":false}}"u8.ToArray();
-        using var service = new ScriptedStream(HotlineFrame.Encode(reply));
+        var service = new ScriptedStream(HotlineFrame.Encode(reply));
         using var client = new HotlineClient(_ => Task.FromResult<Stream>(service));
 
         var answer = await client.RequestAsync("status", "{}"u8.ToArray(), TestContext.Current.CancellationToken);

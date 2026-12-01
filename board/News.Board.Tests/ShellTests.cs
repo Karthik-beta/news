@@ -95,9 +95,9 @@ public sealed class ShellTests
     [InlineData("https://apps.bea.gov/api/data/?UserID={0}&method=GetData", "UserID=***&method=GetData")]
     [InlineData("https://h/x?signature={0}&sig={0}", "signature=***&sig=***")]
     [InlineData("https://h/x?API_KEY_V2 = {0}", "API_KEY_V2 = ***")]
-    public void SourceKeysNeverReachACrashReport(string url, string kept)
+    public void SourceKeysNeverReachACrashReport(string address, string kept)
     {
-        var text = Redact.Text("GET " + url.Replace("{0}", "SENTINEL-9b1", StringComparison.Ordinal) + " failed");
+        var text = Redact.Text("GET " + address.Replace("{0}", "SENTINEL-9b1", StringComparison.Ordinal) + " failed");
         Assert.DoesNotContain("SENTINEL-9b1", text, StringComparison.Ordinal);
         Assert.Contains(kept, text, StringComparison.Ordinal);
     }

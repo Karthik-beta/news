@@ -25,16 +25,11 @@ public static class HotlinePipe
     /// </summary>
     public static async Task<Stream> ConnectAsync(string pipeName, bool verifyServer, CancellationToken cancellationToken)
     {
-        var pipe = new HeldPipe(pipeName);
+        var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         try
         {
             await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
-            if (verifyServer)
-            {
-                pipe.Server = Verify(pipe.SafePipeHandle);
-            }
-
-            return pipe;
+            return new HeldPipe(pipe, verifyServer ? Verify(pipe.SafePipeHandle) : null);
         }
         catch
         {
@@ -153,17 +148,47 @@ public static class HotlinePipe
     private static IOException Refused(string why, int win32Error) =>
         new("Board did not trust the Hotline: " + why + ".", win32Error == 0 ? null : new Win32Exception(win32Error));
 
-    /// <summary>A pipe that also owns the verified server's process handle.</summary>
-    private sealed class HeldPipe(string name)
-        : NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification)
+    /// <summary>The pipe, owning the verified server's process handle for as long as the pipe is open.</summary>
+    private sealed class HeldPipe(NamedPipeClientStream pipe, SafeProcessHandle? server) : Stream
     {
-        public SafeProcessHandle? Server { get; set; }
+        public override bool CanRead => pipe.CanRead;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => pipe.CanWrite;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => pipe.Flush();
+
+        public override Task FlushAsync(CancellationToken cancellationToken) => pipe.FlushAsync(cancellationToken);
+
+        public override int Read(byte[] buffer, int offset, int count) => pipe.Read(buffer, offset, count);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            pipe.ReadAsync(buffer, cancellationToken);
+
+        public override void Write(byte[] buffer, int offset, int count) => pipe.Write(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
+            pipe.WriteAsync(buffer, cancellationToken);
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
-                Server?.Dispose();
+                pipe.Dispose();
+                server?.Dispose();
             }
 
             base.Dispose(disposing);

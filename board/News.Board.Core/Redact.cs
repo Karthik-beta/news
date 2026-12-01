@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace News.Board.Core;
@@ -11,6 +12,8 @@ namespace News.Board.Core;
 public static class Redact
 {
     private static readonly string[] Keys = ["pass", "pwd", "key", "token", "secret", "sig", "userid"];
+    private static readonly SearchValues<char> Blank = SearchValues.Create(" \t\n\r\f\v");
+    private static readonly SearchValues<char> ValueEnd = SearchValues.Create("&; \t\n\r\f\v");
 
     /// <summary>The text with URL passwords and secret parameters masked.</summary>
     public static string Text(string text)
@@ -22,7 +25,7 @@ public static class Redact
         {
             output.Append(rest[..(i + 3)]);
             var tail = rest[(i + 3)..];
-            var end = tail.IndexOfAny(" \t\n\r\f\v");
+            var end = tail.IndexOfAny(Blank);
             var at = (end < 0 ? tail : tail[..end]).LastIndexOf('@');
             if (at < 0)
             {
@@ -96,7 +99,7 @@ public static class Redact
         var quote = value[0];
         if (quote is not ('\'' or '"'))
         {
-            var end = value.IndexOfAny("&; \t\n\r\f\v");
+            var end = value.IndexOfAny(ValueEnd);
             return end < 0 ? value.Length : end;
         }
 
