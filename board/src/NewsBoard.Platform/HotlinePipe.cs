@@ -25,6 +25,7 @@ public static class HotlinePipe
     /// </summary>
     public static async Task<Stream> ConnectAsync(string pipeName, bool verifyServer, CancellationToken cancellationToken)
     {
+#pragma warning disable CA2000 // The pipe and the server handle move into the returned HeldPipe, or are disposed here.
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         try
         {
@@ -36,6 +37,7 @@ public static class HotlinePipe
             await pipe.DisposeAsync().ConfigureAwait(false);
             throw;
         }
+#pragma warning restore CA2000
     }
 
     private static SafeProcessHandle Verify(SafePipeHandle pipe)

@@ -5,7 +5,7 @@ using NewsBoard.Core.Shell;
 
 namespace NewsBoard.Core.Tests;
 
-#pragma warning disable CA2000 // HotlineClient owns and disposes the streams it is given.
+#pragma warning disable CA2000, CA2025 // HotlineClient owns and disposes the streams it is given.
 
 /// <summary>Frames byte for byte, and the client against an in-memory service.</summary>
 public sealed class HotlineTests
