@@ -52,21 +52,24 @@
       <ItemsControl Margin="0,12,0,0" ItemsSource="{x:Bind Bars}" SizeChanged="OnPlotSizeChanged">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="s:UsageBar">
-            <Grid MinHeight="{StaticResource NewsBoardRowDense}" AutomationProperties.Name="{x:Bind Description}">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="96" />
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="104" />
-              </Grid.ColumnDefinitions>
-              <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Day}" />
-              <!-- One highlight (chart.highlight) for a day near the cap; every other bar is chart.context. The cap is a 1 epx ink line. -->
-              <Canvas Grid.Column="1" Height="22" Margin="0,0,8,0" VerticalAlignment="Center">
-                <Border Canvas.Top="3" Width="{x:Bind BarWidth, Mode=OneWay}" Height="16" Background="{ThemeResource NewsChartContextBrush}" Visibility="{x:Bind IsContext}" />
-                <Border Canvas.Top="3" Width="{x:Bind BarWidth, Mode=OneWay}" Height="16" Background="{ThemeResource NewsChartHighlightBrush}" Visibility="{x:Bind IsHighlight}" />
-                <Border Canvas.Left="{x:Bind CapX, Mode=OneWay}" Width="1" Height="22" Background="{ThemeResource NewsInkBrush}" Visibility="{x:Bind HasCap}" />
-              </Canvas>
-              <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ValueText}" />
-            </Grid>
+            <!-- A Grid has no automation peer; a ContentControl does, and is a tab stop, so a screen reader reaches each day. -->
+            <ContentControl MinHeight="{StaticResource NewsBoardRowDense}" HorizontalContentAlignment="Stretch" AutomationProperties.Name="{x:Bind Description}" IsTabStop="True" UseSystemFocusVisuals="True">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="96" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="104" />
+                </Grid.ColumnDefinitions>
+                <TextBlock AutomationProperties.AccessibilityView="Raw" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Day}" />
+                <!-- One highlight (chart.highlight) for a day near the cap; every other bar is chart.context. The cap is a 1 epx ink line. -->
+                <Canvas Grid.Column="1" Height="22" Margin="0,0,8,0" VerticalAlignment="Center">
+                  <Border Canvas.Top="3" Width="{x:Bind BarWidth, Mode=OneWay}" Height="16" Background="{ThemeResource NewsChartContextBrush}" Visibility="{x:Bind IsContext}" />
+                  <Border Canvas.Top="3" Width="{x:Bind BarWidth, Mode=OneWay}" Height="16" Background="{ThemeResource NewsChartHighlightBrush}" Visibility="{x:Bind IsHighlight}" />
+                  <Border Canvas.Left="{x:Bind CapX, Mode=OneWay}" Width="1" Height="22" Background="{ThemeResource NewsInkBrush}" Visibility="{x:Bind HasCap}" />
+                </Canvas>
+                <TextBlock Grid.Column="2" AutomationProperties.AccessibilityView="Raw" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ValueText}" />
+              </Grid>
+            </ContentControl>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

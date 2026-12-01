@@ -61,7 +61,12 @@ public sealed class ScreenTests
     [Fact]
     public async Task SourcesShowHealthLastSuccessAndKeyStateInWords()
     {
-        var hotline = new FakeHotline(c => c == "sources.list" ? Reply("sources.list", "three_sources") : throw new InvalidOperationException(c));
+        var hotline = new FakeHotline(c => c switch
+        {
+            "sources.list" => Reply("sources.list", "three_sources"),
+            "service.ping" => Reply("service.ping", "up"),
+            _ => throw new InvalidOperationException(c),
+        });
         using var guard = new HTierGuard(TimeProvider.System);
         var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
 
@@ -95,13 +100,15 @@ public sealed class ScreenTests
 
         // The toggle is an H-tier control: it waits on the shell's guard, not on a default button.
         Assert.Same(guard, bls.Guard);
+        Assert.Equal("Turn on FRED", fred.ToggleName);
+        Assert.Equal("Probe BLS", bls.ProbeName);
     }
 
     [Fact]
     public async Task NoSourcesSaysSoAndAServiceThatIsNotUpIsRefusedInWords()
     {
         using var guard = new HTierGuard(TimeProvider.System);
-        var none = new SourcesViewModel(new FakeHotline(_ => Reply("sources.list", "none_synced")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var none = new SourcesViewModel(new FakeHotline(c => c == "service.ping" ? Reply("service.ping", "up") : Reply("sources.list", "none_synced")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
         await none.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Empty(none.Rows);
         Assert.StartsWith("No sources are registered", none.EmptyText, StringComparison.Ordinal);
@@ -127,7 +134,7 @@ public sealed class ScreenTests
 
         await vm.SetEnabledAsync(vm.Rows[0]);
 
-        Assert.Equal("sources.list,service.ping,standing.set,sources.list", string.Join(",", hotline.Sent.Select(s => s.Command)));
+        Assert.Equal("service.ping,sources.list,standing.set,service.ping,sources.list", string.Join(",", hotline.Sent.Select(s => s.Command)));
         Assert.Equal(
             "{\"base_version\":7,\"changes\":[{\"key\":\"sources.fred.enabled\",\"value\":true}]}",
             hotline.Sent.Single(s => s.Command == "standing.set").Args);
@@ -213,6 +220,53 @@ public sealed class ScreenTests
         Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
     }
 
+    [Fact]
+    public async Task TheSwitchFollowsTheEffectiveValueSoItCanBeTurnedOnThenOff()
+    {
+        // The registry says off but Standing already says on (the first click took, the registry has not caught up).
+        var service = new StandingService { Registry = false, Setting = true };
+        var hotline = new FakeHotline(service.Answer);
+        using var guard = new HTierGuard(TimeProvider.System);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("Off", vm.Rows[0].State);
+        Assert.Equal("Standing says on", vm.Rows[0].StateNote);
+        Assert.Equal("Turn off", vm.Rows[0].ToggleLabel);
+
+        await vm.SetEnabledAsync(vm.Rows[0]);
+        Assert.Equal("Turn on", vm.Rows[0].ToggleLabel);
+        await vm.SetEnabledAsync(vm.Rows[0]);
+        Assert.Equal("Turn off", vm.Rows[0].ToggleLabel);
+
+        Assert.Equal(2, service.StandingArgs.Count);
+        Assert.Contains("\"value\":false", service.StandingArgs[0], StringComparison.Ordinal);
+        Assert.Contains("\"value\":true", service.StandingArgs[1], StringComparison.Ordinal);
+        Assert.Equal("", vm.Refusal);
+    }
+
+    [Fact]
+    public async Task AChangeIsSentAtTheVersionTheScreenLoadedSoAnotherChangeIsAConflict()
+    {
+        var service = new StandingService { Registry = true };
+        var hotline = new FakeHotline(service.Answer);
+        using var guard = new HTierGuard(TimeProvider.System);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+
+        service.Version = 8; // Standing was changed elsewhere after this screen loaded.
+        await vm.SetEnabledAsync(vm.Rows[0]);
+
+        Assert.Equal("Standing changed since Board loaded it. Reload to see the current settings.", vm.Refusal);
+        Assert.Empty(service.StandingArgs);
+        Assert.Contains("\"base_version\":7", hotline.Sent.Single(s => s.Command == "standing.set").Args, StringComparison.Ordinal);
+
+        // The reload that follows a refusal picks up version 8, so the next click is accepted.
+        await vm.SetEnabledAsync(vm.Rows[0]);
+        Assert.Contains("\"base_version\":8", hotline.Sent.Last(s => s.Command == "standing.set").Args, StringComparison.Ordinal);
+        Assert.Single(service.StandingArgs);
+        Assert.Equal("", vm.Refusal);
+    }
+
     private const string Capped =
         """
         {"v":1,"id":"b-1","envelope":{"ok":true,"data":{"days":2,"time_zone":"UTC","cost_note":"n","cap_daily_tokens":3000000,"reserve_daily_tokens":500000,"items":[{"day":"2026-11-30","calls":1,"tokens_in":1,"tokens_out":1,"cache_read":0,"tokens_counted":2800000,"est_cost_usd":1.5,"by_preset":[]},{"day":"2026-12-01","calls":1,"tokens_in":1,"tokens_out":1,"cache_read":0,"tokens_counted":1000000,"est_cost_usd":0.5,"by_preset":[]}],"totals":{"calls":2,"tokens_in":2,"tokens_out":2,"cache_read":0,"tokens_counted":3800000,"est_cost_usd":2},"by_preset":[]},"warnings":[],"truncated":false}}
@@ -229,16 +283,67 @@ public sealed class ScreenTests
     }
 
     /// <summary>Answers each command from a function and records what was sent.</summary>
-    private sealed class FakeHotline(Func<string, HotlineReply> answer) : IHotline
+    private sealed class FakeHotline : IHotline
     {
+        private readonly Func<string, string, HotlineReply> _answer;
+
+        public FakeHotline(Func<string, HotlineReply> answer) => _answer = (command, _) => answer(command);
+
+        public FakeHotline(Func<string, string, HotlineReply> answer) => _answer = answer;
+
         public List<(string Command, string Args)> Sent { get; } = [];
 
         public Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
         {
-            Sent.Add((command, Encoding.UTF8.GetString(args.Span)));
-            return Task.FromResult(answer(command));
+            var text = Encoding.UTF8.GetString(args.Span);
+            Sent.Add((command, text));
+            return Task.FromResult(_answer(command, text));
         }
     }
+
+    /// <summary>One source whose registry switch and Standing setting move as standing.set is applied.</summary>
+    private sealed class StandingService
+    {
+        public long Version { get; set; } = 7;
+
+        public bool Registry { get; set; }
+
+        public bool? Setting { get; set; }
+
+        public List<string> StandingArgs { get; } = [];
+
+        public HotlineReply Answer(string command, string args) => command switch
+        {
+            "service.ping" => Raw(
+                "{\"v\":1,\"id\":\"b-1\",\"envelope\":{\"ok\":true,\"data\":{\"service\":\"bureau\",\"state\":\"up\",\"reason\":null,\"version\":\"0.0.1\",\"build\":\"b\",\"protocol\":1,\"pid\":1,\"started_at\":\"2026-12-01T05:58:11.410000Z\",\"settings_version\":"
+                + Version.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                + ",\"time_zone\":\"UTC\",\"text\":\"t\"},\"warnings\":[],\"truncated\":false}}"),
+            "sources.list" => Raw(
+                "{\"v\":1,\"id\":\"b-1\",\"envelope\":{\"ok\":true,\"data\":{\"items\":[{\"source_id\":\"fred\",\"name\":\"FRED\",\"publisher\":\"P\",\"source_tier\":1,\"licence\":\"custom\",\"attribution\":\"a\",\"enabled\":"
+                + Json(Registry) + ",\"enabled_setting\":" + Json(Setting)
+                + ",\"needs_key\":false,\"key_secret\":null,\"key_set\":null,\"needs_contact\":false,\"contact_set\":null,\"health\":\"green\",\"health_reason\":null,\"health_since\":null,\"last_success_at\":null,\"last_fetch_at\":null,\"last_outcome\":\"never\",\"last_error\":null}]},\"warnings\":[],\"truncated\":false}}"),
+            "standing.set" => Set(args),
+            _ => throw new InvalidOperationException(command),
+        };
+
+        private static string Json(bool? value) => value is { } v ? (v ? "true" : "false") : "null";
+
+        private HotlineReply Set(string args)
+        {
+            using var request = JsonDocument.Parse(args);
+            if (request.RootElement.GetProperty("base_version").GetInt64() != Version)
+            {
+                return Reply("standing.set", "someone_else_changed_it");
+            }
+
+            Setting = request.RootElement.GetProperty("changes")[0].GetProperty("value").GetBoolean();
+            Version++;
+            StandingArgs.Add(args);
+            return Reply("standing.set", "two_changes");
+        }
+    }
+
+    private static HotlineReply Raw(string json) => HotlineReply.Parse(Encoding.UTF8.GetBytes(json), "b-1");
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
