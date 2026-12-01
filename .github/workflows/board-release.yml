@@ -272,6 +272,9 @@ jobs:
           if ($pkg.PackageFamilyName -ne 'News.Board_zm4e8vt6d8a7c' -or $pkg.Version -ne $env:VERSION) { throw "Installed $($pkg.PackageFullName)" }
           $info = New-Object Diagnostics.ProcessStartInfo (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\newsboard.exe'), '--self-test'
           $info.UseShellExecute = $false
+          # The app under test must not inherit the job's repo-write token.
+          $info.EnvironmentVariables.Remove('GH_TOKEN')
+          $info.EnvironmentVariables.Remove('GITHUB_TOKEN')
           $p = [Diagnostics.Process]::Start($info)
           if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Packaged NewsBoard.exe --self-test did not exit within 60 s' }
           if ($p.ExitCode -ne 0) { throw "Packaged NewsBoard.exe --self-test exited $($p.ExitCode)" }

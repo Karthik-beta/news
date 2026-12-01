@@ -66,7 +66,7 @@ jobs:
           rust=$(any "$docs|^workers/|^board/")
           board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-fake-bureau/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
           board="$board|^\.github/workflows/(ci|board-release)\.yml$|^\.github/actions/board-dotnet/"
-          board="$board|^cli/crates/news-service/src/trust\.rs$|^cli/crates/news-service/examples/msix_probe\.rs$|^cli/crates/news-win/src/signing\.rs$"
+          board="$board|^cli/crates/news-service/src/trust\.rs$|^cli/crates/news-service/examples/msix_probe\.rs$|^cli/crates/news-win/src/(signing|imp|lib)\.rs$|^cli/crates/news-service/src/host\.rs$"
           {
             echo "rust=$rust"
             echo "rust_native=$(any "$docs|^workers/|^site/|^board/")"

@@ -136,7 +136,7 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 
 **The order is generate, upload, import, pin:** the upload comes before the import and the pin, so a failed upload leaves no pin for a key nobody holds. **Status (#156, 1 Dec 2026): the GitHub upload (step 5) is not built.** Until it is, the command makes the key in memory, refuses at the upload, changes nothing and drops the key.
 
-It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `--rotate` run; the subject stays, so the package family stays.
+It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `--rotate` run; the subject stays, so the package family stays. Because the certificate sits in `LocalMachine\TrustedPeople`, Windows trusts anything signed with the Board key machine-wide, not only this package (#172's probe); a leaked key is therefore rotated at once and the old certificate removed from TrustedPeople.
 
 **CI signs in three jobs** (`.github/workflows/board-release.yml`, §11.3): `build` has no secrets and no cache and attests the unsigned package; `sign` checks out no code, uses no cache, verifies that attestation with `gh attestation verify`, then signs; `publish` holds no signing secret, smoke-tests the signed package and publishes. So a valid signature implies the provenance was verified at signing time.
 
