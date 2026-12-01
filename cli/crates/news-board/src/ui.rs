@@ -80,7 +80,7 @@ fn nav(b: &mut Board, ui: &mut Ui) {
         // The wordmark is Board's one use of crimson as the brand.
         ui.label(
             RichText::new("News Board")
-                .size(size::HEADLINE_S)
+                .font(theme::serif(size::HEADLINE_S))
                 .strong()
                 .color(t.brand),
         );
@@ -237,7 +237,11 @@ fn copy_button(ui: &mut Ui, text: &str) {
 fn section(ui: &mut Ui, title: &str) {
     ui.add_space(space::S5);
     rule(ui, border::SECTION);
-    ui.label(RichText::new(title).size(size::HEADLINE_S).strong());
+    ui.label(
+        RichText::new(title)
+            .font(theme::serif(size::HEADLINE_S))
+            .strong(),
+    );
 }
 
 /// A smaller section inside a pane: the same 2 px ink rule, an interface-size heading.
@@ -265,7 +269,11 @@ fn weak(ui: &mut Ui, text: &str) {
 }
 
 fn heading(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).size(size::HEADLINE_S).strong());
+    ui.label(
+        RichText::new(text)
+            .font(theme::serif(size::HEADLINE_S))
+            .strong(),
+    );
 }
 
 /// A preset's name from `run.presets`, or its id.
