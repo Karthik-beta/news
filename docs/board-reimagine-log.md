@@ -77,7 +77,7 @@ The first list here put the signing key before the account switch, sent the key 
 ## 1 Dec 2026: ADR 0019 review fixes
 
 The review of #145 (it merged before the review finished) found three majors, fixed in a follow-up PR:
-- **The signing key no longer goes through `gh`.** Any Medium process can reroute `gh` (its `%APPDATA%` config, the user's certificate store), and after the account switch the laptop's `gh` login cannot set environment secrets. `news service trust-board` now calls GitHub itself through the hardened client (bundled roots, no proxy, GitHub hosts only), with a short-lived token for Karthik's own account from a device-flow sign-in, held in memory only. It refuses to run while any login on the laptop is a repository admin, so the key cannot exist before the split.
+- **The signing key no longer goes through `gh`.** Any Medium process can reroute `gh` (its `%APPDATA%` config, the user's certificate store), and after the account switch the laptop's `gh` login cannot set environment secrets. `news service trust-board` now calls GitHub itself through the hardened client (bundled roots, no proxy, GitHub hosts only), with a short-lived token for Karthik's own account from a device-flow sign-in, held in memory only. It refuses to run unless K4's branch rules, CODEOWNERS and `board-release` environment are in force and no GitHub credential it can find on the laptop belongs to a repository admin. The GitHub connector of Claude sessions and cloud sessions can't be checked; K5 switches them by hand. After the #150 security review, the signing-setup app has Environments write (no Administration), K4's script creates the environment, and the app is uninstalled after K9.
 - **The K list is reordered** so each step needs only what exists, and every step waiting for unbuilt code says so. The account switch comes before the signing key, the first release approval before the install, and typing keys in the new Board is gone (keys entered in today's Board move to the vault by themselves).
 - **The per-release approval stays** until `board/**`, `contracts/hotline/**` and `design/tokens/**` are code-owned. Until then it is the only human look before a merged Board change is signed.
 - Also: the token file is `NewsTokens.g.xaml`, and crimson's jobs are the design spec's (`design/board.md`).
@@ -87,12 +87,12 @@ The review of #145 (it merged before the review finished) found three majors, fi
 1. Turn Developer Mode off: Settings › System › Advanced › For developers. *Ready now.*
 2. Set UAC to "Always notify" (Start › `UAC` › top notch), or turn on Administrator protection if offered. *Ready now.*
 3. Create a free GitHub account for the agents; invite it to `Karthik-beta/news` with the Write role and accept. *Ready now.*
-4. Run `pwsh scripts/board-ruleset.ps1` (code-owner review on `main`, `Board` required). *Waits for* the script and `CODEOWNERS` on `main`.
-5. Switch the laptop to the agents' account: `pwsh scripts/agent-identity.ps1`. *Waits for* the script.
+4. Run `pwsh scripts/board-ruleset.ps1` (code-owner review on `main`, `Board` required, and the `board-release` environment with you as reviewer). *Waits for* the script and `CODEOWNERS` on `main`.
+5. Switch the laptop to the agents' account: `pwsh scripts/agent-identity.ps1`, and reconnect the GitHub connector of Claude sessions (and cloud sessions) with the agents' account. *Waits for* the script.
 6. If not done yet, enter the FRED, BLS and BEA keys (and OpenAlex if enabled) in today's Board › Settings › Secrets. *Ready now* (#142); they move to the vault by themselves later.
-7. Register the "News signing setup" GitHub App from the prepared link in `docs/karthik-tasks.md` (tick "Enable Device Flow", Create, install on `news` only). *Ready now* once the link is added.
+7. Register the "News signing setup" GitHub App from the prepared link in `docs/karthik-tasks.md` (Environments write, Actions read, Metadata read; tick "Enable Device Flow", Create, install on `news` only). *Ready now* once the link is added.
 8. Update the service: `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt). *Waits for* the `news.exe` release with the vault and `trust-board`.
-9. Create the signing key: `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (one UAC prompt), then enter the code it shows at `github.com/login/device`. *Waits for* steps 5, 7 and 8.
+9. Create the signing key: `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (one UAC prompt), then enter the code it shows at `github.com/login/device` on your phone (only ever a code from a run you started yourself), then uninstall the app. *Waits for* steps 4, 5, 7 and 8.
 10. Approve the first Board release in GitHub (Review deployments; works from the phone). *Waits for* the release workflow and a Board build.
 11. Install the new Board: `pwsh scripts/update-bureau.ps1 -Board`. *Waits for* the `-Board` switch and step 10.
 12. Revoke the removed Cloudflare analytics token, AWS read-only key and GitHub token at their providers. *Ready now.*
