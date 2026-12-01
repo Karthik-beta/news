@@ -1000,12 +1000,14 @@ pub async fn status(
     .fetch_optional(&mut *conn)
     .await
     .map_err(map_err)?;
-    let dead: Vec<(String, i64)> = sqlx::query_as(
+    // `$1` is DEAD_JOB's class filter (none: every class); `$2` the Salvage cut-off.
+    let dead: Vec<(String, i64)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "select coalesce(error_class, errors -> 0 ->> 'class', 'unknown'), count(*) from jobs
-          where (state = 'discarded' or (state = 'cancelled' and jsonb_array_length(errors) > 0))
-            and ($1::timestamptz is null or finished_at > $1)
+          where {} and ($2::timestamptz is null or finished_at > $2)
           group by 1 order by 2 desc, 1",
-    )
+        news_dispatch::queue::DEAD_JOB
+    )))
+    .bind(None::<String>)
     .bind(last_salvage.as_ref().map(|s| s.1))
     .fetch_all(&mut *conn)
     .await
