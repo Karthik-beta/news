@@ -259,13 +259,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
-      # nextest runs every crate's tests in parallel processes; cargo test runs the test binaries one after another.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: nextest
-      - run: cargo nextest run --workspace --no-fail-fast
-      # nextest does not run doctests.
-      - run: cargo test --workspace --doc
+      - run: cargo test --all
 
   # The #[cfg(windows)] tests (ADR 0008 §13): the real Hotline pipe and its DACL, peer identity, Job Objects,
   # Ghost's Low-integrity spawn, Credential Manager. On Linux these crates compile to stubs. Not required yet.
@@ -288,11 +282,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: cli
-      # nextest runs every crate's tests in parallel processes; cargo test runs the test binaries one after another.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
-        with:
-          tool: nextest
-      - run: cargo nextest run --locked --no-fail-fast -p news-win -p news-hotline -p news-ghost -p news-service -p news-board
+      - run: cargo test --locked -p news-win -p news-hotline -p news-ghost -p news-service -p news-board
 
   rust-postgres:
     name: Rust PostgreSQL (pgvector)
