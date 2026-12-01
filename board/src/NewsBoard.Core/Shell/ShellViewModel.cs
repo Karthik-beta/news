@@ -33,6 +33,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>The Desk screen's view model.</summary>
     public DeskViewModel Desk { get; }
 
+    /// <summary>The Hotline every screen's view model reads through.</summary>
+    public IHotline Hotline => _hotline;
+
     /// <summary>The Credentials screen's view model.</summary>
     public CredentialsViewModel Credentials { get; }
 

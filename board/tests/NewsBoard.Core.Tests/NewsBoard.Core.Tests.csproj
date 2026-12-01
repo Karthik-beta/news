@@ -28,4 +28,11 @@
     <None Include="..\..\..\contracts\hotline\fixtures\usage.history.json" Link="hotline\usage.history.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\standing.set.json" Link="hotline\standing.set.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The replies the Runs screen reads. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\run.list.json" Link="hotline\run.list.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.show.json" Link="hotline\run.show.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.cancel.json" Link="hotline\run.cancel.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\service.log.json" Link="hotline\service.log.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
