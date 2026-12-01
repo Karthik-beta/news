@@ -20,5 +20,8 @@
     <!-- The frozen Hotline contract (#147): frame bytes and the service.ping replies the shell reads. -->
     <None Include="..\..\..\contracts\hotline\fixtures\framing.json" Link="hotline\framing.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\service.ping.json" Link="hotline\service.ping.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Credentials screen's commands, and the credentialName enum the screen must match. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\credential.*.json" Link="hotline\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\common.schema.json" Link="hotline\common.schema.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

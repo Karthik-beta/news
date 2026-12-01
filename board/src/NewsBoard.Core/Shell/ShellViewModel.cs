@@ -20,6 +20,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _time = time;
         Guard = new HTierGuard(time);
         Desk = new DeskViewModel();
+        Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
         BannerMessage = "";
@@ -29,6 +30,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Desk screen's view model.</summary>
     public DeskViewModel Desk { get; }
+
+    /// <summary>The Credentials screen's view model.</summary>
+    public CredentialsViewModel Credentials { get; }
 
     /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
     public HTierGuard Guard { get; }

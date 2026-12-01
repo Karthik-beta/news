@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Security.Cryptography;
 
 namespace NewsBoard.Core.Hotline;
 
@@ -43,7 +44,16 @@ public sealed class HotlineClient(Func<CancellationToken, Task<Stream>> connect)
             _stream ??= await connect(cancellationToken).ConfigureAwait(false);
             try
             {
-                await HotlineFrame.WriteAsync(_stream, body, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await HotlineFrame.WriteAsync(_stream, body, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // A credential.set body carries a value (ADR 0019 9.4).
+                    CryptographicOperations.ZeroMemory(body);
+                }
+
                 var reply = HotlineReply.Parse(await HotlineFrame.ReadAsync(_stream, cancellationToken).ConfigureAwait(false), id);
                 _lastUsed = Stopwatch.GetTimestamp();
                 return reply;

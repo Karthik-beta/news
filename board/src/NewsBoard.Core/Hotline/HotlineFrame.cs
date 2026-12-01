@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace NewsBoard.Core.Hotline;
@@ -29,8 +31,17 @@ public static class HotlineFrame
     /// <summary>Writes one frame and flushes.</summary>
     public static async Task WriteAsync(Stream stream, ReadOnlyMemory<byte> body, CancellationToken cancellationToken)
     {
-        await stream.WriteAsync(Encode(body.Span), cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        var frame = Encode(body.Span);
+        try
+        {
+            await stream.WriteAsync(frame, cancellationToken).ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // A credential.set frame carries a value (ADR 0019 9.4).
+            CryptographicOperations.ZeroMemory(frame);
+        }
     }
 
     /// <summary>Reads one frame's body. A closed stream is an <see cref="EndOfStreamException"/>.</summary>
@@ -58,7 +69,8 @@ public static class HotlineFrame
             throw new ArgumentException("Hotline args are a JSON object.", nameof(args));
         }
 
-        using var buffer = new MemoryStream();
+        // Room for the envelope, so the buffer never grows and leaves an unzeroed copy of the args behind.
+        var buffer = new ArrayBufferWriter<byte>(args.Length + 8192);
         using (var writer = new Utf8JsonWriter(buffer))
         {
             writer.WriteStartObject();
@@ -70,6 +82,8 @@ public static class HotlineFrame
             writer.WriteEndObject();
         }
 
-        return buffer.ToArray();
+        var body = buffer.WrittenSpan.ToArray();
+        buffer.Clear(); // zeroes the written bytes: the args may carry a credential (ADR 0019 9.4)
+        return body;
     }
 }
