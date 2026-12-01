@@ -300,11 +300,14 @@
           <!-- Everything the hash covers, so nothing hashed is hidden (ADR 0019 section 6.4). -->
           <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
-            <TextBlock
-              IsTextSelectionEnabled="True"
-              Style="{StaticResource CaptionTextBlockStyle}"
-              Text="{x:Bind ViewModel.SubjectText, Mode=OneWay}"
-              TextWrapping="Wrap" />
+            <!-- Capped with its own scroll so Approve stays in view without scrolling the pane (design/board.md, 1100). -->
+            <ScrollViewer MaxHeight="160" AutomationProperties.Name="What your answer covers">
+              <TextBlock
+                IsTextSelectionEnabled="True"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind ViewModel.SubjectText, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            </ScrollViewer>
           </StackPanel>
 
           <!-- The decision block. High-tier controls: never default, never first focus, held for 1 s (HTierGuard). -->
@@ -380,9 +383,11 @@
       </ScrollViewer>
     </Grid>
 
-    <!-- The answer line: one line at the foot of the sheet, for answers whose control has gone. -->
+    <!-- The answer line: one line at the foot of the sheet, for answers whose control has gone. Hidden while empty, so a
+         short window gives the inbox its height. -->
     <Grid
       Grid.Row="3"
+      Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.AnswerLine), Mode=OneWay}"
       Padding="0,6,0,6"
       BorderBrush="{ThemeResource NewsRuleBrush}"
       BorderThickness="0,1,0,0"
