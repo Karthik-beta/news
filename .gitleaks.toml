@@ -15,5 +15,5 @@ regexTarget = "line"
 # name, read as a key when the line also carries "Key". Only a SolidColorBrush whose colour is another resource.
 regexes = [
   '''"key": "sr_[a-z0-9]+"''',
-  '''<SolidColorBrush x:Key="[A-Za-z0-9.]+" Color="\{StaticResource [A-Za-z0-9.]+\}" ?/>''',
+  '''<SolidColorBrush x:Key="[A-Za-z0-9.]+" Color="\{(Static|Theme)Resource [A-Za-z0-9.]+\}" ?/>''',
 ]
