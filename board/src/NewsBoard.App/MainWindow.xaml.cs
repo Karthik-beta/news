@@ -8,10 +8,10 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
-using NewsBoard.App.Views;
+using NewsBoard.Desktop.Views;
 using Windows.System;
 
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>The shell: title bar, navigation pane, state banner and the sheet every screen sits on.</summary>
 public sealed partial class MainWindow : Window

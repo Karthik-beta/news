@@ -7,6 +7,12 @@
     <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
     <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
     <AssemblyName>NewsBoard</AssemblyName>
+    <!-- Not NewsBoard.App: a namespace named like the App class trips CA1724. -->
+    <RootNamespace>NewsBoard.Desktop</RootNamespace>
+    <!-- CA5392 fires only in the Windows App SDK's injected UndockedRegFreeWinRT-AutoInitializer.cs, which lives in
+         the NuGet cache where no .editorconfig reaches it. This project has no P/Invoke of its own (Win32 calls live
+         in NewsBoard.Platform, which keeps the rule). -->
+    <NoWarn>$(NoWarn);CA5392</NoWarn>
     <UseWinUI>true</UseWinUI>
     <Platforms>x64</Platforms>
     <Platform>x64</Platform>

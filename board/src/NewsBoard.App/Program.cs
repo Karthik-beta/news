@@ -3,7 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
 using NewsBoard.Core;
 
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>
 /// Start-up. Nothing may fail silently here (the #137 lesson): a failure before the main window exists shows a plain

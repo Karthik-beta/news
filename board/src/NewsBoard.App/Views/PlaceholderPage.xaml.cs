@@ -1,6 +1,6 @@
 using Microsoft.UI.Xaml.Navigation;
 
-namespace NewsBoard.App.Views;
+namespace NewsBoard.Desktop.Views;
 
 /// <summary>A screen that is not built yet: its heading only.</summary>
 public sealed partial class PlaceholderPage

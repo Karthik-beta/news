@@ -2,7 +2,7 @@ using System.Globalization;
 using NewsBoard.Core;
 using NewsBoard.Platform;
 
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>
 /// Crash reports (ADR 0019 section 4): the exception's type, message and stack, redacted like the service log,

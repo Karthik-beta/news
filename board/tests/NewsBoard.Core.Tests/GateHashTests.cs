@@ -95,7 +95,7 @@ public sealed class GateHashTests
     }
 
     private static ReadOnlyMemory<byte>? Raw(JsonElement root, string property) =>
-        root.TryGetProperty(property, out var value) ? new ReadOnlyMemory<byte>(Utf8(value.GetRawText())) : null;
+        root.TryGetProperty(property, out var value) ? new ReadOnlyMemory<byte>(Utf8(value.GetRawText())) : (ReadOnlyMemory<byte>?)null;
 
     private static byte[] Utf8(string text) => Encoding.UTF8.GetBytes(text);
 

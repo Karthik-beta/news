@@ -3,7 +3,7 @@ using Microsoft.UI.Windowing;
 using Windows.Graphics;
 using Windows.Storage;
 
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>
 /// Size, position and maximised state in <c>ApplicationData.LocalSettings</c> (ADR 0019 section 4). A window that

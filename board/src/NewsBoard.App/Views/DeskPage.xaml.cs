@@ -1,7 +1,7 @@
 using Microsoft.UI.Xaml.Navigation;
 using NewsBoard.Core.Shell;
 
-namespace NewsBoard.App.Views;
+namespace NewsBoard.Desktop.Views;
 
 /// <summary>The Desk, the default screen.</summary>
 public sealed partial class DeskPage

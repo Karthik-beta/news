@@ -7,7 +7,7 @@ using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
 using Windows.ApplicationModel.Activation;
 
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>The composition root: builds the Hotline, the shell view model and the window. No DI container.</summary>
 public partial class App : Application

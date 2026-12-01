@@ -1,4 +1,4 @@
-namespace NewsBoard.App;
+namespace NewsBoard.Desktop;
 
 /// <summary>
 /// The command line Board reads. Everything else on it is ignored: activations only navigate, and a second launch
