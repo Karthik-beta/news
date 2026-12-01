@@ -301,7 +301,7 @@
           <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
             <!-- Capped with its own scroll so Approve stays in view without scrolling the pane (design/board.md, 1100). -->
-            <ScrollViewer MaxHeight="160" AutomationProperties.Name="What your answer covers">
+            <ScrollViewer MaxHeight="108" AutomationProperties.Name="What your answer covers">
               <TextBlock
                 IsTextSelectionEnabled="True"
                 Style="{StaticResource CaptionTextBlockStyle}"
