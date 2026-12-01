@@ -1,0 +1,36 @@
+name: Set up .NET for Board
+description: Finds the solution in board/, and only if there is one installs the .NET SDK and (on request) restores the NuGet cache. No solution yet means every later step of the job is skipped and the job passes.
+
+inputs:
+  cache:
+    description: "'true' to cache ~/.nuget/packages. Pass it from PR check jobs only, never from a release or signing job (a cache a main-ref job can write must not reach a signed build)."
+    default: "false"
+  dotnet-version:
+    description: SDK band to install. Keep it in step with Board's TargetFramework (and board/global.json, once the app has one).
+    default: 10.0.x
+
+outputs:
+  sln:
+    description: File name (inside board/) of the solution, or empty when board/ has none yet.
+    value: ${{ steps.find.outputs.sln }}
+
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      run: |
+        sln=$(find board -maxdepth 1 \( -name '*.sln' -o -name '*.slnx' \) 2>/dev/null | head -n 1 || true)
+        echo "sln=${sln##*/}" >> "$GITHUB_OUTPUT"
+        if [ -z "$sln" ]; then echo "No solution file in board/ yet: nothing to check, passing."; else echo "Board solution: $sln"; fi
+    - if: steps.find.outputs.sln != ''
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        dotnet-version: ${{ inputs.dotnet-version }}
+    - if: steps.find.outputs.sln != '' && inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.nuget/packages
+        key: nuget-${{ runner.os }}-${{ hashFiles('board/**/*.csproj', 'board/**/*.props', 'board/**/*.targets', 'board/**/packages.lock.json') }}
+        restore-keys: |
+          nuget-${{ runner.os }}-
