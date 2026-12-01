@@ -70,7 +70,9 @@ writes the tree like this. Never hash the received text.
    `"A"` are the same value. (A lone surrogate is rejected by serde_json, so cannot reach a hash.)
    Object keys are written the same way as strings.
 6. **Numbers**, the part clients get wrong. serde_json keeps a number as one of three things, chosen
-   when it parses the text:
+   when it parses the text (the workspace builds serde_json with `float_roundtrip`, so a decimal is
+   parsed to the nearest double with correct rounding; a client must parse it the same way, as .NET's
+   `double.Parse` does):
    * a written integer (no `.`, no `e`/`E`) in the range -9223372036854775808 to 18446744073709551615
      stays an integer and is written as plain decimal digits, `-` for negatives, no `+`, no leading zeros
      (`-0` is the exception, below);
