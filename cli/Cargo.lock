@@ -3464,6 +3464,8 @@ dependencies = [
 name = "news-win"
 version = "0.0.1"
 dependencies = [
+ "news-core",
+ "news-ghost",
  "tokio",
  "windows-service",
  "windows-sys 0.61.2",

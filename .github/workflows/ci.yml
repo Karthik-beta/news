@@ -283,6 +283,10 @@ jobs:
         with:
           workspaces: cli
       - run: cargo test --locked -p news-win -p news-hotline -p news-ghost -p news-service -p news-board
+      # M11 (ADR 0019): what a Low-integrity child can read of Credential Manager. The test passes on any
+      # answer and prints it (the run above hides a passing test's output), also into the job summary.
+      - name: Low-integrity child vs Credential Manager (results)
+        run: cargo test --locked -p news-win --test low_credman -- --nocapture
 
   rust-postgres:
     name: Rust PostgreSQL (pgvector)
