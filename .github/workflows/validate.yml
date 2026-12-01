@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
       # RustSec advisories for cli/Cargo.lock, with the ignore list in cli/deny.toml. Bans, licences and sources are
       # the required "Dependencies (cargo deny)" check in ci.yml.
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
         with:
           manifest-path: cli/Cargo.toml
           command: check
