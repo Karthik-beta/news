@@ -24,5 +24,9 @@
     <None Include="..\..\..\contracts\hotline\fixtures\sources.list.json" Link="hotline\sources.list.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\usage.history.json" Link="hotline\usage.history.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\standing.set.json" Link="hotline\standing.set.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Settings screen's commands: Standing (the recorded reply is the one with data) and the service log. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\standing.get.json" Link="hotline\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\recorded\standing.get.json" Link="hotline\recorded\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\service.log.json" Link="hotline\service.log.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

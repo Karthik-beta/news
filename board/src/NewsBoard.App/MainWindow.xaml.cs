@@ -96,6 +96,10 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(typeof(UsagePage), Shell.Usage, new SuppressNavigationTransitionInfo());
         }
+        else if (screen == Screen.Settings)
+        {
+            ContentFrame.Navigate(typeof(SettingsPage), Shell.Settings, new SuppressNavigationTransitionInfo());
+        }
         else
         {
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
