@@ -38,6 +38,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 - `x:Bind` only, never `{Binding}`. No converters: x:Bind functions in `Views/BindFunctions.cs`, layout only.
 - A collection or item type bound from XAML needs a CsWinRT vtable. Types in the App project take `[WinRT.GeneratedWinRTExposedType]` and are `partial`; Core types get an assembly line in `WinRTExposed.cs`. A bare generic collection builds but fails at run time.
 - Types used as `x:DataType` in a DataTemplate: get-only or `{ get; set; }` properties, **never `init`** (records' positional properties included). The XAML compiler writes setters for them in `XamlTypeInfo.g.cs` and `init` fails the Windows build with CS8852.
+- No `(Brush)` cast of a resource lookup in code (see Tokens below); `Style` lookups work.
 - Do not bind `Command` to a Core `RelayCommand` (an external type across the ABI): call view-model methods from Click handlers.
 - No reflection, no `JsonSerializer` without a source-generated context, no `dynamic`. CsWinRT1028 and CsWinRT1030 are errors.
 - The Release `--self-test` renders the Desk from `BuiltInFixture` under AOT and fails if its rows are missing. If your screen binds new types, make the self-test reach them.
@@ -46,7 +47,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 
 - Colours, faces, sizes, radii, rules: keys from `Themes/NewsTokens.g.xaml` (`NewsInkBrush`, `NewsLabelTextStyle`, `NewsBorderSection`, `NewsBoardRowDouble`…), `{ThemeResource}` for brushes. Never `#RRGGBB`, `Colors.`, `Color.FromArgb`, `FontSize=`, `FontFamily=` or `FontWeight=` (bold is `BodyStrongTextBlockStyle`, Fira Sans 600).
 - Shared hand-written styles go in `Themes/NewsStyles.xaml`, referring to token keys with `{ThemeResource}` only.
-- Shapes drawn in code read brushes with `ThemeResources.Brush(element, key)` and redraw on `ActualThemeChanged`.
+- Shapes drawn in code take their brushes and styles from hidden swatches in the page XAML (`Fill="{ThemeResource …}"`, read as `InkSwatch.Fill`) and redraw on `ActualThemeChanged`. Never cast `Application.Current.Resources[key]` to `Brush`: under Native AOT the lookup returns an untyped object and the cast throws (the Desk's first AOT self-test did).
 - Crimson (`NewsBrandBrush`) has one status job: marking what needs Karthik (the Needs you rule, a waiting gate on the strip). Never for failures, counts, headings, buttons or answers.
 - Rules and spacing, no boxes, no shadows, radius 0 on content. Rows are `board.row-dense` (32) or `board.row-double` (56), fixed, with a hairline under each; selected is wash plus a 2 epx ink rule at the left.
 

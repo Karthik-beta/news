@@ -2,10 +2,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using NewsBoard.Core.Shell;
-using NewsBoard.Desktop.Views;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -39,8 +39,9 @@ public sealed partial class MainWindow
 
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
-            // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback.
-            Root.Background = ThemeResources.Brush(Root, "SolidBackgroundFillColorBaseBrush");
+            // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback. (A cast from a resource
+            // lookup is fine here, in the JIT-only Fixture build; AOT code reads brushes from typed properties.)
+            Root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
             await NextFrameAsync();
             await NextFrameAsync();
 

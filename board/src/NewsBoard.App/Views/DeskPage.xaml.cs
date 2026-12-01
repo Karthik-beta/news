@@ -273,8 +273,8 @@ public sealed partial class DeskPage
             }
 
             var x = Math.Round(hour.At * width);
-            canvas.Children.Add(Box(x, 0, 1, lanes, Themed("NewsRuleBrush")));
-            canvas.Children.Add(Words(hour.Label, x + 3, lanes, "CaptionTextBlockStyle", "NewsInk3Brush"));
+            canvas.Children.Add(Box(x, 0, 1, lanes, RuleSwatch.Fill));
+            canvas.Children.Add(Words(hour.Label, x + 3, lanes, CaptionSwatch, Ink3Swatch.Fill));
         }
 
         foreach (var mark in strip.Marks)
@@ -283,8 +283,8 @@ public sealed partial class DeskPage
         }
 
         var now = Math.Round(strip.Now * width);
-        canvas.Children.Add(Box(now, 0, 2, lanes, Themed("NewsInkBrush")));
-        canvas.Children.Add(Words("Now", now + 4, lanes, "CaptionTextBlockStyle", "NewsInkBrush"));
+        canvas.Children.Add(Box(now, 0, 2, lanes, InkSwatch.Fill));
+        canvas.Children.Add(Words("Now", now + 4, lanes, CaptionSwatch, InkSwatch.Fill));
     }
 
     private void AddMark(Canvas canvas, StripMark mark, double width)
@@ -298,29 +298,29 @@ public sealed partial class DeskPage
         switch (mark.Kind)
         {
             case StripMarkKind.Past:
-                shapes.Add(Box(x, top, span, height, Themed("NewsChartContextBrush")));
+                shapes.Add(Box(x, top, span, height, ContextSwatch.Fill));
                 break;
             case StripMarkKind.Running:
-                shapes.Add(Box(x, top, span, height, Themed("NewsInkBrush")));
-                shapes.Add(Words(mark.Label, x + span + 4, laneTop, "NewsLabelTextStyle", "NewsInkBrush"));
+                shapes.Add(Box(x, top, span, height, InkSwatch.Fill));
+                shapes.Add(Words(mark.Label, x + span + 4, laneTop, LabelSwatch, InkSwatch.Fill));
                 break;
             case StripMarkKind.Failed:
-                shapes.Add(Box(x, top, Math.Max(span, 3), height, Themed("NewsChartNeutralBrush")));
-                shapes.Add(Words(mark.Label, x + Math.Max(span, 3) + 4, laneTop - 2, "BodyStrongTextBlockStyle", "NewsInkBrush"));
+                shapes.Add(Box(x, top, Math.Max(span, 3), height, NeutralSwatch.Fill));
+                shapes.Add(Words(mark.Label, x + Math.Max(span, 3) + 4, laneTop - 2, StrongSwatch, InkSwatch.Fill));
                 break;
             case StripMarkKind.Scheduled:
-                var outline = new Rectangle { Width = 12, Height = height, Stroke = Themed("NewsInk2Brush"), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 2 } };
+                var outline = new Rectangle { Width = 12, Height = height, Stroke = Ink2Swatch.Fill, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 2 } };
                 shapes.Add(Place(outline, x, top));
                 break;
             case StripMarkKind.Gate:
                 // Crimson's one status job: the gate waiting, a tick when it opened and a dotted line to now.
-                var line = new Line { X1 = x, Y1 = laneTop + (LaneHeight / 2), X2 = x + span, Y2 = laneTop + (LaneHeight / 2), Stroke = Themed("NewsBrandBrush"), StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 1, 1.5 } };
+                var line = new Line { X1 = x, Y1 = laneTop + (LaneHeight / 2), X2 = x + span, Y2 = laneTop + (LaneHeight / 2), Stroke = BrandSwatch.Fill, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 1, 1.5 } };
                 shapes.Add(line);
-                shapes.Add(Box(x, laneTop + 2, 2, LaneHeight - 4, Themed("NewsBrandBrush")));
+                shapes.Add(Box(x, laneTop + 2, 2, LaneHeight - 4, BrandSwatch.Fill));
                 break;
             case StripMarkKind.Release:
             case StripMarkKind.KeyRelease:
-                shapes.Add(Box(x, laneTop + 2, mark.Kind == StripMarkKind.KeyRelease ? 2 : 1, LaneHeight - 4, Themed("NewsInkBrush")));
+                shapes.Add(Box(x, laneTop + 2, mark.Kind == StripMarkKind.KeyRelease ? 2 : 1, LaneHeight - 4, InkSwatch.Fill));
                 break;
             default:
                 break;
@@ -342,8 +342,10 @@ public sealed partial class DeskPage
     private static Rectangle Box(double x, double y, double width, double height, Brush fill) =>
         Place(new Rectangle { Width = width, Height = height, Fill = fill }, x, y);
 
-    private TextBlock Words(string text, double x, double y, string style, string brush) =>
-        Place(new TextBlock { Text = text, Style = (Style)Application.Current.Resources[style], Foreground = Themed(brush), TextWrapping = TextWrapping.NoWrap }, x, y);
+    // Style and brush come from the swatches in DeskPage.xaml, read through typed properties: under Native AOT a
+    // resource lookup returns an untyped object that cannot be cast to Brush.
+    private static TextBlock Words(string text, double x, double y, TextBlock look, Brush brush) =>
+        Place(new TextBlock { Text = text, Style = look.Style, Foreground = brush, TextWrapping = TextWrapping.NoWrap }, x, y);
 
     private static T Place<T>(T element, double x, double y)
         where T : UIElement
@@ -352,6 +354,4 @@ public sealed partial class DeskPage
         Canvas.SetTop(element, y);
         return element;
     }
-
-    private Brush Themed(string key) => ThemeResources.Brush(this, key);
 }

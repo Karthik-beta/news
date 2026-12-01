@@ -18,6 +18,21 @@
       <RowDefinition Height="Auto" />
     </Grid.RowDefinitions>
 
+    <!-- Swatches: the brushes and styles the time strip draws with in code, resolved here by ThemeResource (so they
+         follow the theme, high contrast included) and read through typed properties, which Native AOT can marshal. -->
+    <StackPanel Visibility="Collapsed">
+      <Rectangle x:Name="RuleSwatch" Fill="{ThemeResource NewsRuleBrush}" />
+      <Rectangle x:Name="InkSwatch" Fill="{ThemeResource NewsInkBrush}" />
+      <Rectangle x:Name="Ink2Swatch" Fill="{ThemeResource NewsInk2Brush}" />
+      <Rectangle x:Name="Ink3Swatch" Fill="{ThemeResource NewsInk3Brush}" />
+      <Rectangle x:Name="ContextSwatch" Fill="{ThemeResource NewsChartContextBrush}" />
+      <Rectangle x:Name="NeutralSwatch" Fill="{ThemeResource NewsChartNeutralBrush}" />
+      <Rectangle x:Name="BrandSwatch" Fill="{ThemeResource NewsBrandBrush}" />
+      <TextBlock x:Name="CaptionSwatch" Style="{StaticResource CaptionTextBlockStyle}" />
+      <TextBlock x:Name="LabelSwatch" Style="{StaticResource NewsLabelTextStyle}" />
+      <TextBlock x:Name="StrongSwatch" Style="{StaticResource BodyStrongTextBlockStyle}" />
+    </StackPanel>
+
     <StackPanel Spacing="2">
       <TextBlock AutomationProperties.HeadingLevel="Level1" Style="{StaticResource TitleTextBlockStyle}" Text="Desk" />
       <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.DateLine, Mode=OneWay}" />
