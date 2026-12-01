@@ -5,10 +5,11 @@
   <Window.SystemBackdrop>
     <MicaBackdrop />
   </Window.SystemBackdrop>
-  <NavigationView x:Name="Nav" IsBackButtonVisible="Collapsed" IsSettingsVisible="False">
+  <!-- No icons on purpose: does the pane keep an empty icon column? -->
+  <NavigationView x:Name="Nav" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" PaneDisplayMode="Left">
     <NavigationView.MenuItems>
-      <NavigationViewItem Content="Home" Icon="Home" IsSelected="True" />
-      <NavigationViewItem Content="Runs" Icon="List" />
+      <NavigationViewItem x:Name="HomeItem" Content="Home" IsSelected="True" />
+      <NavigationViewItem Content="Runs" />
     </NavigationView.MenuItems>
     <Frame x:Name="ContentFrame" />
   </NavigationView>

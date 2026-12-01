@@ -1,10 +1,34 @@
 <Page x:Class="BoardSpike.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Page.Resources>
+    <!-- Family names as read from the TTF name tables (ID 1; the files have no ID 16). -->
+    <FontFamily x:Key="LiterataBold">ms-appx:///Assets/Fonts/Literata-Bold.ttf#Literata</FontFamily>
+    <FontFamily x:Key="LiterataRegular">ms-appx:///Assets/Fonts/Literata-Regular.ttf#Literata</FontFamily>
+    <FontFamily x:Key="Fira">ms-appx:///Assets/Fonts/FiraSans-Regular.ttf#Fira Sans</FontFamily>
+    <FontFamily x:Key="FiraMedium">ms-appx:///Assets/Fonts/FiraSans-Medium.ttf#Fira Sans Medium</FontFamily>
+    <FontFamily x:Key="FiraSemiBold">ms-appx:///Assets/Fonts/FiraSans-SemiBold.ttf#Fira Sans SemiBold</FontFamily>
+  </Page.Resources>
   <StackPanel Padding="24" Spacing="12">
     <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{StaticResource TitleTextBlockStyle}" />
     <TextBlock Text="{x:Bind ViewModel.Status, Mode=OneWay}" />
     <Button Content="Refresh" Command="{x:Bind ViewModel.RefreshCommand}" />
-    <ListView ItemsSource="{x:Bind ViewModel.Items}" />
+    <ListView ItemsSource="{x:Bind ViewModel.Items}" Height="120" />
+
+    <!-- Literata 700 at the draft's heading sizes and block line heights: do ascenders/accents clip? -->
+    <Border BorderBrush="Red" BorderThickness="0,1,0,1" HorizontalAlignment="Left">
+      <TextBlock FontFamily="{StaticResource LiterataBold}" FontWeight="Bold" FontSize="23" LineHeight="29"
+          LineStackingStrategy="BlockLineHeight" Text="Title 23/29 ÅÉÎÕ bdfhklÞ" />
+    </Border>
+    <Border BorderBrush="Red" BorderThickness="0,1,0,1" HorizontalAlignment="Left">
+      <TextBlock FontFamily="{StaticResource LiterataBold}" FontWeight="Bold" FontSize="18.5" LineHeight="23"
+          LineStackingStrategy="BlockLineHeight" Text="Subtitle 18.5/23 ÅÉÎÕ bdfhklÞ" />
+    </Border>
+    <TextBlock FontFamily="{StaticResource LiterataRegular}" FontSize="15.5" LineHeight="24"
+        LineStackingStrategy="BlockLineHeight" Text="Literata 400 15.5/24 reading text 0123456789" />
+    <TextBlock FontFamily="{StaticResource Fira}" FontSize="15" Text="Fira Sans 400 15 interface 0123456789 1111" />
+    <TextBlock FontFamily="{StaticResource FiraMedium}" FontWeight="Medium" FontSize="15" Text="Fira Sans Medium 500 15" />
+    <TextBlock FontFamily="{StaticResource FiraSemiBold}" FontWeight="SemiBold" FontSize="15" Text="Fira Sans SemiBold 600 15" />
+    <TextBlock FontFamily="Segoe UI Variable" FontSize="15" Text="Segoe UI Variable 15 (fallback look, for comparison)" />
   </StackPanel>
 </Page>

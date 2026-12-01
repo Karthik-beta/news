@@ -11,6 +11,7 @@ $rows = foreach ($i in 1..$Runs) {
         if (-not $p.HasExited) { $p.Kill() }
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2 } -MaxEvents 3 -ErrorAction Ignore |
             ForEach-Object { $_.Message }
+        Get-Content (Join-Path ([IO.Path]::GetTempPath()) 'boardspike-crash.txt') -ErrorAction Ignore
         throw "$Label run $i wrote no result (exit code $($p.ExitCode))"
     }
     $f = (Get-Content $out -Raw).Trim() -split ' '
@@ -20,6 +21,8 @@ $rows = foreach ($i in 1..$Runs) {
     }
 }
 $rows | Format-Table | Out-String | Write-Host
+Get-Content (Join-Path $env:RUNNER_TEMP "probe-$Label-1.txt.diag.txt") -ErrorAction Ignore |
+    Tee-Object (Join-Path $env:RUNNER_TEMP "diag-$Label.txt") | Write-Host
 
 $warm = $rows | Select-Object -Skip 1 | Sort-Object FirstFrameMs
 $median = $warm[[int][math]::Floor($warm.Count / 2)]

@@ -75,11 +75,16 @@ jobs:
       - name: Sizes
         if: always()
         run: |
-          "| Variant | Exe MB | Folder MB | Files |`n|---|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
+          $t = @("| Variant | Exe MB | Folder MB | Files |", "|---|---|---|---|")
           foreach ($v in 'jit', 'r2r', 'aot') {
             if (-not (Test-Path out/$v/BoardSpike.exe)) { continue }
             $files = Get-ChildItem out/$v -Recurse -File
-            "| $v | $([math]::Round((Get-Item out/$v/BoardSpike.exe).Length / 1MB, 1)) | $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) | $($files.Count) |" >> $env:GITHUB_STEP_SUMMARY
+            $t += "| $v | $([math]::Round((Get-Item out/$v/BoardSpike.exe).Length / 1MB, 1)) | $([math]::Round(($files | Measure-Object Length -Sum).Sum / 1MB, 1)) | $($files.Count) |"
+          }
+          $t | Tee-Object -Append $env:GITHUB_STEP_SUMMARY | Write-Host
+          # Non-DLL payload (resources.pri, .xbf, fonts): what AOT drops compared with R2R.
+          if (Test-Path out/aot) {
+            Compare-Object (Get-ChildItem out/r2r -Recurse -File -Exclude *.dll | % { $_.FullName.Substring((Resolve-Path out/r2r).Path.Length) }) (Get-ChildItem out/aot -Recurse -File -Exclude *.dll | % { $_.FullName.Substring((Resolve-Path out/aot).Path.Length) }) | Format-Table | Out-String | Write-Host
           }
           "`n| Variant | First launch ms | Warm median ms | Warm min ms | Working set MB | Private MB |`n|---|---|---|---|---|---|" >> $env:GITHUB_STEP_SUMMARY
 
@@ -89,19 +94,32 @@ jobs:
       - name: Cold start R2R
         continue-on-error: true
         run: ./board/spike/measure.ps1 -Exe out/r2r/BoardSpike.exe -Label r2r
+      - name: Screenshot (JIT build, design checks)
+        continue-on-error: true
+        run: |
+          $p = Start-Process out/jit/BoardSpike.exe -PassThru
+          Start-Sleep 5
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size)
+          $bmp.Save("$PWD/out/logs/screenshot-jit.png")
+          $p.Kill()
+          Copy-Item "$env:RUNNER_TEMP/diag-*.txt" out/logs -ErrorAction Ignore
       - name: Cold start AOT
+        id: aotrun
         if: steps.aot.outcome == 'success'
         continue-on-error: true
         run: ./board/spike/measure.ps1 -Exe out/aot/BoardSpike.exe -Label aot
 
       # Throwaway self-signed certificate, made here and never stored: Subject = manifest Publisher.
-      - name: Package MSIX (AOT if it published, else R2R) and sign
+      - name: Package MSIX (AOT if it runs, else R2R) and sign
         id: msix
         continue-on-error: true
         run: |
-          $aot = '${{ steps.aot.outcome }}' -eq 'success'
+          $aot = '${{ steps.aotrun.outcome }}' -eq 'success'
           $mode = if ($aot) { '-p:PublishAot=true' } else { '-p:PublishReadyToRun=true' }
-          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM $mode -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never "-p:AppxPackageDir=$PWD/out/msix/" 2>&1 | Tee-Object out/logs/msix.log
+          dotnet publish $env:PROJ -c Release -p:SpikeTfm=$env:TFM $mode -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:AppxBundle=Never -p:DebugType=None "-p:AppxPackageDir=$PWD/out/msix/" 2>&1 | Tee-Object out/logs/msix.log
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $msix = Get-ChildItem out/msix -Recurse -Filter *.msix | Select-Object -First 1
           $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=News Board Spike' -KeyUsage DigitalSignature -FriendlyName 'Board spike throwaway' -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}') -NotAfter (Get-Date).AddDays(2)
