@@ -31,7 +31,8 @@ jobs:
   #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
   #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
   #   board: some file in board/, contracts/, cli/crates/news-hotline/, cli/crates/news-fake-bureau/, news-core's
-  #          tier.rs, design/tokens/, this workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1)
+  #          tier.rs, design/tokens/, this workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1), and
+  #          the MSIX probe's Rust side (news-service's trust.rs and examples/msix_probe.rs, news-win's signing.rs)
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -65,6 +66,7 @@ jobs:
           rust=$(any "$docs|^workers/|^board/")
           board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-fake-bureau/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
           board="$board|^\.github/workflows/(ci|board-release)\.yml$|^\.github/actions/board-dotnet/"
+          board="$board|^cli/crates/news-service/src/trust\.rs$|^cli/crates/news-service/examples/msix_probe\.rs$|^cli/crates/news-win/src/(signing|imp|lib)\.rs$|^cli/crates/news-service/src/host\.rs$"
           {
             echo "rust=$rust"
             echo "rust_native=$(any "$docs|^workers/|^site/|^board/")"
@@ -605,12 +607,55 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # ADR 0019 section 6.2 and spike S3: pack the Release AOT MSIX (board/packaging/pack.ps1, as board-release.yml does),
+  # sign it as the release's sign job does but with a throwaway certificate made in the job, trust that in
+  # LocalMachine\TrustedPeople only, install it, launch it packaged, and ask the service's own classifier
+  # (news-service's examples/msix_probe.rs) about the real Board, borrowed identities and files that cannot be
+  # installed (board/packaging/msix-probe.ps1; the cases and what a runner cannot do go to the job summary). Windows
+  # PowerShell for the Appx cmdlets. No key outlives the job; nothing is published.
+  board-msix:
+    name: Board MSIX probe (Windows)
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
+      - if: steps.board.outputs.sln != ''
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+      - if: steps.board.outputs.sln != ''
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: cli
+      - name: Build the probe (the service's classifier)
+        if: steps.board.outputs.sln != ''
+        working-directory: cli
+        run: cargo build --locked -p news-service --example msix_probe
+      - name: Pack the unsigned MSIX
+        if: steps.board.outputs.sln != ''
+        shell: pwsh
+        run: board/packaging/pack.ps1 -BuildNumber $env:GITHUB_RUN_NUMBER -Out (Join-Path $env:RUNNER_TEMP 'msix') | Out-Null
+      - name: Probe
+        if: steps.board.outputs.sln != ''
+        shell: powershell
+        run: |
+          $msix = Get-ChildItem (Join-Path $env:RUNNER_TEMP 'msix') -Filter '*.msix' | Select-Object -First 1
+          & board/packaging/msix-probe.ps1 -Msix $msix.FullName -Probe (Resolve-Path cli/target/debug/examples/msix_probe.exe).Path -Work (Join-Path $env:RUNNER_TEMP 'probe')
+
   # The check to require. It passes only when Changed areas succeeded and every Board job succeeded or was skipped
   # (a PR that does not touch Board). Without the Changed areas test, a failed `changes` job would skip every Board
   # job, and a skipped job counts as passed.
   board:
     name: Board
-    needs: [changes, board-linux, board-windows]
+    needs: [changes, board-linux, board-windows, board-msix]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -619,9 +664,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           LINUX: ${{ needs.board-linux.result }}
           WINDOWS: ${{ needs.board-windows.result }}
+          MSIX: ${{ needs.board-msix.result }}
         run: |
           test "$CHANGES" = success || { echo "::error::Changed areas: $CHANGES"; exit 1; }
-          for result in "$LINUX" "$WINDOWS"; do
+          for result in "$LINUX" "$WINDOWS" "$MSIX"; do
             case "$result" in
               success | skipped) ;;
               *) echo "::error::A Board job ended as $result"; exit 1 ;;

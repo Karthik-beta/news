@@ -136,7 +136,7 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 
 **The order is generate, upload, import, pin:** the upload comes before the import and the pin, so a failed upload leaves no pin for a key nobody holds. **Status (#156, 1 Dec 2026): the GitHub upload (step 5) is not built.** Until it is, the command makes the key in memory, refuses at the upload, changes nothing and drops the key.
 
-It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `--rotate` run; the subject stays, so the package family stays.
+It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `--rotate` run; the subject stays, so the package family stays. Because the certificate sits in `LocalMachine\TrustedPeople`, Windows trusts anything signed with the Board key machine-wide, not only this package (#172's probe); a leaked key is therefore rotated at once and the old certificate removed from TrustedPeople.
 
 **CI signs in three jobs** (`.github/workflows/board-release.yml`, §11.3): `build` has no secrets and no cache and attests the unsigned package; `sign` checks out no code, uses no cache, verifies that attestation with `gh attestation verify`, then signs; `publish` holds no signing secret, smoke-tests the signed package and publishes. So a valid signature implies the provenance was verified at signing time.
 
@@ -190,7 +190,7 @@ At connect the service reads from the client's token (opened once with `TOKEN_QU
    3. `WinVerifyTrust` (`WINTRUST_ACTION_GENERIC_VERIFY_V2`, `WTD_STATEACTION_VERIFY`, revocation off, the file passed **by the handle opened in step ii**) returns **`ERROR_SUCCESS` or `CERT_E_UNTRUSTEDROOT`, nothing else** (any digest, signature, format or other chain result refuses: `bad_signature`); the file carries **exactly one signature** (`WINTRUST_SIGNATURE_SETTINGS` with `WSS_GET_SECONDARY_SIG_COUNT` reports none); the **leaf certificate is taken from the provider data of that same call** (`WTHelperProvDataFromStateData`, `WTHelperGetProvSignerFromChain`, then `WTD_STATEACTION_CLOSE`), and the SHA-256 of its DER is in the pinned set, else `unpinned_signer`.
 4. **Verdict cache.** Files under `WindowsApps` cannot change without administrator rights, and the path includes the version, so a passed step iii is cached for the service's lifetime, keyed by the image's (volume serial, 128-bit file id) and final path. Steps i and ii run once per connection (a pipe connection's client process cannot change), and the pin is re-read at every connect; step iii runs once per installed version.
 
-A required test, not an assumption (S3): a copy of a pinned-signed `NewsBoard.exe` with one byte changed in its code section must return `TRUST_E_BAD_DIGEST`, not `CERT_E_UNTRUSTEDROOT`. If Windows reports the chain before the digest, the fallback is to import the certificate into `LocalMachine\Root` too (it cannot issue certificates: CA=false) and accept only `ERROR_SUCCESS`; that widens machine trust, so it needs Karthik's agreement and is recorded here if taken.
+A required test, not an assumption (S3): a copy of a pinned-signed `NewsBoard.exe` with one byte changed in its code section must return `TRUST_E_BAD_DIGEST`, not `CERT_E_UNTRUSTEDROOT`. **Proven by the CI MSIX probe (#172, see "Still to verify"), so the fallback below is not taken.** If Windows reports the chain before the digest, the fallback is to import the certificate into `LocalMachine\Root` too (it cannot issue certificates: CA=false) and accept only `ERROR_SUCCESS`; that widens machine trust, so it needs Karthik's agreement and is recorded here if taken.
 
 **Rust interface.**
 
@@ -434,15 +434,17 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
 
 ## Still to verify
 
-Not proven yet. Each needs the CI-built MSIX package (S3); #156's tests cover the same cases without a packaged app.
+**Proven in CI (1 Dec 2026, #172).** The job `Board MSIX probe (Windows)` in `ci.yml` packs the Release AOT MSIX, signs it as `board-release.yml` does with a throwaway `CN=News Board Signing` key made in the job, trusts that certificate in `LocalMachine\TrustedPeople` only, installs it and asks the service's own `host::hotline::peer` (pins, then `Classifier::classify` on the real Win32 calls) and `admit` about each client (`board/packaging/msix-probe.ps1`, `cli/crates/news-service/examples/msix_probe.rs`). It runs on every Board PR, so each item below stays proven:
 
-- The token's package family and full name for a real packaged Board client.
-- That the elevated service can read `NewsBoard.exe` under `WindowsApps`.
-- `CERT_E_UNTRUSTEDROOT` for the pinned self-signed signature when the certificate is only in `TrustedPeople`.
-- `TRUST_E_BAD_DIGEST`, not the chain error, for a tampered copy under an untrusted root.
-- A file with two signatures is refused.
-- A loose-registered look-alike package and `Invoke-CommandInDesktopPackage` with another exe are refused, end to end.
-- Elevated and marker-job packaged clients are refused.
+- The token of the installed, packaged Board carries the family `News.Board_zm4e8vt6d8a7c` (matching `family_name`) and the full name `News.Board_1.0.<n>.0_x64__zm4e8vt6d8a7c`; pinned, it classifies `ok`; with no pin file `board_not_trusted`; with another key pinned `unpinned_signer`.
+- An elevated process opens `NewsBoard.exe` under `C:\Program Files\WindowsApps\<full name>\` (link-free, share-read) and `WinVerifyTrust` reads it.
+- **Corrected:** with the certificate in `TrustedPeople` only, `WinVerifyTrust` returns **`ERROR_SUCCESS`**, not `CERT_E_UNTRUSTEDROOT` (Trusted People is trusted for Authenticode). A self-signed key in no store gives `CERT_E_UNTRUSTEDROOT`. The rule in §6.2 iii accepts both, so nothing changes: the pin, not the chain, is what admits Board.
+- A copy with one byte changed in its `.text` section returns `TRUST_E_BAD_DIGEST` (refused `bad_signature`), both when its signer is in `TrustedPeople` and when its signer is in no store (an untrusted root), so the digest is reported before the chain and the `LocalMachine\Root` fallback is not needed.
+- A file with two signatures (`signtool /as`) reports 2 and is refused `bad_signature` though `WinVerifyTrust` succeeds; an unsigned file is refused (`TRUST_E_NOSIGNATURE`); a file signed by another key with the same subject is refused `unpinned_signer`.
+- `Invoke-CommandInDesktopPackage` running `powershell.exe` with Board's identity, and a loose-registered look-alike (Developer Mode, same name and publisher, so the same family and full name in its token), are both refused `not_installed_package`, end to end over the Hotline pipe name.
+- An elevated packaged Board (High, `0x3000`) is refused `elevated` by `admit`.
+
+**Not provable on a GitHub runner,** left to the definition of done on the laptop: a Medium-integrity packaged Board admitted end to end (runner processes are High, so the real Board stops at `elevated`; the Medium path is covered by the probe's file cases, which use synthetic Medium facts with the real signature check) and a packaged client inside the marker job (`admit` checks integrity before the job, so an elevated client never reaches that rule; `admit`'s table test covers `in_ai_job`). The release's RFC 3161 timestamp and the PFX secrets are exercised only by `board-release.yml` itself, after K9.
 
 ## Definition of done (ticked before switch-over)
 
@@ -550,8 +552,7 @@ No purchase. K1–K12 are once; K13 is per release.
 ## Open risks
 
 - WinUI 3 on .NET 11 and Native AOT on WinAppSDK 2.7.0 are unproven (S1); the sub-1-second cold start is unmeasured for WinUI at all.
-- `dotnet`-only MSIX packaging and App Installer following GitHub's redirect are unproven (S2).
-- `WinVerifyTrust`'s error ordering for a tampered file under an untrusted root is unverified (S3); its fallback widens machine trust.
+- App Installer following GitHub's redirect is unproven (S2); `dotnet`-only MSIX packaging, repack-and-sign and a packaged launch run in CI on every Board PR (#172).
 - Until K3, K4 and K5 are done, agents act as a repository admin and can exfiltrate the signing key (§5).
 - Medium code acting as Karthik can still drive or inject into Board and write PostgreSQL directly: ADR 0008's accepted risk, unchanged.
 - Strings from `PasswordBox` cannot be zeroed in .NET.

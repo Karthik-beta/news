@@ -15,7 +15,9 @@ CommunityToolkit.Mvvm. Decisions: [ADR 0019](../docs/adr/0019-board-reimagined.m
 | `src/NewsBoard.Platform/` | The only Win32 code: the verified Hotline pipe (ADR 6.3) and the package check | Windows |
 | `tests/NewsBoard.Core.Tests/` | xUnit v3: approval-hash goldens, frame bytes, formatting, links, the high-tier guard, redaction, the shell view model | Linux, Windows |
 | `tests/NewsBoard.Windows.Tests/` | xUnit v3: `NewsBoard.Platform` on Windows, starting with the Hotline server check (ADR 6.3) against a `news-hotline-test-*` pipe the test serves | Windows |
-| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig` | Warnings as errors, `AnalysisLevel latest-all`, NuGet audit, central versions, SDK 11.0.100, nuget.org only | |
+| `packaging/pack.ps1` | Packs the unsigned Release AOT MSIX and checks its manifest (identity, version, StartupTask off) | CI (Windows) |
+| `packaging/msix-probe.ps1` | The §6.2 probe: signs, installs and launches a test MSIX, then asks the service's classifier about it | CI (Windows) |
+| `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig` | Warnings as errors, `AnalysisLevel latest-all`, NuGet audit, central versions, SDK 11.0.100, nuget.org only, the version (`1.0.<BoardBuildNumber>.0`) | |
 | `*/packages.lock.json` | Locked restore; CI restores with `--locked-mode` | |
 | `licences.json` | The licence allow-list CI enforces | |
 
@@ -82,6 +84,19 @@ In `.github/workflows/ci.yml`, gated on the `board` area; the required check is 
   `news-fake-bureau` first: `FakeBureauTests` approve a gate against it end to end, and `tools/screens.ps1`
   screenshots the Desk in every scenario, light and dark, at 1280x800 and 720x480 (artifact `board-screens`, with
   `perf.json`; fails when a warm screen switch passes 200 ms, twice the budget).
+
+- **Board MSIX probe (Windows):** packs the MSIX (`packaging/pack.ps1`), signs it as the release does with a
+  throwaway certificate made in the job, installs it, runs the packaged `--self-test`, and runs the ADR §6.2 cases
+  through the service's own classifier (`cli/crates/news-service/examples/msix_probe.rs`). The cases go to the job
+  summary.
+
+Releases: `.github/workflows/board-release.yml` (ADR §11.3), after CI passes on `main` when `board/`,
+`contracts/hotline/` or `design/tokens/` changed: `build` (no secrets: unsigned MSIX, version
+`1.0.<run number>.0`, attested), `sign` (environment `board-release`, no checkout: verifies the attestation, signs
+`NewsBoard.exe` and the package with `BOARD_SIGNING_PFX`, checks the leaf against `BOARD_SIGNER_SHA256`), `publish`
+(no secret: installs and self-tests the signed package, then the release `board-v<version>` and `board-channel`'s
+`NewsBoard.appinstaller`). Until `news service trust-board` has made the secrets, `sign` fails saying so and nothing
+is published. The StartupTask `BoardAtSignIn` ships `Enabled="false"`.
 
 To update a package, change `Directory.Packages.props`; the lock files must be regenerated in CI (there is no SDK
 on the laptop).

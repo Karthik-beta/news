@@ -54,3 +54,6 @@ site/public/fonts/
 
 # Generated large Hotline fixtures (contracts/hotline/generate.mjs)
 contracts/hotline/fixtures/generated/
+
+# Board's "What's new", written by board-release.yml's build job before packing
+board/src/NewsBoard.App/whatsnew.json
