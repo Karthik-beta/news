@@ -433,7 +433,7 @@ jobs:
           LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
       - name: Tests
         if: steps.board.outputs.sln != ''
-        run: dotnet test "$LINUX_SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        run: dotnet test --solution "$LINUX_SLN" --configuration Release --no-build --results-directory "$RUNNER_TEMP/board-trx" --report-xunit-trx
         working-directory: board
         env:
           LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
@@ -458,6 +458,7 @@ jobs:
       # Exceptions by package id (-ignore, wildcards allowed), each a Microsoft licence text that is not an SPDX id:
       #   Microsoft.WindowsAppSDK*          Windows App SDK and its sub-packages: Microsoft Software License Terms
       #   Microsoft.Windows.SDK.BuildTools* Windows SDK build tools: Microsoft Software License Terms
+      #   Microsoft.Windows.AI.MachineLearning  pulled in by the Windows App SDK 2.7.0: Microsoft licence text (license.txt)
       # Add another only with the reason on the line above.
       - name: Licences (nuget-license)
         if: steps.board.outputs.sln != ''
@@ -469,7 +470,7 @@ jobs:
         run: |
           dotnet tool install nuget-license --version "$NUGET_LICENSE_VERSION" --tool-path "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/nuget-license" -i "$SLN" --include-transitive -a licences.json \
-            -ignore "Microsoft.WindowsAppSDK*;Microsoft.Windows.SDK.BuildTools*"
+            -ignore "Microsoft.WindowsAppSDK*;Microsoft.Windows.SDK.BuildTools*;Microsoft.Windows.AI.MachineLearning"
       - if: failure() && steps.board.outputs.sln != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -478,8 +479,9 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The whole solution on Windows: build with warnings as errors, then the Windows tests. The Native AOT publish,
-  # the unpackaged --self-test launch and the fake-Bureau tests are added here with the app (ADR 11.2).
+  # The whole solution on Windows: build with warnings as errors, the tests, the Fixture configuration, then the
+  # Native AOT publish and its unpackaged --self-test launch (ADR 11.2). The tests include NewsBoard.Windows.Tests (the
+  # Hotline server check, ADR 6.3), which only this job runs. The fake-Bureau tests join with the fake.
   board-windows:
     name: Board (Windows)
     needs: changes
@@ -512,10 +514,51 @@ jobs:
       # Test assemblies run in parallel by default. Shard by assembly if the suite passes about 3 minutes.
       - name: Tests
         if: steps.board.outputs.sln != ''
-        run: dotnet test "$SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        run: dotnet test --solution "$SLN" --configuration Release --no-build --results-directory "$RUNNER_TEMP/board-trx" --report-xunit-trx
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
+      # The Fixture configuration (the only one that may talk to a fake Bureau) must keep compiling.
+      - name: Build the Fixture configuration
+        if: steps.board.outputs.sln != ''
+        run: dotnet build src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -warnaserror
+        working-directory: board
+      # ...and must never publish (ADR 6.5; the NewsRefuseFixturePublish target in Directory.Build.props).
+      - name: A Fixture publish is refused
+        if: steps.board.outputs.sln != ''
+        working-directory: board
+        run: |
+          if dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -o "$RUNNER_TEMP/fixture-publish" > "$RUNNER_TEMP/fixture-publish.log" 2>&1; then
+            cat "$RUNNER_TEMP/fixture-publish.log"; echo "::error::dotnet publish of the Fixture configuration succeeded"; exit 1
+          fi
+          grep -q "The Fixture configuration is never published" "$RUNNER_TEMP/fixture-publish.log" || { cat "$RUNNER_TEMP/fixture-publish.log"; exit 1; }
+      - name: Publish Release (Native AOT, unpackaged)
+        if: steps.board.outputs.sln != ''
+        run: dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"
+        working-directory: board
+      # ADR 0019 11.2, the #137 guard: launch the Release AOT build. --self-test renders the Desk from built-in data,
+      # opens no pipe and exits 0; AOT failures only show at run time. The Release binary must not know the fixture
+      # pipe prefix (section 6.5).
+      - name: Launch Release NewsBoard.exe --self-test
+        if: steps.board.outputs.sln != ''
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'board-aot/NewsBoard.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          foreach ($offset in 0, 1) {
+            if ([Text.Encoding]::Unicode.GetString($bytes, $offset, $bytes.Length - $offset).Contains('news-hotline-test-')) {
+              throw 'The Release NewsBoard.exe contains the fixture pipe prefix news-hotline-test-'
+            }
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'self-test.out'
+          $p = Start-Process $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+          $null = $p.Handle # keeps the exit code readable after exit
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'NewsBoard.exe --self-test did not exit within 60 s' }
+          Get-Content $out, "$out.err" -ErrorAction Ignore
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'NewsBoard/crashes') -File -ErrorAction Ignore | Get-Content
+          if ($p.ExitCode -ne 0) { throw "NewsBoard.exe --self-test exited $($p.ExitCode)" }
+          $line = Select-String -Path $out -Pattern 'first-frame-ms (\d+)' | Select-Object -First 1
+          if ($line) { "Release AOT first frame: $($line.Matches[0].Groups[1].Value) ms" >> $env:GITHUB_STEP_SUMMARY }
       - if: failure() && steps.board.outputs.sln != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

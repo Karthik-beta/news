@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- No WinUI and no Win32: view models, formatting, the approval hash and the Hotline frame codec and client.
+       Builds and is tested on Linux (ADR 0019 section 2). -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <InternalsVisibleTo Include="NewsBoard.Core.Tests" />
+  </ItemGroup>
+</Project>

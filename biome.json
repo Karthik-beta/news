@@ -20,6 +20,7 @@
       "!**/cli/crates/*/tests/fixtures",
       "!**/cli/crates/*/tests/golden",
       "!**/contracts/cli/golden",
+      "!**/board/**/packages.lock.json",
       "!**/pipeline/fixtures",
       "!**/*.md"
     ]

@@ -1,0 +1,12 @@
+<Project>
+  <!-- Central package versions (ADR 0019 section 1). Every version here is the latest stable that is at least two
+       weeks old; Dependabot (nuget, /board) proposes updates. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="xunit.v3" Version="4.0.3" />
+  </ItemGroup>
+</Project>

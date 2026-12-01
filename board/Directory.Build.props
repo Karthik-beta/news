@@ -1,0 +1,34 @@
+<Project>
+  <!-- Settings for every Board project (ADR 0019 sections 2, 6.5 and 11.4). -->
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-all</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- No code loads through DOTNET_STARTUP_HOOKS in any configuration (ADR 0019 section 6.1). -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- packages.lock.json is committed; CI restores with locked mode. -->
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+    <!-- Fixture: the only configuration that may talk to a fake Bureau (news-hotline-test-*). Never published or
+         signed (ADR 0019 section 6.5). -->
+    <Configurations>Debug;Release;Fixture</Configurations>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Fixture'">
+    <DefineConstants>$(DefineConstants);FIXTURE</DefineConstants>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <!-- ADR 0019 section 6.5: a Fixture build skips the server check, so it is never published or packaged. -->
+  <Target Name="NewsRefuseFixturePublish" BeforeTargets="PrepareForPublish" Condition="'$(Configuration)' == 'Fixture'">
+    <Error Text="The Fixture configuration is never published (ADR 0019 section 6.5). Publish Release." />
+  </Target>
+  <Target Name="NewsRefuseFixturePackage" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Fixture' and '$(WindowsPackageType)' == 'MSIX'">
+    <Error Text="The Fixture configuration is never packaged (ADR 0019 section 6.5). Package Release." />
+  </Target>
+</Project>

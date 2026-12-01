@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows only (ADR 0019 section 2): NewsBoard.Platform's Win32 code, starting with the Hotline server check
+       (section 6.3). Not in Board.Linux.slnf; the Board (Windows) job runs it with the solution. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NewsBoard.Platform\NewsBoard.Platform.csproj" />
+  </ItemGroup>
+</Project>

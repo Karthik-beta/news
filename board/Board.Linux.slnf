@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "NewsBoard.slnx",
+    "projects": [
+      "src\\NewsBoard.Core\\NewsBoard.Core.csproj",
+      "tests\\NewsBoard.Core.Tests\\NewsBoard.Core.Tests.csproj"
+    ]
+  }
+}
