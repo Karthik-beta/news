@@ -13,6 +13,10 @@ fn files(dir: &Path, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).unwrap() {
         let p = e.unwrap().path();
         if p.is_dir() {
+            // Test vectors for other clients (see golden/README.md), not schemas.
+            if p.file_name().is_some_and(|n| n == "golden") {
+                continue;
+            }
             files(&p, out);
         } else {
             out.push(p);
