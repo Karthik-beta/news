@@ -687,8 +687,11 @@ fn built_files(f: &Fixture) -> (Built, BTreeMap<String, String>) {
     }
     let n = f.name;
     // The stored Copy, through `news save`'s own code, in a scratch work directory.
+    // Tests run in parallel and several build the same fixture, so the folder is unique per call, not per process.
+    static CALL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let call = CALL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let scratch = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("news-fixture-{n}-{}", std::process::id()));
+        .join(format!("news-fixture-{n}-{}-{call}", std::process::id()));
     let stored = work::save(
         &Work::new(&scratch),
         n,
