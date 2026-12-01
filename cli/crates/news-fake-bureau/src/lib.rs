@@ -280,7 +280,7 @@ impl FixtureService {
             .copied()
     }
 
-    fn answer(&self, cmd: &str, args: &Value) -> Result<Value, NewsError> {
+    fn reply_for(&self, cmd: &str, args: &Value) -> Result<Value, NewsError> {
         if let Some(case) = self.pick(cmd, args) {
             return to_result(&case.envelope);
         }
@@ -311,7 +311,7 @@ impl Service for FixtureService {
         args: Value,
         _peer: &'a Peer,
     ) -> BoxFut<'a, Result<Value, NewsError>> {
-        Box::pin(async move { self.answer(cmd, &args) })
+        Box::pin(async move { self.reply_for(cmd, &args) })
     }
 
     fn ready(&self) -> bool {
