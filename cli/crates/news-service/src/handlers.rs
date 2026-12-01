@@ -110,8 +110,11 @@ impl Bureau {
                 .iter()
                 .map(|s| {
                     let at = vault.changed_at(s);
+                    let used = news_core::secrets::last_use(s.name);
                     json!({"name": s.name, "label": s.label, "used_by": s.used_by,
-                           "set": at.is_some(), "changed_at": at})
+                           "set": at.is_some(), "changed_at": at,
+                           "last_used_at": used.used_at, "last_ok_at": used.ok_at,
+                           "last_error_code": used.error_code})
                 })
                 .collect();
             let set = items.iter().filter(|i| i["set"] == true).count();
@@ -256,7 +259,7 @@ impl Bureau {
         json!({"service": "bureau", "state": state.as_str(), "reason": reason,
                "version": news_core::VERSION, "build": build(), "protocol": news_hotline::PROTOCOL,
                "pid": std::process::id(), "started_at": self.started_at,
-               "settings_version": version, "time_zone": tz,
+               "settings_version": version, "time_zone": tz, "commands": commands(),
                "text": format!("Bureau service {}{}", state.as_str(),
                                reason.map(|r| format!(": {r}")).unwrap_or_default())})
     }
@@ -302,6 +305,17 @@ pub fn build() -> String {
         news_core::VERSION,
         option_env!("NEWS_BUILD_COMMIT").unwrap_or("dev")
     )
+}
+
+/// `service.ping`'s `commands`: the command table the server answers from (the contracts this binary
+/// embeds; the `hotline_contract` test proves each has a handler), sorted. Board gates features on it.
+fn commands() -> Vec<String> {
+    let mut v: Vec<String> = news_hotline::contracts()
+        .commands()
+        .map(|c| c.name.clone())
+        .collect();
+    v.sort();
+    v
 }
 
 fn obj(v: &Value) -> Map<String, Value> {
@@ -642,6 +656,8 @@ mod tests {
             assert_eq!(env["error"]["code"], "usage", "{env}");
         }
         assert!(!base.join("vault").join("github-token.bin").exists());
+        // The Runner sent the key and FRED refused it: the list says when and why, never the value.
+        news_core::secrets::note_use("FRED_API_KEY", news_core::secrets::key_outcome(403));
         let env = send(terminal, "credential.list", json!({})).await;
         let fred_row = env["data"]["items"]
             .as_array()
@@ -651,6 +667,8 @@ mod tests {
             .unwrap()
             .clone();
         assert_eq!(fred_row["set"], true);
+        assert!(fred_row["last_used_at"].is_string(), "{fred_row}");
+        assert_eq!(fred_row["last_error_code"], "http_403");
         let env = send(
             Peer::board(),
             "credential.delete",

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/hotline/commands/sources.probe.schema.json",
+  "title": "Hotline sources.probe",
+  "description": "One live discovery call for one source, writing nothing: what `news sources probe <source>` does (contracts/cli/commands/sources.probe.schema.json), run by the service, so the source's key comes from the vault. Its data plus the source and a `text`, which carries the CLI's warning when the probe made no request. not_found: no such source; licence_blocked: its licence forbids fetching; precondition: the source is disabled or the Runner refused the request (for example a missing key); upstream_unavailable or rate_limited: the source's answer; internal: the response did not parse. Input is the request's args; output is the reply envelope's data.",
+  "x-news-tier": "R",
+  "x-hotline-from": ["board", "terminal"],
+  "x-news-status": "board-reimagine",
+  "x-news-cli": null,
+  "x-news-errors": [
+    "usage",
+    "not_found",
+    "precondition",
+    "upstream_unavailable",
+    "rate_limited",
+    "licence_blocked",
+    "internal"
+  ],
+  "$defs": {
+    "input": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "A `source_id` from `sources.list`"
+        }
+      },
+      "required": ["source"],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "refs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many references the discovery call found"
+        },
+        "sample": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "maxItems": 5,
+          "description": "The first five, as the connector parsed them"
+        },
+        "text": {
+          "$ref": "../common.schema.json#/$defs/text"
+        }
+      },
+      "required": ["source", "refs", "sample", "text"],
+      "additionalProperties": false
+    }
+  }
+}

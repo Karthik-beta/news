@@ -214,6 +214,20 @@
             "$ref": "#/$defs/presetFigures"
           },
           "description": "The whole window per preset"
+        },
+        "by_model": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/modelFigures"
+          },
+          "description": "The whole window per model, by name"
+        },
+        "by_step": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stepFigures"
+          },
+          "description": "The whole window per AI step, by name"
         }
       },
       "required": [
@@ -226,6 +240,64 @@
         "totals",
         "by_preset"
       ],
+      "additionalProperties": false
+    },
+    "modelFigures": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "The model as recorded with each call"
+        },
+        "calls": {
+          "$ref": "#/$defs/figures/properties/calls"
+        },
+        "tokens_in": {
+          "$ref": "#/$defs/figures/properties/tokens_in"
+        },
+        "tokens_out": {
+          "$ref": "#/$defs/figures/properties/tokens_out"
+        },
+        "cache_read": {
+          "$ref": "#/$defs/figures/properties/cache_read"
+        },
+        "tokens_counted": {
+          "$ref": "#/$defs/figures/properties/tokens_counted"
+        },
+        "est_cost_usd": {
+          "$ref": "#/$defs/figures/properties/est_cost_usd"
+        }
+      },
+      "required": ["model", "calls", "tokens_in", "tokens_out", "cache_read", "tokens_counted", "est_cost_usd"],
+      "additionalProperties": false
+    },
+    "stepFigures": {
+      "type": "object",
+      "properties": {
+        "step": {
+          "type": "string",
+          "description": "The AI step (A1 … A12)"
+        },
+        "calls": {
+          "$ref": "#/$defs/figures/properties/calls"
+        },
+        "tokens_in": {
+          "$ref": "#/$defs/figures/properties/tokens_in"
+        },
+        "tokens_out": {
+          "$ref": "#/$defs/figures/properties/tokens_out"
+        },
+        "cache_read": {
+          "$ref": "#/$defs/figures/properties/cache_read"
+        },
+        "tokens_counted": {
+          "$ref": "#/$defs/figures/properties/tokens_counted"
+        },
+        "est_cost_usd": {
+          "$ref": "#/$defs/figures/properties/est_cost_usd"
+        }
+      },
+      "required": ["step", "calls", "tokens_in", "tokens_out", "cache_read", "tokens_counted", "est_cost_usd"],
       "additionalProperties": false
     }
   }

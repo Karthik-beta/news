@@ -173,25 +173,41 @@ impl Tot {
     }
 }
 
-/// One day and preset's sums. `preset` is `None` for calls with no run (or whose run is gone).
+/// One day, preset, model and step's sums. `preset` is `None` for calls with no run (or whose run is
+/// gone).
 struct DayPreset {
     day: NaiveDate,
     preset: Option<String>,
+    model: String,
+    step: String,
     tot: Tot,
 }
 
-fn by_preset(m: &BTreeMap<Option<String>, Tot>) -> Value {
+/// One entry per key, ordered by key, the key under `name`.
+fn split<K: Ord + Clone + Into<Value>>(name: &str, m: &BTreeMap<K, Tot>) -> Value {
     Value::Array(
         m.iter()
-            .map(|(p, t)| t.json(Some(("preset", json!(p)))))
+            .map(|(k, t)| t.json(Some((name, k.clone().into()))))
             .collect(),
     )
 }
 
+fn by_preset(m: &BTreeMap<Option<String>, Tot>) -> Value {
+    split("preset", m)
+}
+
+/// The whole window per preset, per model and per step.
+struct Splits {
+    presets: Value,
+    models: Value,
+    steps: Value,
+}
+
 /// Every one of the `days` local days ending at `today`, oldest first, zero-filled, with the
-/// per-preset split and the period's totals.
-fn fold_usage(rows: &[DayPreset], today: NaiveDate, days: i64) -> (Vec<Value>, Tot, Value) {
+/// per-preset split, the period's totals and its per-preset, per-model and per-step splits.
+fn fold_usage(rows: &[DayPreset], today: NaiveDate, days: i64) -> (Vec<Value>, Tot, Splits) {
     let (mut all, mut presets) = (Tot::default(), BTreeMap::<Option<String>, Tot>::new());
+    let (mut models, mut steps) = (BTreeMap::<&str, Tot>::new(), BTreeMap::<&str, Tot>::new());
     let items = (0..days)
         .map(|i| {
             let day = today - Duration::days(days - 1 - i);
@@ -200,6 +216,8 @@ fn fold_usage(rows: &[DayPreset], today: NaiveDate, days: i64) -> (Vec<Value>, T
                 sum.add(&r.tot);
                 split.entry(r.preset.clone()).or_default().add(&r.tot);
                 presets.entry(r.preset.clone()).or_default().add(&r.tot);
+                models.entry(&r.model).or_default().add(&r.tot);
+                steps.entry(&r.step).or_default().add(&r.tot);
             }
             all.add(&sum);
             let mut v = sum.json(Some(("by_preset", by_preset(&split))));
@@ -207,7 +225,12 @@ fn fold_usage(rows: &[DayPreset], today: NaiveDate, days: i64) -> (Vec<Value>, T
             v
         })
         .collect();
-    (items, all, by_preset(&presets))
+    let splits = Splits {
+        presets: by_preset(&presets),
+        models: split("model", &models),
+        steps: split("step", &steps),
+    };
+    (items, all, splits)
 }
 
 /// `usage.history {days}`: Bureau's own AI calls per local day (Rota's time zone), from `ai_calls`.
@@ -222,7 +245,7 @@ pub async fn usage_history(db: &PgPool, days: i64, now: DateTime<Utc>) -> Result
     // shortcut: filters on the local date, so it scans `ai_calls` (a few thousand rows a month);
     // add a coarse `at >= first - 1 day` bound if the table grows to millions.
     let rows = sqlx::query(
-        "select (c.at at time zone $1)::date as day, r.preset,
+        "select (c.at at time zone $1)::date as day, r.preset, c.model, c.step,
                 count(*)::bigint as calls,
                 coalesce(sum(c.tokens_in), 0)::bigint as tokens_in,
                 coalesce(sum(c.tokens_out), 0)::bigint as tokens_out,
@@ -231,7 +254,7 @@ pub async fn usage_history(db: &PgPool, days: i64, now: DateTime<Utc>) -> Result
                 coalesce(sum(c.est_cost_usd), 0)::float8 as est_cost_usd
            from ai_calls c left join runs r on r.run_id = c.run_id
           where (c.at at time zone $1)::date between $2 and $3
-          group by 1, 2",
+          group by 1, 2, 3, 4",
     )
     .bind(tz.name())
     .bind(first)
@@ -244,6 +267,8 @@ pub async fn usage_history(db: &PgPool, days: i64, now: DateTime<Utc>) -> Result
         .map(|r| DayPreset {
             day: r.get("day"),
             preset: r.get("preset"),
+            model: r.get("model"),
+            step: r.get("step"),
             tot: Tot {
                 calls: r.get("calls"),
                 tokens_in: r.get("tokens_in"),
@@ -254,7 +279,7 @@ pub async fn usage_history(db: &PgPool, days: i64, now: DateTime<Utc>) -> Result
             },
         })
         .collect();
-    let (items, totals, presets) = fold_usage(&rows, today, days);
+    let (items, totals, splits) = fold_usage(&rows, today, days);
     Ok(json!({
         "days": days,
         "time_zone": tz.name(),
@@ -263,7 +288,9 @@ pub async fn usage_history(db: &PgPool, days: i64, now: DateTime<Utc>) -> Result
         "reserve_daily_tokens": st.opt_int("quota.reserve_daily_tokens"),
         "items": items,
         "totals": totals.json(None),
-        "by_preset": presets,
+        "by_preset": splits.presets,
+        "by_model": splits.models,
+        "by_step": splits.steps,
     }))
 }
 
@@ -280,6 +307,8 @@ mod tests {
         DayPreset {
             day: d(day),
             preset: preset.map(str::to_owned),
+            model: if calls > 1 { "opus" } else { "sonnet" }.to_owned(),
+            step: if preset.is_some() { "A3" } else { "A1" }.to_owned(),
             tot: Tot {
                 calls,
                 tokens_in: calls * 10,
@@ -311,7 +340,30 @@ mod tests {
             // Outside the window: ignored.
             row("2026-11-20", Some("edition"), 9, 9.0),
         ];
-        let (items, all, presets) = fold_usage(&rows, d("2026-12-01"), 3);
+        let (items, all, splits) = fold_usage(&rows, d("2026-12-01"), 3);
+        let presets = splits.presets;
+        // Per model and per step over the window, by name; the day outside it counts nowhere.
+        let pairs = |v: &Value, k: &str| -> Vec<(String, i64)> {
+            v.as_array()
+                .unwrap()
+                .iter()
+                .map(|x| {
+                    (
+                        x[k].as_str().unwrap().to_owned(),
+                        x["calls"].as_i64().unwrap(),
+                    )
+                })
+                .collect()
+        };
+        assert_eq!(
+            pairs(&splits.models, "model"),
+            [("opus".to_owned(), 6), ("sonnet".to_owned(), 1)]
+        );
+        assert_eq!(
+            pairs(&splits.steps, "step"),
+            [("A1".to_owned(), 4), ("A3".to_owned(), 3)]
+        );
+        assert_eq!(splits.models[0]["est_cost_usd"], 1.5);
         let days: Vec<_> = items.iter().map(|i| i["day"].as_str().unwrap()).collect();
         assert_eq!(days, ["2026-11-29", "2026-11-30", "2026-12-01"]);
         assert_eq!(items[0]["calls"], 3);

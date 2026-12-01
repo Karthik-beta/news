@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/hotline/commands/home.list.schema.json",
+  "title": "Hotline home.list",
+  "description": "The home page curation versions this laptop published, newest first, with the run that made each and which one is live, for Board's Home versions screen (and the version `home.rollback` takes). Read from the service's own record, PostgreSQL `home_curations`, which `news home publish` and `home.rollback` keep in step with the write API; the site's copy in DynamoDB is not read. Drafts that were never published have no version and are not listed. Input is the request's args; output is the reply envelope's data.",
+  "x-news-tier": "R",
+  "x-hotline-from": ["board", "terminal"],
+  "x-news-status": "board-reimagine",
+  "x-news-cli": null,
+  "x-news-errors": ["usage", "upstream_unavailable"],
+  "$defs": {
+    "input": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "How many versions, newest first; default 20"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "draft_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "live": {
+                "type": "boolean",
+                "description": "The version the site shows now, as this laptop last recorded it"
+              },
+              "created_at": {
+                "$ref": "../common.schema.json#/$defs/timestamp"
+              },
+              "published_at": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "curator_model": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The model that curated it; null when not recorded"
+              },
+              "run": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "run_id": {
+                        "$ref": "../common.schema.json#/$defs/uuid"
+                      },
+                      "short_id": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/shortId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "Null when the run has been pruned"
+                      },
+                      "preset": {
+                        "anyOf": [
+                          {
+                            "$ref": "../common.schema.json#/$defs/presetId"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": ["run_id", "short_id", "preset"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The run that made it; null when it was saved outside a run (`news home save` in a terminal)"
+              }
+            },
+            "required": ["version", "draft_id", "live", "created_at", "published_at", "curator_model", "run"],
+            "additionalProperties": false
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Every published version, however many are listed"
+        },
+        "text": {
+          "$ref": "../common.schema.json#/$defs/text"
+        }
+      },
+      "required": ["items", "total", "text"],
+      "additionalProperties": false
+    }
+  }
+}

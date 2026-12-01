@@ -1,0 +1,159 @@
+{
+  "cmd": "sources.probe",
+  "cases": [
+    {
+      "name": "found",
+      "note": "One live discovery call with the key from the vault; nothing is written.",
+      "request": { "v": 1, "id": "b-7101", "cmd": "sources.probe", "args": { "source": "fred" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7101",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "source": "fred",
+            "refs": 1,
+            "sample": [
+              {
+                "source_id": "fred",
+                "kind": "fred.series",
+                "key": "GDPC1",
+                "url": "https://fred.stlouisfed.org/series/GDPC1",
+                "event_key_hint": null,
+                "published_at": "2026-11-26T00:00:00Z",
+                "title": null,
+                "meta": { "vintage": "2026-11-26" }
+              }
+            ],
+            "text": "fred: the probe found 1 reference."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_request_made",
+      "note": "The connector has no tracked ids to ask about yet; the CLI's warning becomes the text.",
+      "request": { "v": 1, "id": "b-7102", "cmd": "sources.probe", "args": { "source": "ons" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7102",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "source": "ons",
+            "refs": 0,
+            "sample": [],
+            "text": "ons: ons has no tracked ids to ask about yet: probe made no request."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_source",
+      "request": { "v": 1, "id": "b-7103", "cmd": "sources.probe", "args": { "source": "nowhere" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7103",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no source \"nowhere\"",
+            "retryable": false,
+            "hint": "news sources list"
+          }
+        }
+      }
+    },
+    {
+      "name": "disabled",
+      "request": { "v": 1, "id": "b-7104", "cmd": "sources.probe", "args": { "source": "openalex" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7104",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "source \"openalex\" is disabled",
+            "retryable": false,
+            "hint": "enable it first: probing a disabled source would still call it"
+          }
+        }
+      }
+    },
+    {
+      "name": "key_missing",
+      "request": { "v": 1, "id": "b-7105", "cmd": "sources.probe", "args": { "source": "bls" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7105",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "bls needs the free key in BLS_API_KEY",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "rate_limited",
+      "request": { "v": 1, "id": "b-7106", "cmd": "sources.probe", "args": { "source": "sec-edgar" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7106",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "rate_limited",
+            "message": "HTTP 429 from data.sec.gov",
+            "retryable": true
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": { "v": 1, "id": "b-7107", "cmd": "sources.probe", "args": { "source": "fred" } },
+      "reply": {
+        "v": 1,
+        "id": "b-7107",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "source_missing",
+      "request_invalid": true,
+      "request": { "v": 1, "id": "b-7108", "cmd": "sources.probe", "args": {} },
+      "reply": {
+        "v": 1,
+        "id": "b-7108",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "sources.probe: invalid args: \"source\" is a required property at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"source\" is a required property at "
+            }
+          }
+        }
+      }
+    }
+  ]
+}

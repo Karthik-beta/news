@@ -136,6 +136,7 @@ function large(dir) {
       started_at: status === "skipped" ? null : at("2026-11-01T06:00:00Z", i * 3600 + 5),
       finished_at: at("2026-11-01T06:00:00Z", i * 3600 + 1800),
       headline: `${preset} ${short(10000 + i)} ${status}`,
+      tokens: status === "skipped" ? 0 : 100000 + i * 1000,
     };
   });
   write(join(dir, "run.list.100.json"), {

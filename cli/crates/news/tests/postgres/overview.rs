@@ -1,4 +1,5 @@
-//! `sources.list` and `usage.history` through the Hotline handlers against a real database, called as
+//! `sources.list`, `sources.probe`, `usage.history`, `run.list`'s tokens, `run.show`'s AI calls and
+//! `home.list` through the Hotline handlers against a real database, called as
 //! a terminal would (they are R-tier). Time is a `ManualClock`; the Rota time zone is set so the day
 //! boundaries are not the laptop's.
 
@@ -130,6 +131,14 @@ async fn sources_list_says_what_is_set_but_never_the_value() {
     news_hotline::contracts()
         .check_output("sources.list", &env["data"])
         .unwrap_or_else(|e| panic!("{e}\n{env}"));
+    // `sources.probe` is R tier (this peer is a terminal) and runs the CLI's probe: an unknown source
+    // is `not_found` with the CLI's hint, before any request is made.
+    let probe = call(&f, &clock, "sources.probe", json!({"source": "nowhere"})).await;
+    assert_eq!(
+        (&probe["error"]["code"], &probe["error"]["hint"]),
+        (&json!("not_found"), &json!("news sources list")),
+        "{probe}"
+    );
     let text = env.to_string();
     for secret in ["S3CRET-KEY-VALUE", "hunter2", "editor@example.org"] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
@@ -180,6 +189,62 @@ async fn sources_list_says_what_is_set_but_never_the_value() {
     assert_eq!(
         (&b["last_outcome"], &b["last_error"], &b["last_fetch_at"]),
         (&json!("never"), &Value::Null, &Value::Null)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn home_list_gives_the_published_versions_newest_first_with_the_live_one() {
+    let f = Fixture::migrated().await;
+    let clock = ManualClock::new(t("2026-12-01T10:00:00Z"));
+    let env = call(&f, &clock, "home.list", json!({})).await;
+    assert_eq!(
+        (&env["data"]["total"], &env["data"]["text"]),
+        (&json!(0), &json!("No curation has been published.")),
+        "{env}"
+    );
+    let run = Chief::new(f.pool.clone(), Arc::new(clock.clone()))
+        .start(StartReq::board("frontpage", Map::new(), IfBusy::Offer))
+        .await
+        .unwrap()
+        .run()
+        .run_id;
+    // v1 from a terminal (superseded), v2 from the run (live), and a draft with no version.
+    for (version, status, run_id) in [
+        (Some(1), "superseded", None),
+        (Some(2), "published", Some(run)),
+        (None, "draft", Some(run)),
+    ] {
+        sqlx::query(
+            "insert into home_curations (run_id, status, version, slots, curator_model, published_at)
+             values ($1, $2, $3, '{}', 'opus', case when $3 is null then null else now() end)",
+        )
+        .bind(run_id)
+        .bind(status)
+        .bind(version)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    }
+    let env = call(&f, &clock, "home.list", json!({"limit": 1})).await;
+    news_hotline::contracts()
+        .check_output("home.list", &env["data"])
+        .unwrap_or_else(|e| panic!("{e}\n{env}"));
+    let data = &env["data"];
+    assert_eq!(data["total"], 2, "{env}");
+    assert_eq!(data["items"].as_array().unwrap().len(), 1);
+    let v2 = &data["items"][0];
+    assert_eq!(
+        (&v2["version"], &v2["live"], &v2["run"]["run_id"]),
+        (&json!(2), &json!(true), &json!(run))
+    );
+    assert_eq!(v2["run"]["preset"], "frontpage");
+    assert_eq!(data["text"], "2 curation versions; v2 is live.");
+    let env = call(&f, &clock, "home.list", json!({})).await;
+    let v1 = &env["data"]["items"][1];
+    assert_eq!(
+        (&v1["version"], &v1["live"], &v1["run"]),
+        (&json!(1), &json!(false), &Value::Null)
     );
 }
 
@@ -283,6 +348,53 @@ async fn usage_history_sums_ai_calls_per_local_day_and_preset() {
     assert!((d2["est_cost_usd"].as_f64().unwrap() - 0.15).abs() < 1e-9);
     assert_eq!(data["totals"]["calls"], 3);
     assert!((data["totals"]["est_cost_usd"].as_f64().unwrap() - 0.40).abs() < 1e-9);
+    // The window per model and per step: every call here is sonnet at A1; the 20 Nov one is outside.
+    assert_eq!(
+        (&data["by_model"][0]["model"], &data["by_model"][0]["calls"]),
+        (&json!("sonnet"), &json!(3))
+    );
+    assert_eq!(data["by_model"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        (
+            &data["by_step"][0]["step"],
+            &data["by_step"][0]["tokens_in"]
+        ),
+        (&json!("A1"), &json!(130))
+    );
+
+    // The Runs screen: the run's token total over all its calls, and its calls newest first.
+    let env = call(&f, &clock, "run.list", json!({})).await;
+    news_hotline::contracts()
+        .check_output("run.list", &env["data"])
+        .unwrap_or_else(|e| panic!("{e}\n{env}"));
+    assert_eq!(env["data"]["items"][0]["tokens"], 150 + 30 + 1998);
+    let env = call(&f, &clock, "run.show", json!({"run": run.to_string()})).await;
+    news_hotline::contracts()
+        .check_output("run.show", &env["data"])
+        .unwrap_or_else(|e| panic!("{e}\n{env}"));
+    let calls = &env["data"]["ai_calls"];
+    assert_eq!(calls["total"], 3, "{env}");
+    let at: Vec<_> = calls["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["at"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(
+        at,
+        [
+            "2026-12-02T00:30:00Z",
+            "2026-12-01T10:30:00Z",
+            "2026-11-20T00:30:00Z"
+        ]
+    );
+    assert_eq!(
+        (
+            &calls["items"][0]["model"],
+            &calls["items"][0]["tokens_out"]
+        ),
+        (&json!("sonnet"), &json!(10))
+    );
 
     // The default window is seven days, zero-filled, and the range is checked.
     let env = call(&f, &clock, "usage.history", json!({})).await;

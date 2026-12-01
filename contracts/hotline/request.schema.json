@@ -40,6 +40,7 @@
         "service.log",
         "service.update",
         "sources.list",
+        "sources.probe",
         "usage.history",
         "huddle.questions",
         "huddle.answer",
@@ -47,6 +48,7 @@
         "eval.label",
         "form.submit",
         "home.rollback",
+        "home.list",
         "credential.list",
         "credential.set",
         "credential.delete",
@@ -528,6 +530,22 @@
       "if": {
         "properties": {
           "cmd": {
+            "const": "home.list"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/home.list.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
             "const": "sources.list"
           }
         }
@@ -536,6 +554,22 @@
         "properties": {
           "args": {
             "$ref": "commands/sources.list.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "sources.probe"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/sources.probe.schema.json#/$defs/input"
           }
         }
       }

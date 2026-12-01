@@ -3392,6 +3392,8 @@ version = "0.0.1"
 dependencies = [
  "chrono",
  "news-chief",
+ "news-connectors",
+ "news-contacts",
  "news-core",
  "news-critic",
  "news-dispatch",
@@ -3403,6 +3405,7 @@ dependencies = [
  "news-standing",
  "news-store",
  "news-win",
+ "news-wire",
  "serde_json",
  "sha2",
  "sqlx",

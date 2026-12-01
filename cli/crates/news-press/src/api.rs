@@ -361,6 +361,7 @@ impl ReqwestApi {
             .await
             .map_err(|e| ApiError(e.without_url().to_string()))?;
         let status = resp.status().as_u16();
+        news_core::secrets::note_use("write-api-key", news_core::secrets::key_outcome(status));
         let retry_after = resp
             .headers()
             .get(reqwest::header::RETRY_AFTER)
@@ -401,6 +402,7 @@ impl Api for ReqwestApi {
                 // Never echo the URL or headers.
                 .map_err(|e| ApiError(e.without_url().to_string()))?;
             let status = resp.status().as_u16();
+            news_core::secrets::note_use("write-api-key", news_core::secrets::key_outcome(status));
             let retry_after = resp
                 .headers()
                 .get(reqwest::header::RETRY_AFTER)
