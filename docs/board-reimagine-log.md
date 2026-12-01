@@ -1,0 +1,85 @@
+# Board re-imagined: progress log
+
+Running log for the WinUI 3 Board redesign (`docs/board-reimagine-prompt.md`). Newest entry last. Every decision here can be overruled by Karthik; an overrule becomes a follow-up PR.
+
+## 1 Dec 2026: start
+
+- **Scope:** the full brief, as written (Karthik's choice, after a "lean path" alternative was offered and declined).
+- **Before the redesign:** #137–#140 are merged. #141 (automations) is green and merges itself once the site smoke check finishes.
+- **Phase 0 in progress:** two Opus architects are writing independent drafts of the "Board re-imagined" ADR (0019). Draft B takes a security-first stance on the trust model. A Sonnet agent is checking current versions, release dates and signing costs. Next, a design panel picks between the drafts.
+- **Phase 1 started early:** an Opus agent is writing the discovery doc (inventory, credentials, ideas, service needs, concept directions). It needs only the current code, not the ADR.
+- **Usage:** the weekly allowance was at 85% with 6 h to reset, so phase 0 work started at once to use the rest.
+
+- **Karthik's decisions (1 Dec):** no paid signing, ever: a self-signed certificate trusted on this machine only. Latest packages and technology only: .NET 11 (not the .NET 10 LTS), Windows App SDK 2.7.0, CommunityToolkit.Mvvm 8.4.2. Where support is unproven (WinUI on .NET 11, Native AOT, packaging the MSIX in CI), a phase 3 spike settles it. Azure Artifact Signing is closed to individuals in India in any case.
+
+## 1 Dec 2026: concept decided (design panel, 3–0)
+
+**Desk (direction A), with changes.** Discovery (`discovery.md`) proposed three directions: A **Desk** (nav rail, Today band over an attention-ordered inbox, detail pane), B **Morning paper** (one editorial Today page opening full detail pages), C **Wire** (time first: a 36-hour swimlane strip over an event feed). Two Opus judges and one Sonnet judge, who did none of the work, each voted A with changes.
+
+Why A won:
+- Approving is the most frequent job, and only A keeps the queue in view while you decide: approve-and-next costs one key and no page change. In B, every item needs a Back; in C, the feed buries it.
+- Virtualized master–detail lists fit the speed targets: under 100 ms to switch screens and thousands of rows.
+- It maps almost 1:1 onto the service's existing `status` reply, so the effort goes to the security-critical pieces (peer identity, the hashed bytes, credentials).
+
+Changes the panel requires (all three or two of three):
+- The Today band gets C's time strip: 24–36 h, a "now" line, due schedules, Diary releases and failed runs. It replaces the two-line text digest.
+- Spend is a figure against the cap (tokens; estimated cost secondary), not prose.
+- Failures and credential warnings rank inside "Needs you"; a credential warning links straight to its row.
+- Approve moves to the next gate on its own.
+- Moved into v1: Sources, a minimal 7-day Usage, and home versions and rollback.
+- Sentence-case headings with rules, no ALL-CAPS labels. Crimson's one job is marking what needs Karthik; a failure is said in words.
+- The rendered page sits beside the approval.
+
+Losing options, kept on record:
+- B has the strongest News identity and the best overnight read.
+- C shows time, the real shape of the scheduler: collisions and gaps.
+- A takes the best of each. Kept from discovery: no token streaming, no edition planner, search inside Ctrl+K, a palette that never sends a high-tier command, no Approve on toasts, and faster labelling on the client only.
+
+**Still open:** discovery says secret values never cross the Hotline; rotating the database password stays with the installer. That departs from one line of the brief, so the phase 0 security review decides it, not the panel.
+
+### Found during discovery (bugs fixed in their own PR)
+- **Source keys:** the elevated service never sees the FRED, BLS, BEA or OpenAlex keys or the contact e-mail. They are read from the environment only, and under the service manager only `database.env` is loaded. Keyed sources probably fail in runs started from Board.
+- **Write-API address:** the service takes `NEWS_API_ORIGIN`, where the write-API key is sent, from the user environment.
+- **Secrets with no reader:** three of Board's five secrets (the Cloudflare analytics token, the AWS key pair and the GitHub token) have no reader. Not fixed yet; the credentials design decides what happens to them.
+
+### Karthik's (K) items
+Listed in "Phase 0 decided" below.
+
+## 1 Dec 2026: Phase 0 decided (ADR 0019 accepted)
+
+**ADR 0019, "Board re-imagined", is accepted** (`docs/adr/0019-board-reimagined.md`), with amendments appended to ADR 0007 and ADR 0008.
+
+**Design panel: 2–1 for draft A as the base**, with B (the security-first draft) as the losing option. Folded in from B:
+- the fake Bureau is Rust (`news-fake-bureau`), running the real `serve_conn` on fixtures, not a C# copy;
+- the service, not Board, removes the old `Run` value and the all-users shortcut at switch-over (MSIX virtualises Board's HKCU writes); during coexistence the StartupTask is off and the old shortcut is renamed "(old)";
+- `update-bureau.ps1 -Board` installs Board, and `news service install` restarts the service;
+- every Board PR launches the unpackaged AOT Release build with `--self-test` (the #137 guard); the packaged smoke test runs only in the release job;
+- one required check, `Board`;
+- `service.ping` lists its commands, so each feature is gated on the service having it;
+- single instance, jump list, Start entry, per-category notification settings, the `newsboard://` grammar, window placement;
+- a malformed subject is refused, never hashed, and the C# hash copies raw tokens;
+- `StartupHookSupport=false`, no downgrade pushes, CI perf fails at twice the budget. Minimum Windows build 26100 (A).
+Cut from both: WebView2 for the page preview (a phase 1 question; the preview uses existing data until then), Corvus (A's in-repo generator instead), packaging and signing on every PR.
+
+**Security review: BLOCKED, now resolved in the ADR.**
+- Key-carrying origins come only from compiled constants or the admin-only `database.env` (#142 pinned `NEWS_API_ORIGIN`); every client that carries a key uses a host allow-list, no proxy and bundled TLS roots, tested with hostile environment values.
+- Signing: build, sign and publish are separate jobs; the signing job checks out no code, uses no cache and verifies the build's attestation before signing. One Board key now; a service key only if service signing is ever adopted.
+- **Until Karthik does K3, K4 and K7, any agent can steal the Board signing key** (agents use his admin GitHub login). With it, an attacker could ship a fake Board update that installs without a prompt and that the service obeys for every high-tier action: start runs, approve and publish pages, cancel, change settings, overwrite credentials. It cannot elevate or read any credential.
+- Service self-update is out of this ADR; `update-bureau.ps1` with its UAC prompt stays.
+- Vault file names come only from a contract enum; `redact_urls` masks key-like query parameters; setup is one elevated `news.exe` command, never a repo script; approval buttons are never default and wait 1 second after any change; fake pipes exist only in a Fixture build; the service's signature check is exact (one signature, pinned leaf, exact path, Medium integrity only).
+- Values cross the Hotline once into an admin-only vault. The three credentials with no reader (Cloudflare analytics, AWS pair, GitHub token) are deleted.
+
+**Next:** phase 3 starts with the spikes (S1 WinUI on .NET 11 with AOT, S2 packaging, S3 identity checks, S4 DPAPI, S5 Low children and Credential Manager, S6 `trust-board`) and the fake Bureau, while phase 1 and 2 finish.
+
+### Karthik's (K) items (in this order; each is one step)
+1. Turn Developer Mode off: Settings › System › Advanced › For developers.
+2. Set UAC to "Always notify" (Start › `UAC` › top notch), or turn on Administrator protection if offered.
+3. Create a free GitHub account for the agents; invite it to `Karthik-beta/news` with the Write role and accept.
+4. Run `pwsh scripts/board-ruleset.ps1` when the agents say `CODEOWNERS` and the `Board` check have merged (code-owner review on `main`, `Board` required).
+5. Update the service: `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt).
+6. Create the signing key: `& "$env:ProgramFiles\News\news.exe" service trust-board` (one UAC prompt).
+7. Switch the laptop to the agents' account: `pwsh scripts/agent-identity.ps1`.
+8. Install the new Board: `pwsh scripts/update-bureau.ps1 -Board`.
+9. Enter the FRED, BLS and BEA keys (and OpenAlex if enabled) in Board › Credentials.
+10. Approve each Board release in GitHub (Review deployments; works from the phone).
+11. Revoke the removed Cloudflare analytics token, AWS read-only key and GitHub token at their providers.
