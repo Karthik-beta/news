@@ -23,6 +23,9 @@ public sealed class HotlineClient(Func<CancellationToken, Task<Stream>> connect)
     // The service closes a request connection after 60 s idle; reconnect a little before that.
     private static readonly TimeSpan IdleLimit = TimeSpan.FromSeconds(50);
 
+    // contracts/hotline: the one command whose args carry a secret (x-news-secret).
+    private const string SecretCommand = "credential.set";
+
     private readonly SemaphoreSlim _one = new(1, 1);
     private Stream? _stream;
     private long _lastUsed;
@@ -36,32 +39,39 @@ public sealed class HotlineClient(Func<CancellationToken, Task<Stream>> connect)
         {
             var id = "b-" + Interlocked.Increment(ref _next).ToString(CultureInfo.InvariantCulture);
             var body = HotlineFrame.Request(id, command, args.Span);
-            if (_stream is not null && Stopwatch.GetElapsedTime(_lastUsed) > IdleLimit)
-            {
-                await DropAsync().ConfigureAwait(false);
-            }
 
-            _stream ??= await connect(cancellationToken).ConfigureAwait(false);
+            // ADR 0019 6.3: a request that carries a secret opens a fresh connection, sends one request and closes.
+            var secret = command == SecretCommand;
             try
             {
+                if (secret || (_stream is not null && Stopwatch.GetElapsedTime(_lastUsed) > IdleLimit))
+                {
+                    await DropAsync().ConfigureAwait(false);
+                }
+
+                _stream ??= await connect(cancellationToken).ConfigureAwait(false);
                 try
                 {
                     await HotlineFrame.WriteAsync(_stream, body, cancellationToken).ConfigureAwait(false);
-                }
-                finally
-                {
-                    // A credential.set body carries a value (ADR 0019 9.4).
                     CryptographicOperations.ZeroMemory(body);
+                    var reply = HotlineReply.Parse(await HotlineFrame.ReadAsync(_stream, cancellationToken).ConfigureAwait(false), id);
+                    _lastUsed = Stopwatch.GetTimestamp();
+                    return reply;
                 }
-
-                var reply = HotlineReply.Parse(await HotlineFrame.ReadAsync(_stream, cancellationToken).ConfigureAwait(false), id);
-                _lastUsed = Stopwatch.GetTimestamp();
-                return reply;
+                catch
+                {
+                    await DropAsync().ConfigureAwait(false);
+                    throw;
+                }
             }
-            catch
+            finally
             {
-                await DropAsync().ConfigureAwait(false);
-                throw;
+                // A credential.set body carries a value (ADR 0019 9.4): zeroed even when the connect fails.
+                CryptographicOperations.ZeroMemory(body);
+                if (secret)
+                {
+                    await DropAsync().ConfigureAwait(false);
+                }
             }
         }
         finally

@@ -39,6 +39,7 @@ public sealed class CredentialRow(string name, string label, string usedBy, bool
 /// </summary>
 public sealed partial class CredentialsViewModel : ObservableObject
 {
+    private const string ValueRule = "Enter 1 to 4,096 characters, with no line breaks or control characters.";
     private const string ListCommand = "credential.list";
     private const string SetCommand = "credential.set";
     private const string DeleteCommand = "credential.delete";
@@ -178,10 +179,11 @@ public sealed partial class CredentialsViewModel : ObservableObject
             return;
         }
 
-        // contracts credential.set value: 1 to 4,096 characters, no control characters. The message never quotes it.
-        if (value.Length is 0 or > 4096 || value.Any(c => c < ' ' || c == '\u007f'))
+        // contracts credential.set value: 1 to 4,096 characters, no control characters, well-formed UTF-16 (an
+        // unpaired surrogate cannot be written as UTF-8). The message never quotes it.
+        if (value.Length is 0 or > 4096 || value.Any(c => c < ' ' || c == '\u007f') || !IsWellFormed(value))
         {
-            FieldError = "Enter 1 to 4,096 characters, with no line breaks or control characters.";
+            FieldError = ValueRule;
             return;
         }
 
@@ -193,12 +195,19 @@ public sealed partial class CredentialsViewModel : ObservableObject
         try
         {
             // Relaxed escaping writes most keys unescaped, so neither side makes an unescaping copy (ADR 9.4).
-            using (var json = new Utf8JsonWriter(args, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+            try
             {
+                using var json = new Utf8JsonWriter(args, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
                 json.WriteStartObject();
                 json.WriteString("name", row.Name);
                 json.WriteString("value", value);
                 json.WriteEndObject();
+            }
+            catch (ArgumentException)
+            {
+                // The writer refuses text it cannot encode. Its message is not shown, in case it quotes the value.
+                FieldError = ValueRule;
+                return;
             }
 
             var data = await SendAsync(SetCommand, args.WrittenMemory, cancellationToken);
@@ -271,6 +280,23 @@ public sealed partial class CredentialsViewModel : ObservableObject
         Rows = Rows.Select(r => r.Name == row.Name ? next : r).ToList();
         Selected = next;
         Answer = text ?? "";
+    }
+
+    private static bool IsWellFormed(string value)
+    {
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+            {
+                i++;
+            }
+            else if (char.IsSurrogate(value[i]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string? Text(JsonElement data, string name) =>

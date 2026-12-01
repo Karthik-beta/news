@@ -99,6 +99,7 @@ public sealed class CredentialsTests
     [InlineData("value_has_a_control_character")]
     [InlineData("pipe_broke")]
     [InlineData("typed_a_line_break")]
+    [InlineData("typed_a_lone_surrogate")]
     public async Task TheValueNeverAppearsInAnyTextLogOrError(string outcome)
     {
         var service = new FakeService { ListCase = "two_set", SetCase = outcome };
@@ -117,7 +118,13 @@ public sealed class CredentialsTests
         Console.SetError(console);
         try
         {
-            await screen.SetAsync(outcome == "typed_a_line_break" ? Sentinel + "\n" : Sentinel, Ct);
+            var typed = outcome switch
+            {
+                "typed_a_line_break" => Sentinel + "\n",
+                "typed_a_lone_surrogate" => Sentinel + "\uD800",
+                _ => Sentinel,
+            };
+            await screen.SetAsync(typed, Ct);
         }
         finally
         {
@@ -125,7 +132,7 @@ public sealed class CredentialsTests
             Console.SetError(stderr);
         }
 
-        if (outcome == "typed_a_line_break")
+        if (outcome.StartsWith("typed_", StringComparison.Ordinal))
         {
             Assert.DoesNotContain(service.Requests, r => r.Command == "credential.set");
             Assert.NotEmpty(screen.FieldError);
