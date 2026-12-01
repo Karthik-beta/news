@@ -1,5 +1,5 @@
 {
-  "$description": "Board (WinUI) mapping for the NewsTokens.g.xaml generator. References to tokens.json paths and WinUI names only: no values. See design/board.md, 'Token generation'. Paths under board.* and font.line-height.{source,label,reading,figure,figure-s} are added to tokens.json in the generator PR.",
+  "$description": "Board (WinUI) mapping for the NewsTokens.g.xaml generator. References to tokens.json paths and WinUI names only: no values. See design/board.md, 'Token generation'. Generated into board/News.Board/Themes/NewsTokens.g.xaml by design/tokens/build.mjs (code in winui.mjs). Faces: every file carries the shared family name in its name table (convert.py), so the family after # is the same for each weight.",
   "fluent": {
     "SystemAccentColor": "color.ink",
     "SystemAccentColorLight1": "color.ink",
@@ -45,11 +45,9 @@
     "SystemFillColorCriticalBrush": "color.error",
     "SystemFillColorCautionBrush": "color.ink",
     "SystemFillColorSuccessBrush": "color.ink",
-    "SystemFillColorAttentionBrush": "color.ink",
     "SystemFillColorCriticalBackgroundBrush": "color.wash",
     "SystemFillColorCautionBackgroundBrush": "color.wash",
     "SystemFillColorSuccessBackgroundBrush": "color.wash",
-    "SystemFillColorAttentionBackgroundBrush": "color.wash",
     "InfoBarErrorSeverityBackgroundBrush": "color.wash",
     "InfoBarWarningSeverityBackgroundBrush": "color.wash",
     "InfoBarSuccessSeverityBackgroundBrush": "color.wash",
@@ -81,10 +79,10 @@
   },
   "faces": {
     "sans-400": { "file": "FiraSans-Regular.ttf", "family": "Fira Sans" },
-    "sans-500": { "file": "FiraSans-Medium.ttf", "family": "Fira Sans Medium" },
-    "sans-600": { "file": "FiraSans-SemiBold.ttf", "family": "Fira Sans SemiBold" },
+    "sans-500": { "file": "FiraSans-Medium.ttf", "family": "Fira Sans" },
+    "sans-600": { "file": "FiraSans-SemiBold.ttf", "family": "Fira Sans" },
     "serif-400": { "file": "Literata-Regular.ttf", "family": "Literata" },
-    "serif-700": { "file": "Literata-Bold.ttf", "family": "Literata Bold" }
+    "serif-700": { "file": "Literata-Bold.ttf", "family": "Literata" }
   },
   "styles": {
     "CaptionTextBlockStyle": {
