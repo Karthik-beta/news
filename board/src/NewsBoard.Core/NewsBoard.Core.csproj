@@ -10,7 +10,7 @@
     <InternalsVisibleTo Include="NewsBoard.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <!-- --self-test renders the Desk from the first case of each read's contract fixture (BuiltInFixture). -->
+    <!-- The self-test renders the Desk from the first case of each read's contract fixture (BuiltInFixture). -->
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\status.json" LogicalName="fixtures.status.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\run.list.json" LogicalName="fixtures.run.list.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\recorded\run.presets.json" LogicalName="fixtures.run.presets.json" />
