@@ -1,0 +1,237 @@
+using System.Globalization;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using NewsBoard.Core.Hotline;
+
+namespace NewsBoard.Core.Shell;
+
+/// <summary>
+/// One row of the Sources table, as finished strings (design/board.md W13). <see cref="Toggle"/> is the H-tier
+/// control: the page binds its <c>IsEnabled</c> to <see cref="Guard"/>'s <c>IsArmed</c>.
+/// </summary>
+public sealed class SourceRow
+{
+    private readonly SourcesViewModel _owner;
+
+    internal SourceRow(SourcesViewModel owner, SourceItem item, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        _owner = owner;
+        SourceId = item.SourceId;
+        Name = item.Name;
+        Publisher = item.Publisher;
+        TurnOn = !item.Enabled;
+        ToggleLabel = item.Enabled ? "Turn off" : "Turn on";
+        State = item.Enabled ? "On" : "Off";
+        StateNote = item.EnabledSetting is { } setting && setting != item.Enabled ? "Standing says " + (setting ? "on" : "off") : "";
+        LastSuccess = item.LastSuccessAt is { } success ? NewsFormat.Time(DateTimeOffset.Parse(success, CultureInfo.InvariantCulture), now, zone) : "Never";
+
+        var health = HealthWords(item.Health);
+        if (item.HealthSince is { } since)
+        {
+            health += ", since " + DateOnly.ParseExact(since, "yyyy-MM-dd", CultureInfo.InvariantCulture).ToString("d MMM", NewsFormat.Culture);
+        }
+
+        Health = health;
+        var detail = new List<string>();
+        if (item.HealthReason is { Length: > 0 } reason)
+        {
+            detail.Add(reason);
+        }
+
+        if (item.LastOutcome == "failed" && item.LastError is { } error)
+        {
+            detail.Add("Last fetch failed " + NewsFormat.Time(DateTimeOffset.Parse(error.At, CultureInfo.InvariantCulture), now, zone) + ": " + error.Message);
+        }
+
+        HealthDetail = string.Join("\n", detail);
+
+        var key = new List<string>();
+        if (item.NeedsKey)
+        {
+            key.Add(item.KeySet == true ? "Key set" : "Key missing");
+        }
+
+        if (item.NeedsContact)
+        {
+            key.Add(item.ContactSet == true ? "Contact email set" : "Contact email missing");
+        }
+
+        Key = key.Count == 0 ? "None needed" : string.Join(", ", key);
+    }
+
+    /// <summary>The registry id, used in the <c>sources.&lt;id&gt;.enabled</c> setting.</summary>
+    public string SourceId { get; }
+
+    /// <summary>The source's name.</summary>
+    public string Name { get; }
+
+    /// <summary>Who publishes it.</summary>
+    public string Publisher { get; }
+
+    /// <summary>Health in words, with the date it began when the service gives one.</summary>
+    public string Health { get; }
+
+    /// <summary>The reason and the last failed fetch; empty when there is nothing to say.</summary>
+    public string HealthDetail { get; }
+
+    /// <summary>The latest successful fetch, or "Never".</summary>
+    public string LastSuccess { get; }
+
+    /// <summary>Whether the key and contact email are set, never their values.</summary>
+    public string Key { get; }
+
+    /// <summary>"On" or "Off": the registry's switch, which the Runner honours.</summary>
+    public string State { get; }
+
+    /// <summary>Only when Standing holds a different value than the registry's switch.</summary>
+    public string StateNote { get; }
+
+    /// <summary>"Turn on" or "Turn off".</summary>
+    public string ToggleLabel { get; }
+
+    /// <summary>The high-tier guard the toggle button waits on.</summary>
+    public HTierGuard Guard => _owner.Guard;
+
+    internal bool TurnOn { get; }
+
+    /// <summary>Sends the switch as a Standing change (<c>standing.set</c>, H tier).</summary>
+    public void Toggle() => _ = _owner.SetEnabledAsync(this);
+
+    private static string HealthWords(string health) => health switch
+    {
+        "green" => "Healthy",
+        "amber" => "Needs attention",
+        "red" => "Failing",
+        _ => "Not checked yet",
+    };
+}
+
+/// <summary>
+/// The Sources screen: each source's health, last success, key state and on or off (<c>sources.list</c>, R tier).
+/// Turning one on or off is a Standing change, so it is H tier and goes through the shell's guard.
+/// </summary>
+public sealed partial class SourcesViewModel : ObservableObject
+{
+    private readonly IHotline _hotline;
+    private readonly TimeProvider _time;
+    private readonly Func<TimeZoneInfo> _zone;
+
+    /// <summary>A screen that reads through <paramref name="hotline"/> and shows times in <paramref name="zone"/>'s zone.</summary>
+    public SourcesViewModel(IHotline hotline, TimeProvider time, HTierGuard guard, Func<TimeZoneInfo> zone)
+    {
+        _hotline = hotline;
+        _time = time;
+        _zone = zone;
+        Guard = guard;
+        Rows = [];
+        ZoneLine = "";
+        EmptyText = "";
+        Answer = "";
+        Refusal = "";
+    }
+
+    /// <summary>The shell's high-tier guard.</summary>
+    public HTierGuard Guard { get; }
+
+    /// <summary>One row per source, in the service's order.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SourceRow> Rows { get; private set; }
+
+    /// <summary>"Times in IST", stated once.</summary>
+    [ObservableProperty]
+    public partial string ZoneLine { get; private set; }
+
+    /// <summary>A sentence when there are no sources, else empty.</summary>
+    [ObservableProperty]
+    public partial string EmptyText { get; private set; }
+
+    /// <summary>The service's reply to the last change, shown under the table.</summary>
+    [ObservableProperty]
+    public partial string Answer { get; private set; }
+
+    /// <summary>A refusal or failure in words, shown in bold ink under the table.</summary>
+    [ObservableProperty]
+    public partial string Refusal { get; private set; }
+
+    /// <summary>Clears the last answer and reads the list.</summary>
+    public Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        Answer = "";
+        Refusal = "";
+        return ReadAsync(cancellationToken);
+    }
+
+    internal async Task SetEnabledAsync(SourceRow row)
+    {
+        Guard.Disarm();
+        Answer = "";
+        Refusal = "";
+        try
+        {
+            var ping = await _hotline.RequestAsync(Commands.ServicePing, Commands.NoArgs);
+            if (ping.Error is { } pingError)
+            {
+                Refuse(pingError);
+                return;
+            }
+
+            // base_version must be the latest Standing, so it is read now, not when the list was.
+            var version = ping.Data.Deserialize(HotlineJson.Default.PingData)?.SettingsVersion;
+            if (version is null)
+            {
+                Refusal = "The service did not report its settings version, so nothing was changed.";
+                return;
+            }
+
+            var args = JsonSerializer.SerializeToUtf8Bytes(
+                new StandingSetArgs(version.Value, [new SettingChange("sources." + row.SourceId + ".enabled", row.TurnOn)]),
+                ScreenJson.Default.StandingSetArgs);
+            var reply = await _hotline.RequestAsync("standing.set", args);
+            if (reply.Error is { } error)
+            {
+                Refuse(error);
+            }
+            else
+            {
+                Answer = reply.Data.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "";
+            }
+        }
+        catch (Exception e) when (IsServiceFailure(e))
+        {
+            Refusal = e.Message;
+        }
+
+        await ReadAsync(CancellationToken.None);
+    }
+
+    private async Task ReadAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var reply = await _hotline.RequestAsync("sources.list", Commands.NoArgs, cancellationToken);
+            if (reply.Error is { } error)
+            {
+                Refuse(error);
+                return;
+            }
+
+            var data = reply.Data.Deserialize(ScreenJson.Default.SourcesData)
+                ?? throw new InvalidDataException("The service sent an empty source list.");
+            var zone = _zone();
+            var now = _time.GetUtcNow();
+            Rows = data.Items.Select(item => new SourceRow(this, item, now, zone)).ToList();
+            ZoneLine = "Times in " + NewsFormat.ZoneLabel(zone);
+            EmptyText = Rows.Count == 0 ? "No sources are registered yet. They appear after the first sources sync." : "";
+            Guard.Disarm();
+        }
+        catch (Exception e) when (IsServiceFailure(e))
+        {
+            Refusal = e.Message;
+        }
+    }
+
+    private void Refuse(HotlineError error) => Refusal = error.Text ?? error.Message;
+
+    private static bool IsServiceFailure(Exception e) =>
+        e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException or FormatException;
+}

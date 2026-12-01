@@ -88,6 +88,14 @@ public sealed partial class MainWindow : Window
         {
             ContentFrame.Navigate(typeof(DeskPage), Shell.Desk, new SuppressNavigationTransitionInfo());
         }
+        else if (screen == Screen.Sources)
+        {
+            ContentFrame.Navigate(typeof(SourcesPage), Shell.Sources, new SuppressNavigationTransitionInfo());
+        }
+        else if (screen == Screen.Usage)
+        {
+            ContentFrame.Navigate(typeof(UsagePage), Shell.Usage, new SuppressNavigationTransitionInfo());
+        }
         else
         {
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
