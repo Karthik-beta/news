@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             Go(Screen.Desk);
             await NextFrameAsync();
             watch.Stop();
-            Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"desk-switch-ms {watch.Elapsed.TotalMilliseconds:F1}"));
+            await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-switch-ms {watch.Elapsed.TotalMilliseconds:F1}"));
 
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
@@ -60,14 +60,14 @@ public sealed partial class MainWindow
             }
 
             await File.WriteAllBytesAsync(path, bytes);
-            Console.Out.WriteLine("screenshot " + path);
-            Console.Out.Flush();
+            await Console.Out.WriteLineAsync("screenshot " + path);
+            await Console.Out.FlushAsync();
             Environment.Exit(0);
         }
         catch (Exception e)
         {
-            Console.Error.WriteLine("screenshot failed: " + e);
-            Console.Error.Flush();
+            await Console.Error.WriteLineAsync("screenshot failed: " + e);
+            await Console.Error.FlushAsync();
             Environment.Exit(3);
         }
 #pragma warning restore CA1031

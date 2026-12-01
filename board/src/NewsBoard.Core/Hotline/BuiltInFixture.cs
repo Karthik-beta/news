@@ -20,11 +20,11 @@ public sealed class BuiltInFixture : IHotline
     private static readonly string[] Reads = ["status", "run.list", "run.presets", "credential.list", "usage.history"];
 
     /// <inheritdoc/>
-    public Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
+    public async Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
     {
         if (command == Commands.ServicePing)
         {
-            return Task.FromResult(HotlineReply.Parse(Ping, ""));
+            return HotlineReply.Parse(Ping, "");
         }
 
         if (!Reads.Contains(command, StringComparer.Ordinal))
@@ -32,11 +32,11 @@ public sealed class BuiltInFixture : IHotline
             throw new InvalidOperationException("The self-test fixture answers reads only, not " + command + ".");
         }
 
-        using var stream = typeof(BuiltInFixture).Assembly.GetManifestResourceStream("fixtures." + command + ".json")
+        await using var stream = typeof(BuiltInFixture).Assembly.GetManifestResourceStream("fixtures." + command + ".json")
             ?? throw new InvalidOperationException("No built-in fixture for " + command + ".");
-        using var fixture = JsonDocument.Parse(stream);
+        using var fixture = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
         var reply = fixture.RootElement.GetProperty("cases")[0].GetProperty("reply");
         var id = reply.GetProperty("id").GetString() ?? "";
-        return Task.FromResult(HotlineReply.Parse(JsonMarshal.GetRawUtf8Value(reply).ToArray(), id));
+        return HotlineReply.Parse(JsonMarshal.GetRawUtf8Value(reply).ToArray(), id);
     }
 }
