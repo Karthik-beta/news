@@ -162,7 +162,9 @@ describe("withScale", () => {
     expect(withScale("GDP, current US$ trillions", 6)).toBe("GDP, current US$ millions");
     expect(withScale("Millions of US$, 2024", 9)).toBe("Billions of US$, 2024");
     expect(withScale("Payrolls, thousand jobs", 6)).toBe("Payrolls, million jobs");
-    expect(withScale("Payrolls, k", 6)).toBe("Payrolls, m");
+    // A bare abbreviation with no currency may be a unit ("m" for metres): left alone, the scale appended.
+    expect(withScale("Payrolls, k", 6)).toBe("Payrolls, k, millions");
+    expect(withScale("Payrolls, k", 3)).toBe("Payrolls, k");
     expect(withScale("Net sales, US$ bn", 3)).toBe("Net sales, US$ thousands");
     // Only whole scale words: "bank" and "km" are left alone.
     expect(withScale("Bank lending, km of road", 9)).toBe("Bank lending, km of road, billions");

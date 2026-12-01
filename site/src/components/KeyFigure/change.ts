@@ -10,7 +10,7 @@ import {
   formatSigned,
   unitKind,
 } from "../../format";
-import { formatValue, type ResolvedValue } from "../../renderer/data/resolve";
+import { formatValue, isChangeValue, type ResolvedValue } from "../../renderer/data/resolve";
 
 type OkValue = Extract<ResolvedValue, { ok: true }>;
 
@@ -30,14 +30,11 @@ export function changeText(v: OkValue, style: "words" | "signed", against?: stri
   return style === "words" ? formatChange(v.value, size, { against }) : formatSigned(v.value, size);
 }
 
-/** Formulas whose result is a change, not a level or a share. */
-const CHANGE_FORMULAS = new Set(["pct_change", "pp_change", "diff"]);
-
 /**
  * A key figure's value as shown: a change calculated by code (a dv_ pct_change, pp_change or diff) carries its
  * direction as a signed figure ("+0.1%", "−3.4%", design/content-style.md "Change words"), taken from the value's
  * own sign; anything else is the compact value ("$391.0bn").
  */
 export function figureText(v: OkValue): string {
-  return v.derived && CHANGE_FORMULAS.has(v.derived.formula) ? changeText(v, "signed") : formatValue(v);
+  return isChangeValue(v) ? changeText(v, "signed") : formatValue(v);
 }

@@ -2,7 +2,7 @@
 // a dv_ change shows a signed figure (KeyFigure/change.ts `figureText`, SourceRef `shown`), and `withScale` replaces
 // a subtitle's scale word that disagrees with the bare labels (ChartFigure/scale.ts). Areas: Data, Formatting,
 // Content edge cases, Server rendering (HTML = Markdown), Design-system compliance, Accessibility (names).
-// Known defects are `it.fails` with their finding number; each starts passing when the defect is fixed.
+// The findings (WS-1 to WS-3, KF-1) were `it.fails` until the fix round made them plain passing tests.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { JSDOM } from "jsdom";
@@ -173,7 +173,7 @@ describe("KeyFigure fixtures: the signed figure in HTML, popover and Markdown", 
 
   // KF-1 (minor): the trigger says "+2.0%" but the popover's value line under it says "2.0%"; a fall shows
   // "−7.7%" in both. The popover should repeat the signed figure for a change (or both should be unsigned).
-  it.fails("KF-1: a rise's popover value carries the same sign as the figure that opened it", () => {
+  it("KF-1: a rise's popover value carries the same sign as the figure that opened it", () => {
     const { doc } = render("KeyFigure/edge-cases");
     for (const k of doc.querySelectorAll(".key-figure")) {
       const trigger = k.querySelector("button.source-ref");
@@ -308,7 +308,7 @@ describe("withScale: the subtitle names the scale the bare labels are shown in",
   // WS-1 (major): one- and two-letter abbreviations (k, m, mn, also matched in upper case) are taken as scale words
   // wherever they stand as a word, so a writer's subtitle is rewritten into nonsense. Before #131 a false match only
   // stopped ", billions" being appended; now it replaces the writer's text.
-  it.fails.each<[string, number, string]>([
+  it.each<[string, number, string]>([
     ["10-K filings, US$ m", 9, "10-K filings, US$ bn"], // SEC Form 10-K: "10-bn filings"
     ["M&A deal value, US$ m", 9, "M&A deal value, US$ bn"], // "bn&A deal value"
     ["Sales in MN and WI, US$ m", 9, "Sales in MN and WI, US$ bn"], // Minnesota: "Sales in bn and WI"
@@ -322,7 +322,7 @@ describe("withScale: the subtitle names the scale the bare labels are shown in",
 
   // WS-2 (minor): every scale word in the subtitle is replaced, not only the one naming the plotted unit, so a
   // second scale word or a name containing one changes meaning.
-  it.fails.each<[string, number, string]>([
+  it.each<[string, number, string]>([
     ["Revenue, US$ m; staff, thousands", 9, "Revenue, US$ bn; staff, thousands"],
     ["Thousand Oaks home sales, US$ m", 9, "Thousand Oaks home sales, US$ bn"],
     ["Lending, US$ m, to firms with over a thousand staff", 9, "Lending, US$ bn, to firms with over a thousand staff"],
@@ -331,7 +331,7 @@ describe("withScale: the subtitle names the scale the bare labels are shown in",
   });
 
   // WS-3 (minor): an all-capitals long form keeps only its first capital ("MILLIONS" → "BillionS").
-  it.fails("WS-3: an all-capitals scale word is replaced in capitals", () => {
+  it("WS-3: an all-capitals scale word is replaced in capitals", () => {
     expect(withScale("MILLIONS OF US$", 9)).toBe("BILLIONS OF US$");
   });
 
