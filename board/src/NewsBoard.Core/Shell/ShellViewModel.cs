@@ -20,6 +20,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _time = time;
         Guard = new HTierGuard(time);
         Desk = new DeskViewModel();
+        Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
+        Usage = new UsageViewModel(hotline);
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
         BannerMessage = "";
@@ -32,6 +34,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Hotline every screen's view model reads through.</summary>
     public IHotline Hotline => _hotline;
+
+    /// <summary>The Sources screen's view model.</summary>
+    public SourcesViewModel Sources { get; }
+
+    /// <summary>The Usage screen's view model.</summary>
+    public UsageViewModel Usage { get; }
 
     /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
     public HTierGuard Guard { get; }
