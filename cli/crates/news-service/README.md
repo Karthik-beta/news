@@ -38,13 +38,13 @@ If the first start fails with error 1069 or 1326 and passwordless sign-in is on,
 
 ## Updating from CI (no local build)
 
-CI builds the release `news.exe` on Windows after every green push to `main` (`.github/workflows/release-exe.yml`) and signs a build-provenance attestation for it. To update without compiling on this laptop, close Board, then run:
+CI builds the release `news.exe` on Windows after every green push to `main` (`.github/workflows/release-exe.yml`) and signs a build-provenance attestation for it. To update without compiling on this laptop, run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\update-bureau.ps1
+powershell -ExecutionPolicy Bypass -File scripts/update-bureau.ps1
 ```
 
-It downloads the latest build, refuses it unless the recorded SHA-256 matches and `gh attestation verify` proves it came from that workflow on `main` (GitHub-hosted runner), runs `service install` (one UAC prompt, stored password kept) and restarts the service. `-VerifyOnly` downloads and checks without installing.
+It downloads the latest build, refuses it unless the recorded SHA-256 matches and `gh attestation verify` proves it came from that workflow on `main` at the run's own commit (GitHub-hosted runner), then stages it through the installed `news.exe` (one UAC prompt) and checks the staged copy's hash. Press Update in Board (Settings, Service) to swap it in and restart, then restart Board. The downloaded file is never run elevated. `-VerifyOnly` downloads and checks without staging.
 
 ## Updates (`news service stage`, then `service.update` from Board)
 
