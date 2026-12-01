@@ -9,173 +9,178 @@
        Save (the one primary button) shows at the right of the heading when something changed and is H tier: its
        IsEnabled follows the view model's CanSave, which waits on the shell's guard. -->
   <ScrollViewer VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="24,24,24,24" MaxWidth="{StaticResource NewsLayoutContainer}" HorizontalAlignment="Stretch" Spacing="4">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
-        <!-- Every screen's heading row: Refresh at its right (here after Save, the one primary button). -->
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
-          <Button AutomationProperties.Name="{x:Bind ViewModel.SaveName, Mode=OneWay}" Click="{x:Bind ViewModel.Save}" Content="Save" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.HasChanges, Mode=OneWay}" />
-          <Button AutomationProperties.Name="Refresh settings from the service" Click="{x:Bind ViewModel.Reload}" Content="Refresh" IsEnabled="{x:Bind ViewModel.CanReload, Mode=OneWay}" />
+    <Grid Margin="24,24,24,24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="{StaticResource NewsLayoutContainer}" />
+      </Grid.ColumnDefinitions>
+      <StackPanel Spacing="4">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Settings" />
+          <!-- Every screen's heading row: Refresh at its right (here after Save, the one primary button). -->
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+            <Button AutomationProperties.Name="{x:Bind ViewModel.SaveName, Mode=OneWay}" Click="{x:Bind ViewModel.Save}" Content="Save" IsEnabled="{x:Bind ViewModel.CanSave, Mode=OneWay}" Style="{StaticResource AccentButtonStyle}" Visibility="{x:Bind ViewModel.HasChanges, Mode=OneWay}" />
+            <Button AutomationProperties.Name="Refresh settings from the service" Click="{x:Bind ViewModel.Reload}" Content="Refresh" IsEnabled="{x:Bind ViewModel.CanReload, Mode=OneWay}" />
+          </StackPanel>
+        </Grid>
+        <!-- Swatches: the faces Choices.Mark sets, read through typed properties (Native AOT cannot cast a resource lookup). -->
+        <StackPanel Visibility="Collapsed">
+          <TextBlock x:Name="Sans400Swatch" FontFamily="{StaticResource NewsFontSans400}" />
+          <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
         </StackPanel>
-      </Grid>
-      <!-- Swatches: the faces Choices.Mark sets, read through typed properties (Native AOT cannot cast a resource lookup). -->
-      <StackPanel Visibility="Collapsed">
-        <TextBlock x:Name="Sans400Swatch" FontFamily="{StaticResource NewsFontSans400}" />
-        <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
-      </StackPanel>
-      <!-- The answer sits under the controls it came from; a refusal is bold ink in words, never crimson. Each takes
-           room only when it has words. -->
-      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Answer, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Answer), Mode=OneWay}" />
-      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Refusal), Mode=OneWay}" />
+        <!-- The answer sits under the controls it came from; a refusal is bold ink in words, never crimson. Each takes
+             room only when it has words. -->
+        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Answer, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Answer), Mode=OneWay}" />
+        <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Refusal), Mode=OneWay}" />
 
-      <SelectorBar x:Name="Sections" Margin="0,8,0,0" SelectionChanged="OnSectionChanged">
-        <SelectorBarItem Tag="appearance" Text="Appearance" />
-        <SelectorBarItem Tag="notifications" Text="Notifications" />
-        <SelectorBarItem Tag="standing" Text="Standing" />
-        <SelectorBarItem Tag="schedules" Text="Schedules" />
-        <SelectorBarItem Tag="service" Text="Service" />
-      </SelectorBar>
-
-      <!-- Appearance: local to Board. -->
-      <StackPanel x:Name="AppearancePanel" Margin="0,4,0,0" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="8">
-        <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
-        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Theme" />
-        <SelectorBar x:Name="ThemeBar" SelectionChanged="OnThemeChanged">
-          <SelectorBarItem Tag="system" Text="Follow Windows" />
-          <SelectorBarItem Tag="light" Text="Light" />
-          <SelectorBarItem Tag="dark" Text="Dark" />
+        <SelectorBar x:Name="Sections" Margin="0,8,0,0" SelectionChanged="OnSectionChanged">
+          <SelectorBarItem Tag="appearance" Text="Appearance" />
+          <SelectorBarItem Tag="notifications" Text="Notifications" />
+          <SelectorBarItem Tag="standing" Text="Standing" />
+          <SelectorBarItem Tag="schedules" Text="Schedules" />
+          <SelectorBarItem Tag="service" Text="Service" />
         </SelectorBar>
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Kept on this laptop and applied to this window straight away." TextWrapping="Wrap" />
-        <TextBlock Margin="0,16,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Window" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Board remembers its size, position and maximised state between runs. A window that would land off every screen opens on the main one." TextWrapping="Wrap" />
-        <Button AutomationProperties.Name="Forget saved window position" Click="{x:Bind ViewModel.ForgetWindowPlacement}" Content="Forget saved window position" />
-      </StackPanel>
 
-      <!-- Notification categories: local to Board. -->
-      <StackPanel x:Name="NotificationsPanel" Margin="0,4,0,0" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="4" Visibility="Collapsed">
-        <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Kept on this laptop. A toast only opens Board; approvals happen in the app. Windows Focus is respected." TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{x:Bind Notifications}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:NotifyRow">
-              <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Title}" />
-                  <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="{x:Bind Name}" IsOn="{x:Bind IsOn, Mode=TwoWay}" OffContent="Off" OnContent="On" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-      </StackPanel>
+        <!-- Appearance: local to Board. -->
+        <StackPanel x:Name="AppearancePanel" Margin="0,4,0,0" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="8">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Theme" />
+          <SelectorBar x:Name="ThemeBar" SelectionChanged="OnThemeChanged">
+            <SelectorBarItem Tag="system" Text="Follow Windows" />
+            <SelectorBarItem Tag="light" Text="Light" />
+            <SelectorBarItem Tag="dark" Text="Dark" />
+          </SelectorBar>
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Kept on this laptop and applied to this window straight away." TextWrapping="Wrap" />
+          <TextBlock Margin="0,16,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Window" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Board remembers its size, position and maximised state between runs. A window that would land off every screen opens on the main one." TextWrapping="Wrap" />
+          <Button AutomationProperties.Name="Forget saved window position" Click="{x:Bind ViewModel.ForgetWindowPlacement}" Content="Forget saved window position" />
+        </StackPanel>
 
-      <!-- Standing: every key that is not a schedule. -->
-      <StackPanel x:Name="StandingPanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
-        <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Changes are sent together, at the version loaded here. An empty box clears the setting." TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{x:Bind Settings}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:SettingRow">
-              <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="300" />
-                    <ColumnDefinition Width="260" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Margin="0,5,16,5">
-                    <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Key}" TextWrapping="Wrap" />
-                    <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Doc}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Margin="0,5,16,5" Spacing="2">
-                    <TextBox AutomationProperties.Name="{x:Bind ValueName}" Text="{x:Bind ValueText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind IsText}" />
-                    <ToggleSwitch MinWidth="0" AutomationProperties.Name="{x:Bind ValueName}" IsOn="{x:Bind BoolValue, Mode=TwoWay}" OffContent="Off" OnContent="On" Visibility="{x:Bind IsBool}" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind HasError, Mode=OneWay}">
-                      <FontIcon FontSize="{StaticResource NewsFontSizeLabel}" Foreground="{ThemeResource NewsErrorBrush}" Glyph="&#xE783;" />
-                      <TextBlock Foreground="{ThemeResource NewsErrorBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Error, Mode=OneWay}" TextWrapping="Wrap" />
+        <!-- Notification categories: local to Board. -->
+        <StackPanel x:Name="NotificationsPanel" Margin="0,4,0,0" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="4" Visibility="Collapsed">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Kept on this laptop. A toast only opens Board; approvals happen in the app. Windows Focus is respected." TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{x:Bind Notifications}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:NotifyRow">
+                <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Title}" />
+                    <ToggleSwitch Grid.Column="1" MinWidth="0" AutomationProperties.Name="{x:Bind Name}" IsOn="{x:Bind IsOn, Mode=TwoWay}" OffContent="Off" OnContent="On" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Standing: every key that is not a schedule. -->
+        <StackPanel x:Name="StandingPanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Changes are sent together, at the version loaded here. An empty box clears the setting." TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{x:Bind Settings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:SettingRow">
+                <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="300" />
+                      <ColumnDefinition Width="260" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,5,16,5">
+                      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Key}" TextWrapping="Wrap" />
+                      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Doc}" TextWrapping="Wrap" />
                     </StackPanel>
-                  </StackPanel>
-                  <TextBlock Grid.Column="2" Margin="0,5,0,5" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.StandingEmpty, Mode=OneWay}" TextWrapping="Wrap" />
-      </StackPanel>
-
-      <!-- Schedules (Rota): Standing keys schedules.&lt;id&gt;. -->
-      <StackPanel x:Name="SchedulesPanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
-        <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ScheduleZoneLine, Mode=OneWay}" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Only the cron line and the switch change here. Adding and removing a schedule is not built yet." TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{x:Bind Schedules}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:ScheduleRow">
-              <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="300" />
-                    <ColumnDefinition Width="260" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Margin="0,5,16,5">
-                    <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Id}" TextWrapping="Wrap" />
-                    <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Summary}" TextWrapping="Wrap" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1" Margin="0,5,16,5" Spacing="2">
-                    <TextBox AutomationProperties.Name="{x:Bind CronName}" Text="{x:Bind Cron, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind HasError, Mode=OneWay}">
-                      <FontIcon FontSize="{StaticResource NewsFontSizeLabel}" Foreground="{ThemeResource NewsErrorBrush}" Glyph="&#xE783;" />
-                      <TextBlock Foreground="{ThemeResource NewsErrorBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Error, Mode=OneWay}" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Margin="0,5,16,5" Spacing="2">
+                      <TextBox AutomationProperties.Name="{x:Bind ValueName}" Text="{x:Bind ValueText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{x:Bind IsText}" />
+                      <ToggleSwitch MinWidth="0" AutomationProperties.Name="{x:Bind ValueName}" IsOn="{x:Bind BoolValue, Mode=TwoWay}" OffContent="Off" OnContent="On" Visibility="{x:Bind IsBool}" />
+                      <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind HasError, Mode=OneWay}">
+                        <FontIcon FontSize="{StaticResource NewsFontSizeLabel}" Foreground="{ThemeResource NewsErrorBrush}" Glyph="&#xE783;" />
+                        <TextBlock Foreground="{ThemeResource NewsErrorBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Error, Mode=OneWay}" TextWrapping="Wrap" />
+                      </StackPanel>
                     </StackPanel>
-                  </StackPanel>
-                  <ToggleSwitch Grid.Column="2" MinWidth="0" AutomationProperties.Name="{x:Bind EnabledName}" IsOn="{x:Bind Enabled, Mode=TwoWay}" OffContent="Off" OnContent="On" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.SchedulesEmpty, Mode=OneWay}" TextWrapping="Wrap" />
-      </StackPanel>
+                    <TextBlock Grid.Column="2" Margin="0,5,0,5" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.StandingEmpty, Mode=OneWay}" TextWrapping="Wrap" />
+        </StackPanel>
 
-      <!-- Service: status words and the last log lines. -->
-      <StackPanel x:Name="ServicePanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
-        <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
-        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ServiceLine, Mode=OneWay}" TextWrapping="Wrap" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ServiceDetail, Mode=OneWay}" TextWrapping="Wrap" />
-        <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Log, newest last" />
-        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="The last 30 lines at info and above, from the service's memory." TextWrapping="Wrap" />
-        <ItemsControl ItemsSource="{x:Bind Log}">
-          <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:ServiceLogRow">
-              <Border BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="110" />
-                    <ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="100" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Time}" />
-                  <TextBlock Grid.Column="1" Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Level}" />
-                  <TextBlock Grid.Column="2" Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Target}" TextWrapping="Wrap" />
-                  <TextBlock Grid.Column="3" Margin="0,4,0,4" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Message}" TextWrapping="Wrap" />
-                </Grid>
-              </Border>
-            </DataTemplate>
-          </ItemsControl.ItemTemplate>
-        </ItemsControl>
-        <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.LogNote, Mode=OneWay}" TextWrapping="Wrap" />
+        <!-- Schedules (Rota): Standing keys schedules.&lt;id&gt;. -->
+        <StackPanel x:Name="SchedulesPanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ScheduleZoneLine, Mode=OneWay}" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Only the cron line and the switch change here. Adding and removing a schedule is not built yet." TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{x:Bind Schedules}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:ScheduleRow">
+                <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="300" />
+                      <ColumnDefinition Width="260" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,5,16,5">
+                      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Id}" TextWrapping="Wrap" />
+                      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Summary}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Margin="0,5,16,5" Spacing="2">
+                      <TextBox AutomationProperties.Name="{x:Bind CronName}" Text="{x:Bind Cron, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                      <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind HasError, Mode=OneWay}">
+                        <FontIcon FontSize="{StaticResource NewsFontSizeLabel}" Foreground="{ThemeResource NewsErrorBrush}" Glyph="&#xE783;" />
+                        <TextBlock Foreground="{ThemeResource NewsErrorBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Error, Mode=OneWay}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="2" MinWidth="0" AutomationProperties.Name="{x:Bind EnabledName}" IsOn="{x:Bind Enabled, Mode=TwoWay}" OffContent="Off" OnContent="On" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.SchedulesEmpty, Mode=OneWay}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Service: status words and the last log lines. -->
+        <StackPanel x:Name="ServicePanel" Margin="0,4,0,0" Spacing="4" Visibility="Collapsed">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.ServiceLine, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ServiceDetail, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock Margin="0,12,0,0" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Log, newest last" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="The last 30 lines at info and above, from the service's memory." TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{x:Bind Log}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:ServiceLogRow">
+                <Border BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="110" />
+                      <ColumnDefinition Width="80" />
+                      <ColumnDefinition Width="100" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Time}" />
+                    <TextBlock Grid.Column="1" Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Level}" />
+                    <TextBlock Grid.Column="2" Margin="0,4,12,4" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Target}" TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="3" Margin="0,4,0,4" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Message}" TextWrapping="Wrap" />
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.LogNote, Mode=OneWay}" TextWrapping="Wrap" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
+    </Grid>
   </ScrollViewer>
 </Page>

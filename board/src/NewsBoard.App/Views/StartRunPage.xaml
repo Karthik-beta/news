@@ -36,6 +36,7 @@
       AutomationProperties.Name="Presets"
       BorderBrush="{ThemeResource NewsRuleBrush}"
       BorderThickness="0,0,1,0"
+      ContainerContentChanging="OnPresetContainer"
       IsItemClickEnabled="True"
       ItemClick="OnPresetClick"
       ItemContainerStyle="{StaticResource NewsTableRowStyle}"

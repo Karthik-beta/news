@@ -27,8 +27,14 @@ public sealed partial class StartRunPage
     private const double MediumSheet = 1100;
     private const double WideSheet = 1500;
 
+    // design/board.md D8: below this window height, fine print folds away rather than squeezing the list.
+    private const double ShortWindow = 640;
+
     // Whether a preset's form is open in the stacked layout (below 960 epx), where it replaces the list.
     private bool _drilled;
+
+    // Whether the window is short enough that descriptions fold to one line.
+    private bool _short;
 
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
     public StartRunPage() => InitializeComponent();
@@ -101,6 +107,20 @@ public sealed partial class StartRunPage
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Layout();
 
+    private void OnPresetContainer(ListViewBase sender, ContainerContentChangingEventArgs args) => Fold(args.ItemContainer);
+
+    // Below 640 epx of height a preset's description folds to one line (D8, V10), so three presets stay in view; the
+    // form shows it whole. The template is Grid > StackPanel > Name, Markers, Description.
+    private void Fold(ContentControl container)
+    {
+        if (container.ContentTemplateRoot is Grid grid && grid.Children.Count > 1 && grid.Children[1] is StackPanel panel
+            && panel.Children.Count > 2 && panel.Children[2] is TextBlock description)
+        {
+            description.MaxLines = _short ? 1 : 0;
+            description.TextTrimming = _short ? TextTrimming.CharacterEllipsis : TextTrimming.None;
+        }
+    }
+
     // design/board.md "Screen layouts": presets 320, 360 and 400 beside the form at 1100, 1440 and 1920; below 960 epx
     // the presets fill the sheet and the form replaces them once one is opened.
     private void Layout()
@@ -122,6 +142,16 @@ public sealed partial class StartRunPage
         FormPane.Visibility = stacked && !_drilled ? Visibility.Collapsed : Visibility.Visible;
         FormPane.Padding = new Thickness(stacked ? 0 : (double)Application.Current.Resources["NewsSpace7"], 0, 0, 0);
         BackButton.Visibility = stacked && _drilled ? Visibility.Visible : Visibility.Collapsed;
+
+        var fold = XamlRoot.Size.Height < ShortWindow;
+        if (fold != _short)
+        {
+            _short = fold;
+            foreach (var item in PresetList.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [])
+            {
+                Fold(item);
+            }
+        }
     }
 
     private void OnStart(object sender, RoutedEventArgs e) => _ = ViewModel.StartAsync();

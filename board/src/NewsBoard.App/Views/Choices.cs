@@ -33,8 +33,20 @@ internal static class Choices
 internal static class Sideways
 {
     /// <summary>Keeps the first column of <paramref name="scroller"/>'s table in place; <paramref name="paper"/> masks it while scrolled.</summary>
-    public static void Freeze(ScrollViewer scroller, Brush paper) =>
+    public static void Freeze(ScrollViewer scroller, Brush paper)
+    {
         scroller.ViewChanged += (_, _) => Place(scroller, paper);
+
+        // A sideways ScrollViewer measures its content at infinite width, where star columns turn into Auto and each
+        // row sizes its own: give the table the pane's width, or its MinWidth when the pane is narrower.
+        scroller.SizeChanged += (_, e) =>
+        {
+            if (scroller.Content is FrameworkElement table)
+            {
+                table.Width = Math.Max(e.NewSize.Width, table.MinWidth);
+            }
+        };
+    }
 
     /// <summary>Places the first column for the current offset, for rows drawn since the last scroll.</summary>
     public static void Place(ScrollViewer scroller, Brush paper)
