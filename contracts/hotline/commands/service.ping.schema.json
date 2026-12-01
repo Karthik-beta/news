@@ -68,6 +68,14 @@
           "type": "string",
           "description": "IANA zone Rota and the rendered text use"
         },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true,
+          "description": "Every command this service answers, sorted. Board turns on a feature only when all its commands are listed (ADR 0019 §7.3). Absent from services built before it: treat as none of the newer commands"
+        },
         "text": {
           "$ref": "../common.schema.json#/$defs/text"
         }

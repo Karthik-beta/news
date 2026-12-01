@@ -16,6 +16,7 @@ pub mod host;
 pub mod install;
 pub mod log;
 pub mod overview;
+pub mod probe;
 pub mod reads;
 pub mod trust;
 pub mod update;

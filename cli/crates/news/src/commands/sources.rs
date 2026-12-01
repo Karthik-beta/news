@@ -2,17 +2,12 @@
 //!
 //! `list` and `show` read `sources`. `health` reads `fetch_state` and `snapshots`; the error classes
 //! and the quota used live in ClickHouse and in `jobs`, so `health` leaves them empty (`{}` and
-//! `null`). `probe` makes one live discovery through the Runner and writes nothing. `sync` loads
+//! `null`). `probe` makes one live discovery through the Runner and writes nothing
+//! (`news_service::probe`, shared with the Hotline's `sources.probe`). `sync` loads
 //! `data/sources/*.toml` into `sources`; `enable` and `disable` wait for Chief's `authorize()` (#10).
 
-use std::sync::Arc;
-
 use chrono::{DateTime, Duration, Utc};
-use news_connectors::{Cx, Snapshot, bls, fred};
-use news_core::job::ErrorClass;
-use news_core::{ErrorCode, NewsError, NewsResult};
-use news_wire::pace::SystemClock;
-use news_wire::runner::{Outcome, ReqwestTransport, Runner, RunnerConfig, install_tls_provider};
+use news_core::{NewsError, NewsResult};
 use serde_json::{Value, json};
 use sqlx::Row;
 
@@ -52,7 +47,12 @@ pub async fn run(cmd: SourcesCmd) -> NewsResult<Reply> {
             row.map(Reply::new).ok_or_else(|| not_found(&source))
         }
         SourcesCmd::Health { .. } => health(&db, since.unwrap_or_else(Utc::now)).await,
-        SourcesCmd::Probe { source } => probe(&db, &source).await,
+        SourcesCmd::Probe { source } => {
+            let (data, warnings) = news_service::probe::sources_probe(&db, &source).await?;
+            let mut reply = Reply::new(data);
+            reply.warnings = warnings;
+            Ok(reply)
+        }
         SourcesCmd::Sync => {
             let cwd = std::env::current_dir().unwrap_or_default();
             let synced = sync(&db, &cwd).await?;
@@ -203,104 +203,11 @@ async fn health(db: &news_store::PgPool, since: DateTime<Utc>) -> NewsResult<Rep
     Ok(Reply::new(json!({ "items": items })))
 }
 
-/// The Runner's failure, as the CLI's error codes (the ones `sources.probe` lists).
-fn fetch_failure(class: ErrorClass, message: String) -> NewsError {
-    let code = match class {
-        ErrorClass::RateLimited => ErrorCode::RateLimited,
-        ErrorClass::LicenceBlocked => ErrorCode::LicenceBlocked,
-        // Bug: the Runner refuses a request it must not make (for example SEC without a contact e-mail).
-        ErrorClass::Bug => ErrorCode::Precondition,
-        _ => ErrorCode::UpstreamUnavailable,
-    };
-    NewsError::new(code, message)
-}
-
-async fn probe(db: &news_store::PgPool, source: &str) -> NewsResult<Reply> {
-    let row = sqlx::query("select connector, licence, enabled from sources where source_id = $1")
-        .bind(source)
-        .fetch_optional(db)
-        .await
-        .map_err(db_err)?
-        .ok_or_else(|| not_found(source))?;
-    let licence: Option<String> = row.get("licence");
-    news_contacts::licence_gate(source, licence.as_deref())
-        .map_err(|e| NewsError::new(ErrorCode::LicenceBlocked, e.to_string()))?;
-    let connector: String = row.get("connector");
-    let conn = news_connectors::connector(&connector)
-        .ok_or_else(|| NewsError::internal(format!("no connector {connector:?}")))?;
-    let policy = news_wire::store::policy(db, source)
-        .await
-        .map_err(|e| NewsError::upstream(e.to_string()))?
-        .ok_or_else(|| {
-            NewsError::precondition(format!("source {source:?} is disabled"))
-                .with_hint("enable it first: probing a disabled source would still call it")
-        })?;
-
-    // shortcut: probe asks about one well-known item per connector (tracked lists have no home until
-    // Standing, #10); a connector that needs other tracked ids finds no requests and says so.
-    let cx = Cx {
-        today: Utc::now().date_naive(),
-        sec_ciks: vec!["320193".into()],
-        fred_series: fred::SERIES.iter().take(1).map(|s| s.id.into()).collect(),
-        bls_series: bls::SERIES.iter().take(1).map(|s| s.id.into()).collect(),
-        tracked: Default::default(),
-    };
-    let requests = conn.discovery_requests(&cx, None);
-    let mut reply_warnings = Vec::new();
-    if requests.is_empty() {
-        reply_warnings.push(format!(
-            "{connector} has no tracked ids to ask about yet: probe made no request"
-        ));
-    }
-    install_tls_provider();
-    let transport = ReqwestTransport::new().map_err(|e| NewsError::internal(e.message))?;
-    let runner = Runner::new(
-        Arc::new(transport),
-        Arc::new(SystemClock),
-        RunnerConfig::from_env(),
-    );
-    if policy.requires_contact_email {
-        runner.set_contact_email(news_standing::current(db).await?.text("wire.contact_email"));
-    }
-    let mut snaps = Vec::new();
-    for req in &requests {
-        // No validators: the probe wants the bytes, not a 304, and stores nothing.
-        match runner
-            .fetch(&policy, req, None)
-            .await
-            .map_err(|e| fetch_failure(e.class, e.message))?
-        {
-            Outcome::Fetched(f) => snaps.push(Snapshot {
-                url: f.url,
-                sha256: f.sha256,
-                fetched_at: f.fetched_at,
-                content_type: f.content_type,
-                bytes: f.bytes,
-            }),
-            Outcome::NotModified => {}
-        }
-    }
-    let found = conn.parse_discovery(&cx, None, &snaps).map_err(|e| {
-        // §6.2 has no `upstream_changed` or `invalid_data` code, so a parse failure that is not a
-        // refusal is `internal`; the message keeps the class for the reader.
-        let code = match e.class() {
-            ErrorClass::RateLimited => ErrorCode::RateLimited,
-            _ => ErrorCode::Internal,
-        };
-        NewsError::new(code, format!("{}: {e}", e.class().as_str()))
-    })?;
-    let mut reply = Reply::new(json!({
-        "refs": found.refs.len(),
-        "sample": found.refs.iter().take(5).collect::<Vec<_>>(),
-    }));
-    reply.warnings = reply_warnings;
-    Ok(reply)
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use news_core::ErrorCode;
 
     fn facts() -> Facts {
         Facts {

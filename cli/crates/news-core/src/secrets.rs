@@ -126,6 +126,70 @@ fn source_key_with(
     .filter(|v| !v.trim().is_empty())
 }
 
+/// When this process last sent a credential to its provider, and how that went (ADR 0019 §9.2's
+/// `last_used_at`, `last_ok_at`, `last_error_code`). Never a value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LastUse {
+    pub used_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub ok_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The latest use's failure (`http_401`, `http_403`); cleared by a use that succeeds.
+    pub error_code: Option<String>,
+}
+
+// shortcut: kept in the process's memory, so the service forgets it on restart; move it to
+// PostgreSQL `credential_status` (ADR 0019 §9.2) when Board needs it across restarts.
+static USES: std::sync::Mutex<Vec<(&'static str, LastUse)>> = std::sync::Mutex::new(Vec::new());
+
+/// Record that the credential named `name` (a registry name, or a source's variable such as
+/// `FRED_API_KEY`) was just sent. `outcome`: `Some(Ok)` the provider accepted it, `Some(Err(code))`
+/// it refused it, `None` not known (a network failure, or a status that says nothing about the key).
+pub fn note_use(name: &str, outcome: Option<Result<(), String>>) {
+    let Some(s) = SECRETS
+        .iter()
+        .find(|s| s.name == name || s.source_env == Some(name))
+    else {
+        return;
+    };
+    let now = chrono::Utc::now();
+    let mut uses = USES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let i = match uses.iter().position(|(n, _)| *n == s.name) {
+        Some(i) => i,
+        None => {
+            uses.push((s.name, LastUse::default()));
+            uses.len() - 1
+        }
+    };
+    let u = &mut uses[i].1;
+    u.used_at = Some(now);
+    match outcome {
+        Some(Ok(())) => (u.ok_at, u.error_code) = (Some(now), None),
+        Some(Err(code)) => u.error_code = Some(code),
+        None => {}
+    }
+}
+
+/// What [`note_use`] recorded for the registry name `name` in this process.
+pub fn last_use(name: &str) -> LastUse {
+    USES.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, u)| u.clone())
+        .unwrap_or_default()
+}
+
+/// The outcome an HTTP status says about the key sent with the request: accepted on a success or
+/// 304, refused on 401 or 403, otherwise not known.
+pub fn key_outcome(status: u16) -> Option<Result<(), String>> {
+    match status {
+        200..=299 | 304 => Some(Ok(())),
+        401 | 403 => Some(Err(format!("http_{status}"))),
+        _ => None,
+    }
+}
+
 static FORBIDDEN: AtomicBool = AtomicBool::new(false);
 static READS: AtomicUsize = AtomicUsize::new(0);
 
@@ -244,6 +308,28 @@ mod tests {
             );
         }
         assert_eq!(source_key_host(WRITE_API_KEY_VAR), None);
+    }
+
+    #[test]
+    fn a_use_records_when_and_how_it_went_by_name_or_variable() {
+        assert_eq!(last_use("bea-api-key"), LastUse::default());
+        note_use("BEA_API_KEY", None);
+        let u = last_use("bea-api-key");
+        assert!(u.used_at.is_some() && u.ok_at.is_none() && u.error_code.is_none());
+        note_use("bea-api-key", key_outcome(401));
+        assert_eq!(
+            last_use("bea-api-key").error_code.as_deref(),
+            Some("http_401")
+        );
+        note_use("BEA_API_KEY", key_outcome(200));
+        let u = last_use("bea-api-key");
+        assert!(u.ok_at.is_some() && u.error_code.is_none());
+        // A status that says nothing about the key leaves the outcome alone.
+        assert_eq!(key_outcome(500), None);
+        assert_eq!(key_outcome(304), Some(Ok(())));
+        // Names outside the registry are ignored.
+        note_use("PATH", key_outcome(200));
+        assert_eq!(last_use("PATH"), LastUse::default());
     }
 
     // One test owns the process-wide flag, so the order of its steps is fixed.

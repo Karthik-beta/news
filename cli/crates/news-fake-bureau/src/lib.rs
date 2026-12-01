@@ -89,6 +89,7 @@ pub const NAMED: &[(Scenario, &str, &str)] = &[
     (Scenario::Quiet, "huddle.questions", "none_left"),
     (Scenario::Quiet, "eval.items", "nothing_to_label"),
     (Scenario::Quiet, "credential.list", "none_set"),
+    (Scenario::Quiet, "home.list", "none_published"),
     (Scenario::Quiet, "service.log", "nothing_new"),
     (
         Scenario::ServiceDown,

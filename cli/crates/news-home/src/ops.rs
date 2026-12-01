@@ -101,6 +101,57 @@ pub async fn preview(db: &PgPool, draft_id: i64, base: &str) -> NewsResult<Value
     }))
 }
 
+/// The Hotline's `home.list` (R tier): every curation version this laptop published, newest first, at
+/// most `limit`, with the run that made it and which one is live. From the service's own record,
+/// PostgreSQL `home_curations` (the site's copy in DynamoDB is reached only through the write API).
+pub async fn list(db: &PgPool, limit: i64) -> NewsResult<Value> {
+    use sqlx::Row;
+    let (total, live): (i64, Option<i32>) = sqlx::query_as(
+        "select count(*), max(version) filter (where status = 'published')
+           from home_curations where version is not null",
+    )
+    .fetch_one(db)
+    .await
+    .map_err(news_store::map_err)?;
+    let rows = sqlx::query(
+        "select c.version, c.draft_id, c.created_at, c.published_at, c.curator_model,
+                c.run_id, r.short_id, r.preset
+           from home_curations c left join runs r on r.run_id = c.run_id
+          where c.version is not null
+          order by c.version desc limit $1",
+    )
+    .bind(limit)
+    .fetch_all(db)
+    .await
+    .map_err(news_store::map_err)?;
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            let version: i32 = r.get("version");
+            let run = r
+                .get::<Option<uuid::Uuid>, _>("run_id")
+                .map(|id| json!({"run_id": id, "short_id": r.get::<Option<String>, _>("short_id"),
+                                 "preset": r.get::<Option<String>, _>("preset")}));
+            json!({"version": version, "draft_id": r.get::<i64, _>("draft_id"),
+                   "live": live == Some(version),
+                   "created_at": r.get::<DateTime<Utc>, _>("created_at"),
+                   "published_at": r.get::<Option<DateTime<Utc>>, _>("published_at"),
+                   "curator_model": r.get::<Option<String>, _>("curator_model").filter(|m| !m.is_empty()),
+                   "run": run})
+        })
+        .collect();
+    Ok(json!({"items": items, "total": total, "text": list_text(total, live)}))
+}
+
+fn list_text(total: i64, live: Option<i32>) -> String {
+    let versions = if total == 1 { "version" } else { "versions" };
+    match live {
+        _ if total == 0 => "No curation has been published.".to_owned(),
+        Some(v) => format!("{total} curation {versions}; v{v} is live."),
+        None => format!("{total} curation {versions}; none is live."),
+    }
+}
+
 /// `news home show`: the newest published curation and its age.
 pub async fn show(db: &PgPool, now: DateTime<Utc>) -> NewsResult<Value> {
     let st = store::live(db).await?.ok_or_else(|| {
@@ -143,4 +194,24 @@ pub async fn show(db: &PgPool, now: DateTime<Utc>) -> NewsResult<Value> {
         "slots": st.draft.slots,
         "text": text.trim_end(),
     }))
+}
+
+#[cfg(test)]
+mod list_tests {
+    #[test]
+    fn the_list_text_names_the_live_version() {
+        assert_eq!(super::list_text(0, None), "No curation has been published.");
+        assert_eq!(
+            super::list_text(1, Some(1)),
+            "1 curation version; v1 is live."
+        );
+        assert_eq!(
+            super::list_text(14, Some(12)),
+            "14 curation versions; v12 is live."
+        );
+        assert_eq!(
+            super::list_text(3, None),
+            "3 curation versions; none is live."
+        );
+    }
 }

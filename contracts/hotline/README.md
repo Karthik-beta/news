@@ -50,10 +50,10 @@ A frame is a little-endian `u32` length, then that many bytes of UTF-8 JSON, at 
 
 | Command | Tier | From | Handler | Terminal form |
 | --- | --- | --- | --- | --- |
-| `service.ping` | R | Board, terminal | #10 | (inside `news run status`) |
+| `service.ping` | R | Board, terminal | #10 | (inside `news run status`; `commands` lists every command the service answers, for Board's per-feature gating) |
 | `status` | R | Board, terminal | #10 | `news run status` |
-| `run.show` | R | Board, terminal | #10 | `news run status <run>` |
-| `run.list` | R | Board, terminal | #10 | `news run list` |
+| `run.show` | R | Board, terminal | #10 | `news run status <run>` (with the run's newest 100 AI calls and their count) |
+| `run.list` | R | Board, terminal | #10 | `news run list` (each run with its AI token total) |
 | `run.presets` | R | Board, terminal | #10 | `news run presets` |
 | `lineup.list` | R | Board, terminal | #10 | `news run lineup` |
 | `standing.get` | R | Board, terminal | #10 | `news standing show` |
@@ -72,12 +72,14 @@ A frame is a little-endian `u32` length, then that many bytes of UTF-8 JSON, at 
 | `huddle.answer` | H | Board | #19 | — (the file form is `news scores label`) |
 | `form.submit` | H | Board | #19 | — (completes a form step, such as Huddle's calibration, and continues the run) |
 | `home.rollback` | H | Board | #20 | — |
+| `home.list` | R | Board, terminal | board-reimagine | — (the published curation versions, newest first, with the run that made each and which is live; from PostgreSQL `home_curations`, not DynamoDB) |
 | `sources.list` | R | Board, terminal | board-reimagine | — (every source with key and contact set or not, never the values; last fetch and redacted last error) |
-| `usage.history` | R | Board, terminal | board-reimagine | — (AI calls, tokens and the recorded API-equivalent cost per local day and preset, with the cap) |
+| `sources.probe` | R | Board, terminal | board-reimagine | — (one live discovery call for one source, writing nothing: `news sources probe`'s `{refs, sample}` plus `source` and `text`; one probe per source per 30 s, service-wide, else `rate_limited`) |
+| `usage.history` | R | Board, terminal | board-reimagine | — (AI calls, tokens and the recorded API-equivalent cost per local day and preset, with the cap; the window's split by preset, model and step) |
 | `docker.status` | R | Board, terminal | #29 | — |
 | `docker.start`, `docker.stop` | H | Board | #29 | — |
 | `service.update` | H | Board | #29 | — |
-| `credential.list` | R | Board, terminal | credential-vault | — (every vault credential: set or not, when it last changed; never a value, nor its length) |
+| `credential.list` | R | Board, terminal | credential-vault | — (every vault credential: set or not, when it last changed, when the service last sent it and how that went; never a value, nor its length) |
 | `credential.set` | H | Board | credential-vault | — (one credential into the service's admin-only vault; `value` is `x-news-secret`: never logged, echoed or quoted in a validation error, zeroed after the write) |
 | `credential.delete` | H | Board | credential-vault | — |
 
@@ -89,7 +91,7 @@ Terminal forms run in the calling process against PostgreSQL and return the same
 
 ## Versioning
 
-`v` is the protocol version: frames and the three message shapes. Within `v` 1, commands and events change only additively. Board and the service come from one `news.exe`; Board compares `service.ping`'s `build` with its own and, after an update, asks Karthik to restart Board before it sends another H-tier command.
+`v` is the protocol version: frames and the three message shapes. Within `v` 1, commands and events change only additively. Board and the service come from one `news.exe`; Board compares `service.ping`'s `build` with its own and, after an update, asks Karthik to restart Board before it sends another H-tier command. `service.ping`'s `commands` lists what this service answers; Board turns off a feature whose commands are missing (ADR 0019 §7.3). Fields added within `v` 1 are optional in the schemas, so a reply from an older service still validates.
 
 ## Rules for the numbers
 

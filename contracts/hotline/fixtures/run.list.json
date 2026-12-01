@@ -27,7 +27,8 @@
                 "created_at": "2026-12-01T08:40:10.500100Z",
                 "started_at": "2026-12-01T08:40:10.600200Z",
                 "finished_at": null,
-                "headline": "Frontpage r_f4v8 waits for your approval"
+                "headline": "Frontpage r_f4v8 waits for your approval",
+                "tokens": 171000
               },
               {
                 "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
@@ -38,7 +39,8 @@
                 "created_at": "2026-12-01T06:00:00.000000Z",
                 "started_at": "2026-12-01T06:00:04.120311Z",
                 "finished_at": null,
-                "headline": "Edition r_a7k2 is writing pages (41 of 120)"
+                "headline": "Edition r_a7k2 is writing pages (41 of 120)",
+                "tokens": 2061000
               },
               {
                 "run_id": "1679091c-5a88-4faf-b5b6-3d9e0a7c4f75",
@@ -49,7 +51,8 @@
                 "created_at": "2026-11-29T20:02:11.000000Z",
                 "started_at": "2026-11-29T20:02:12.000000Z",
                 "finished_at": "2026-11-29T20:31:40.000000Z",
-                "headline": "Salvage r_s2p7 re-ran 14 dead jobs"
+                "headline": "Salvage r_s2p7 re-ran 14 dead jobs",
+                "tokens": 508000
               }
             ],
             "next_cursor": "2026-11-29T20:02:11.000000Z|1679091c"
@@ -86,7 +89,8 @@
                 "created_at": "2026-12-01T06:00:00.000000Z",
                 "started_at": "2026-12-01T06:00:04.120311Z",
                 "finished_at": null,
-                "headline": "Edition r_a7k2 is writing pages (41 of 120)"
+                "headline": "Edition r_a7k2 is writing pages (41 of 120)",
+                "tokens": 2061000
               }
             ]
           },

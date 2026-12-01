@@ -164,6 +164,18 @@
       "fixtures": ["fixtures/gate.reject.json"]
     },
     {
+      "cmd": "home.list",
+      "tier": "read",
+      "tier_code": "R",
+      "from": ["board", "terminal"],
+      "issue": "board-reimagine",
+      "cli": null,
+      "errors": ["usage", "upstream_unavailable"],
+      "input": "commands/home.list.schema.json#/$defs/input",
+      "output": "commands/home.list.schema.json#/$defs/output",
+      "fixtures": ["fixtures/home.list.json"]
+    },
+    {
       "cmd": "home.rollback",
       "tier": "high",
       "tier_code": "H",
@@ -366,6 +378,26 @@
       "input": "commands/sources.list.schema.json#/$defs/input",
       "output": "commands/sources.list.schema.json#/$defs/output",
       "fixtures": ["fixtures/sources.list.json"]
+    },
+    {
+      "cmd": "sources.probe",
+      "tier": "read",
+      "tier_code": "R",
+      "from": ["board", "terminal"],
+      "issue": "board-reimagine",
+      "cli": null,
+      "errors": [
+        "usage",
+        "not_found",
+        "precondition",
+        "upstream_unavailable",
+        "rate_limited",
+        "licence_blocked",
+        "internal"
+      ],
+      "input": "commands/sources.probe.schema.json#/$defs/input",
+      "output": "commands/sources.probe.schema.json#/$defs/output",
+      "fixtures": ["fixtures/sources.probe.json"]
     },
     {
       "cmd": "standing.get",

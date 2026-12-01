@@ -80,6 +80,11 @@
               },
               "headline": {
                 "$ref": "../common.schema.json#/$defs/text"
+              },
+              "tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "The run's AI tokens as the cap counts them (input, output and cache writes), from `ai_calls`"
               }
             },
             "required": [
