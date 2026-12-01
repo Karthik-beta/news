@@ -394,8 +394,8 @@ jobs:
   # Gated on the `board` area with job-level `if:` (never workflow-level `paths:`). With no project under board/ yet,
   # each job passes as a no-op with a log line (the board-dotnet action decides); with projects but no solution at the
   # board/ root it fails. The NuGet cache is on for these PR checks only; the release and signing jobs (board-release.yml)
-  # must not pass `cache`. A third job, `Board screens (Windows)`, joins when the screen tests exist. The required
-  # check is `Board` below.
+  # must not pass `cache`. Screenshots run inside Board (Windows) (board/tools/screens.ps1). The required check is
+  # `Board` below.
 
   # Everything that does not need a Windows runner. EnableWindowsTargeting lets the Linux SDK restore and build the
   # projects that target Windows. Style and analyser rules come from board/Directory.Build.props through the build.
@@ -485,13 +485,14 @@ jobs:
 
   # The whole solution on Windows: build with warnings as errors, the tests, the Fixture configuration, then the
   # Native AOT publish and its unpackaged --self-test launch (ADR 11.2). The tests include NewsBoard.Windows.Tests (the
-  # Hotline server check, ADR 6.3), which only this job runs. The fake-Bureau tests join with the fake.
+  # Hotline server check, ADR 6.3, and the approval end to end against news-fake-bureau, ADR 7.4), which only this job
+  # runs. The Fixture build then screenshots each screen against the fake in every scenario (board/tools/screens.ps1).
   board-windows:
     name: Board (Windows)
     needs: changes
     if: needs.changes.outputs.board == 'true'
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash # the runner's default on Windows is PowerShell
@@ -503,6 +504,22 @@ jobs:
         uses: ./.github/actions/board-dotnet
         with:
           cache: ${{ github.event_name == 'pull_request' }}
+      # The fake Bureau (ADR 7.4): the real Hotline loop answering from contracts/hotline/fixtures. A debug build is
+      # enough; it is never part of news.exe and no release workflow builds it.
+      - if: steps.board.outputs.sln != ''
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
+        with:
+          toolchain: stable
+      - if: steps.board.outputs.sln != ''
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: cli
+      - name: Build news-fake-bureau
+        if: steps.board.outputs.sln != ''
+        run: |
+          cargo build --locked -p news-fake-bureau
+          echo "NEWS_FAKE_BUREAU=$GITHUB_WORKSPACE/cli/target/debug/news-fake-bureau.exe" >> "$GITHUB_ENV"
+        working-directory: cli
       - name: Restore (locked)
         if: steps.board.outputs.sln != ''
         run: dotnet restore "$SLN" --locked-mode
@@ -527,6 +544,23 @@ jobs:
         if: steps.board.outputs.sln != ''
         run: dotnet build src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -warnaserror
         working-directory: board
+      # Screenshots: the Fixture build against news-fake-bureau, each scenario, light and dark, 1280x800 and the
+      # 720x480 minimum; the warm screen-switch time goes to perf.json and the job summary (fails at 2x 100 ms).
+      - name: Screenshots against the fake Bureau
+        if: steps.board.outputs.sln != ''
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem src/NewsBoard.App/bin -Recurse -Filter NewsBoard.exe | Where-Object FullName -Match '[\\/]Fixture[\\/]' | Select-Object -First 1
+          if (-not $exe) { throw 'No Fixture NewsBoard.exe under src/NewsBoard.App/bin' }
+          ./tools/screens.ps1 -Board $exe.FullName -Fake $env:NEWS_FAKE_BUREAU -Out (Join-Path $env:RUNNER_TEMP 'board-screens')
+        working-directory: board
+      - if: always() && steps.board.outputs.sln != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-screens
+          path: ${{ runner.temp }}/board-screens
+          retention-days: 7
+          if-no-files-found: ignore
       # ...and must never publish (ADR 6.5; the NewsRefuseFixturePublish target in Directory.Build.props).
       - name: A Fixture publish is refused
         if: steps.board.outputs.sln != ''

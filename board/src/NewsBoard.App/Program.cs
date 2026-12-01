@@ -22,7 +22,7 @@ public static class Program
         {
             var options = StartOptions.Parse(args);
             WinRT.ComWrappersSupport.InitializeComWrappers();
-            if (!options.SelfTest && RedirectedToFirstInstance())
+            if (!options.Automated && RedirectedToFirstInstance())
             {
                 return 0;
             }

@@ -1,3 +1,7 @@
+#if FIXTURE
+using System.Globalization;
+#endif
+
 namespace NewsBoard.Desktop;
 
 /// <summary>
@@ -19,25 +23,72 @@ public sealed class StartOptions
     /// <summary>Whether this run talks to a fake Bureau (Fixture configuration only).</summary>
     public bool IsFixture { get; private init; }
 
+    /// <summary>Fixture only: <c>light</c> or <c>dark</c> instead of Windows' theme (the screenshot harness).</summary>
+    public string? Theme { get; private init; }
+
+    /// <summary>Fixture only: the window's width, or 0 to leave it to Windows.</summary>
+    public int Width { get; private init; }
+
+    /// <summary>Fixture only: the window's height.</summary>
+    public int Height { get; private init; }
+
+    /// <summary>Fixture only: write a PNG of the window here once the Desk has loaded, print the screen-switch time, exit.</summary>
+    public string? ScreenshotPath { get; private init; }
+
+    /// <summary>A run driven by a script, not Karthik: no single-instance hand-off and no saved placement.</summary>
+    public bool Automated => SelfTest || ScreenshotPath is not null;
+
     /// <summary>Reads the arguments.</summary>
     public static StartOptions Parse(string[] args)
     {
         var selfTest = args.Contains("--self-test", StringComparer.Ordinal);
 #if FIXTURE
         // ADR 0019 section 6.5: only news-hotline-test-* pipes, which only the fake Bureau serves.
-        var at = Array.IndexOf(args, "--pipe");
-        if (at >= 0 && at + 1 < args.Length)
+        var pipe = Value(args, "--pipe");
+        if (pipe is not null && (!pipe.StartsWith(FixturePipePrefix, StringComparison.Ordinal) || pipe.Length == FixturePipePrefix.Length
+            || !pipe.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')))
         {
-            var name = args[at + 1];
-            if (!name.StartsWith(FixturePipePrefix, StringComparison.Ordinal) || name.Length == FixturePipePrefix.Length
-                || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
-            {
-                throw new ArgumentException("--pipe takes a news-hotline-test-* name only.", nameof(args));
-            }
-
-            return new StartOptions { SelfTest = selfTest, PipeName = name, IsFixture = true };
+            throw new ArgumentException("--pipe takes a news-hotline-test-* name only.", nameof(args));
         }
-#endif
+
+        var theme = Value(args, "--theme");
+        if (theme is not (null or "light" or "dark"))
+        {
+            throw new ArgumentException("--theme takes light or dark.", nameof(args));
+        }
+
+        int width = 0, height = 0;
+        if (Value(args, "--size") is { } size)
+        {
+            var parts = size.Split('x');
+            if (parts.Length != 2
+                || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out width)
+                || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out height))
+            {
+                throw new ArgumentException("--size takes <width>x<height>, such as 1280x800.", nameof(args));
+            }
+        }
+
+        return new StartOptions
+        {
+            SelfTest = selfTest,
+            PipeName = pipe ?? Platform.HotlinePipe.Name,
+            IsFixture = pipe is not null,
+            Theme = theme,
+            Width = width,
+            Height = height,
+            ScreenshotPath = Value(args, "--screenshot"),
+        };
+#else
         return new StartOptions { SelfTest = selfTest };
+#endif
     }
+
+#if FIXTURE
+    private static string? Value(string[] args, string name)
+    {
+        var at = Array.IndexOf(args, name);
+        return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+    }
+#endif
 }
