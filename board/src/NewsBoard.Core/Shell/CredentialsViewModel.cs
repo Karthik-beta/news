@@ -7,14 +7,30 @@ using NewsBoard.Core.Hotline;
 
 namespace NewsBoard.Core.Shell;
 
-/// <summary>One vault credential as <c>credential.list</c> gives it: never a value, nor its length (ADR 0019 section 9).</summary>
-/// <param name="Name">The contract enum name.</param>
-/// <param name="Label">The service's words for it.</param>
-/// <param name="UsedBy">What stops working without it.</param>
-/// <param name="IsSet">Whether the vault holds a value.</param>
-/// <param name="State">"Set" or "Not set".</param>
-/// <param name="Changed">When it last changed, in the service's zone; empty when never.</param>
-public sealed record CredentialRow(string Name, string Label, string UsedBy, bool IsSet, string State, string Changed);
+/// <summary>
+/// One vault credential as <c>credential.list</c> gives it: never a value, nor its length (ADR 0019 section 9).
+/// Get-only (not a record): the XAML compiler writes setters for init-only properties.
+/// </summary>
+public sealed class CredentialRow(string name, string label, string usedBy, bool isSet, string changed)
+{
+    /// <summary>The contract enum name.</summary>
+    public string Name { get; } = name;
+
+    /// <summary>The service's words for it.</summary>
+    public string Label { get; } = label;
+
+    /// <summary>What stops working without it.</summary>
+    public string UsedBy { get; } = usedBy;
+
+    /// <summary>Whether the vault holds a value.</summary>
+    public bool IsSet { get; } = isSet;
+
+    /// <summary>"Set" or "Not set".</summary>
+    public string State => IsSet ? "Set" : "Not set";
+
+    /// <summary>When it last changed, in the service's zone; empty when never.</summary>
+    public string Changed { get; } = changed;
+}
 
 /// <summary>
 /// The Credentials screen (design/board.md, ADR 0019 section 9): each vault credential's state, and set, replace and
@@ -265,7 +281,7 @@ public sealed partial class CredentialsViewModel : ObservableObject
         var changed = DateTimeOffset.TryParse(changedAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
             ? NewsFormat.Time(at, _time.GetUtcNow(), _zone())
             : "";
-        return new CredentialRow(name, label, usedBy, set, set ? "Set" : "Not set", changed);
+        return new CredentialRow(name, label, usedBy, set, changed);
     }
 
     partial void OnSelectedChanged(CredentialRow? value)
