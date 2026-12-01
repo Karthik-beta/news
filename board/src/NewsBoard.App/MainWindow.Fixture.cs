@@ -49,8 +49,10 @@ public sealed partial class MainWindow
             {
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
             }
-            else if (ListRowsInView() is { } rows)
+            else
             {
+                // A screen whose lists are empty (quiet) has nothing to keep in view: 0 of 0.
+                var rows = ListRowsInView() ?? (0, 0);
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"rows-in-view {rows.InView} {rows.Total}"));
             }
 
