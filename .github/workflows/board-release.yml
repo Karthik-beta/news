@@ -1,0 +1,310 @@
+# Releases the WinUI Board (board/) as a signed MSIX with an App Installer file (ADR 0019 sections 5, 10.1 and 11.3),
+# for every main commit that passed CI and changed Board, in three jobs so the signing key never meets the code:
+#   build    no secrets, no cache: packs the unsigned Release AOT MSIX (board/packaging/pack.ps1) and attests it;
+#   sign     environment board-release (Karthik approves each run once K4 is done), checks out no code, no cache:
+#            verifies the build's attestation, signs NewsBoard.exe and the package with BOARD_SIGNING_PFX (RFC 3161
+#            timestamp), checks both leaves against BOARD_SIGNER_SHA256, attests the signed package;
+#   publish  no signing secret, checks out no code: installs the signed package on the runner, launches it packaged
+#            with --self-test, and only then creates the release board-v<version> and replaces board-channel's
+#            NewsBoard.appinstaller.
+# The secrets are made by `news service trust-board` (K9). Until they exist the sign job fails with a message saying
+# so, and publish never runs: nothing unsigned is ever published. Not a required check.
+#
+# No cache of any kind in any job (#135): a cache any main-ref job can write would flow into a signed package.
+name: Board release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer main commit replaces a run still waiting for approval; a run already signing or publishing finishes.
+concurrency:
+  group: board-release
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    name: Board changed since the last release
+    # As release-exe.yml: a push to this repo's main that passed CI, while that commit is still main's head (so the
+    # commit built is the one the attestation names), or a manual run on main.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_sha == github.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      release: ${{ steps.diff.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Ends the run (successfully) when nothing under board/, contracts/hotline/ or design/tokens/ changed since the
+      # last board-v* tag.
+      - id: diff
+        run: |
+          last=$(git tag --list 'board-v*' --sort=-v:refname | head -n 1 || true)
+          if [ -z "$last" ]; then
+            echo "No board-v* release yet: releasing."; echo "release=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$last" "$GITHUB_SHA" -- board contracts/hotline design/tokens; then
+            echo "Nothing Board ships changed since $last: no release."; echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Board changed since $last: releasing."; echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build (unsigned MSIX)
+    needs: changes
+    if: needs.changes.outputs.release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0 # the titles since the last board-v* tag, for whatsnew.json
+          persist-credentials: false
+      # No `cache` input: the action then installs the SDK from board/global.json and caches nothing.
+      - id: board
+        uses: ./.github/actions/board-dotnet
+      - name: What's new (section 10.1)
+        shell: pwsh
+        run: |
+          $last = git tag --list 'board-v*' --sort=-v:refname | Select-Object -First 1
+          $range = if ($last) { "$last..$env:GITHUB_SHA" } else { $env:GITHUB_SHA }
+          $titles = @(git log --first-parent --format=%s -n 50 $range -- board contracts/hotline design/tokens)
+          if ($LASTEXITCODE -ne 0) { throw "git log exited $LASTEXITCODE" }
+          [ordered]@{ commit = $env:GITHUB_SHA; since = $last; changes = $titles } | ConvertTo-Json |
+            Set-Content -Encoding utf8NoBOM board/src/NewsBoard.App/whatsnew.json
+          Get-Content board/src/NewsBoard.App/whatsnew.json
+      - id: pack
+        name: Pack the unsigned MSIX (Release, Native AOT)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:GITHUB_WORKSPACE 'out'
+          $msix = board/packaging/pack.ps1 -BuildNumber $env:GITHUB_RUN_NUMBER -Out $out
+          $env:GITHUB_SHA | Set-Content -NoNewline (Join-Path $out 'commit.txt')
+          $version = (Split-Path -Leaf $msix) -replace '^NewsBoard_(.+)_x64\.msix$', '$1'
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "msix=$msix" >> $env:GITHUB_OUTPUT
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.pack.outputs.msix }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-unsigned
+          path: out/
+          retention-days: 7
+          if-no-files-found: error
+
+  sign:
+    name: Sign
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    environment: board-release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      # Checks out no code: only the Windows SDK tools and gh touch the secret.
+      - name: The signing secrets exist
+        shell: pwsh
+        env:
+          HAS_PFX: ${{ secrets.BOARD_SIGNING_PFX != '' }}
+          HAS_PASSWORD: ${{ secrets.BOARD_SIGNING_PFX_PASSWORD != '' }}
+          SIGNER: ${{ vars.BOARD_SIGNER_SHA256 }}
+        run: |
+          $missing = @(
+            if ($env:HAS_PFX -ne 'true') { 'the secret BOARD_SIGNING_PFX' }
+            if ($env:HAS_PASSWORD -ne 'true') { 'the secret BOARD_SIGNING_PFX_PASSWORD' }
+            if ($env:SIGNER -notmatch '^[0-9a-fA-F]{64}$') { 'the variable BOARD_SIGNER_SHA256 (64 hex digits)' }
+          )
+          if ($missing) {
+            "::error title=Board not signed::The board-release environment has no $($missing -join ', no '). They are made by ``news service trust-board`` (Karthik's step K9, ADR 0019 section 5). Nothing was signed and nothing will be published."
+            exit 1
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: board-unsigned
+          path: unsigned
+      - name: Verify the build's attestation
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          $msix = "unsigned/NewsBoard_${env:VERSION}_x64.msix"
+          if ((Get-Content unsigned/commit.txt -Raw) -ne $env:GITHUB_SHA) { throw 'The artifact names another commit.' }
+          gh attestation verify $msix --repo $env:REPO --signer-workflow "$env:REPO/.github/workflows/board-release.yml" `
+            --source-ref refs/heads/main --source-digest $env:GITHUB_SHA --deny-self-hosted-runners
+          if ($LASTEXITCODE -ne 0) { throw 'Refusing to sign: the build-provenance attestation did not verify.' }
+      - id: sign
+        name: Sign NewsBoard.exe and the package
+        shell: pwsh
+        env:
+          PFX: ${{ secrets.BOARD_SIGNING_PFX }}
+          PFX_PASSWORD: ${{ secrets.BOARD_SIGNING_PFX_PASSWORD }}
+          SIGNER: ${{ vars.BOARD_SIGNER_SHA256 }}
+          # A public RFC 3161 server, so signatures outlive the certificate. An outage fails the release until rerun.
+          TIMESTAMP: http://timestamp.digicert.com
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Find-SdkTool([string] $name) {
+            $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\$name" |
+              Sort-Object { [version] $_.Directory.Parent.Name } | Select-Object -Last 1
+            if (-not $tool) { throw "No $name in the Windows SDK." }
+            $tool.FullName
+          }
+          $signtool = Find-SdkTool 'signtool.exe'; $makeappx = Find-SdkTool 'makeappx.exe'
+          function Invoke-Tool([string] $exe, [string[]] $arguments) {
+            & $exe @arguments
+            if ($LASTEXITCODE -ne 0) { throw "$(Split-Path -Leaf $exe) $($arguments[0]) exited $LASTEXITCODE" }
+          }
+          $keys = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'board-key')
+          $pfx = Join-Path $keys ([IO.Path]::GetRandomFileName())
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:PFX))
+          $sign = @('sign', '/fd', 'SHA256', '/f', $pfx, '/p', $env:PFX_PASSWORD, '/tr', $env:TIMESTAMP, '/td', 'SHA256')
+
+          $name = "NewsBoard_${env:VERSION}_x64.msix"
+          $layout = Join-Path $env:RUNNER_TEMP 'layout'
+          Invoke-Tool $makeappx @('unpack', '/p', "unsigned/$name", '/d', $layout, '/o')
+          # makeappx regenerates these when it packs.
+          foreach ($f in 'AppxBlockMap.xml', '[Content_Types].xml', 'AppxSignature.p7x', 'AppxMetadata') {
+            Remove-Item -LiteralPath (Join-Path $layout $f) -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          $exe = Join-Path $layout 'NewsBoard.exe'
+          Invoke-Tool $signtool ($sign + $exe)
+          New-Item -ItemType Directory -Force signed | Out-Null
+          $signed = Join-Path (Resolve-Path signed) $name
+          Invoke-Tool $makeappx @('pack', '/d', $layout, '/p', $signed, '/o')
+          Invoke-Tool $signtool ($sign + $signed)
+
+          # Both signatures' leaf must be the pinned Board key.
+          foreach ($f in $exe, $signed) {
+            $s = Get-AuthenticodeSignature -LiteralPath $f
+            if (-not $s.SignerCertificate) { throw "$f has no signature" }
+            $leaf = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($s.SignerCertificate.RawData))
+            if ($leaf -ne $env:SIGNER.ToUpperInvariant()) { throw "$f is signed by $leaf, not the pinned Board key" }
+            if (-not $s.TimeStamperCertificate) { throw "$f has no timestamp" }
+          }
+          (Get-FileHash $signed -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline "$signed.sha256"
+          Copy-Item unsigned/commit.txt signed/commit.txt
+          "msix=$signed" >> $env:GITHUB_OUTPUT
+      - name: Delete the key
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP 'board-key') -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP 'layout') -ErrorAction SilentlyContinue
+      - id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.sign.outputs.msix }}
+      - name: Keep the attestation bundle beside the package
+        shell: pwsh
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: Copy-Item $env:BUNDLE "signed/NewsBoard_${env:VERSION}_x64.msix.intoto.jsonl"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-signed
+          path: signed/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish:
+    name: Smoke-test and publish
+    needs: [build, sign]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      attestations: read
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: board-signed
+          path: signed
+      # Windows PowerShell for the Appx cmdlets.
+      - name: Install the signed package and launch it packaged
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msix = (Resolve-Path "signed/NewsBoard_${env:VERSION}_x64.msix").Path
+          if ((Get-FileHash $msix -Algorithm SHA256).Hash.ToLower() -ne (Get-Content "$msix.sha256" -Raw).Trim()) { throw 'The package does not match its recorded hash.' }
+          gh attestation verify $msix --repo $env:REPO --signer-workflow "$env:REPO/.github/workflows/board-release.yml" `
+            --source-ref refs/heads/main --source-digest $env:GITHUB_SHA --deny-self-hosted-runners
+          if ($LASTEXITCODE -ne 0) { throw 'The signed package''s attestation did not verify.' }
+          # Never publish an unsigned package: it must carry a signature by the Board subject, which the runner then
+          # trusts for sideloading (TrustedPeople), so Add-AppxPackage checks the signature itself.
+          $leaf = (Get-AuthenticodeSignature -LiteralPath $msix).SignerCertificate
+          if (-not $leaf -or $leaf.Subject -cne 'CN=News Board Signing') { throw 'The package is not signed by CN=News Board Signing.' }
+          $cer = Join-Path $env:RUNNER_TEMP 'board.cer'
+          [IO.File]::WriteAllBytes($cer, $leaf.RawData)
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+          Add-AppxPackage -Path $msix
+          $pkg = Get-AppxPackage -Name News.Board
+          if ($pkg.PackageFamilyName -ne 'News.Board_zm4e8vt6d8a7c' -or $pkg.Version -ne $env:VERSION) { throw "Installed $($pkg.PackageFullName)" }
+          $info = New-Object Diagnostics.ProcessStartInfo (Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\newsboard.exe'), '--self-test'
+          $info.UseShellExecute = $false
+          $p = [Diagnostics.Process]::Start($info)
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'Packaged NewsBoard.exe --self-test did not exit within 60 s' }
+          if ($p.ExitCode -ne 0) { throw "Packaged NewsBoard.exe --self-test exited $($p.ExitCode)" }
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY, "Packaged self-test passed: $($pkg.PackageFullName)`n")
+      - name: Write the App Installer file and publish
+        shell: pwsh
+        run: |
+          $tag = "board-v$env:VERSION"
+          $name = "NewsBoard_${env:VERSION}_x64.msix"
+          $base = "https://github.com/$env:REPO/releases/download"
+          # App Installer re-reads the file at its own Uri, so that must be the published copy (spike S2). No forced
+          # downgrade: a bad release is fixed forward (section 10.1).
+          @"
+          <?xml version="1.0" encoding="utf-8"?>
+          <AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="$env:VERSION" Uri="$base/board-channel/NewsBoard.appinstaller">
+            <MainPackage Name="News.Board" Publisher="CN=News Board Signing" Version="$env:VERSION" ProcessorArchitecture="x64" Uri="$base/$tag/$name" />
+            <UpdateSettings>
+              <OnLaunch HoursBetweenUpdateChecks="0" ShowPrompt="false" UpdateBlocksActivation="false" />
+              <AutomaticBackgroundTask />
+              <ForceUpdateFromAnyVersion>false</ForceUpdateFromAnyVersion>
+            </UpdateSettings>
+          </AppInstaller>
+          "@ | Set-Content -Encoding utf8NoBOM signed/NewsBoard.appinstaller
+          $notes = "News Board $env:VERSION from main at $env:GITHUB_SHA. Signed by the pinned Board key after its build provenance was verified. Install or update: pwsh scripts/update-bureau.ps1 -Board."
+          gh release create $tag --repo $env:REPO --target $env:GITHUB_SHA --title "News Board $env:VERSION" --notes $notes --latest=false `
+            "signed/$name" "signed/$name.sha256" "signed/$name.intoto.jsonl"
+          if ($LASTEXITCODE -ne 0) { throw "gh release create exited $LASTEXITCODE" }
+          gh release view board-channel --repo $env:REPO *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create board-channel --repo $env:REPO --target $env:GITHUB_SHA --title 'News Board update channel' `
+              --notes 'NewsBoard.appinstaller for the newest Board release, replaced by each one.' --latest=false
+            if ($LASTEXITCODE -ne 0) { throw "gh release create board-channel exited $LASTEXITCODE" }
+          }
+          gh release upload board-channel signed/NewsBoard.appinstaller --repo $env:REPO --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload exited $LASTEXITCODE" }
+          "Published $tag and replaced board-channel's NewsBoard.appinstaller." >> $env:GITHUB_STEP_SUMMARY
