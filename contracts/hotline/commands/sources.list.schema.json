@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/hotline/commands/sources.list.schema.json",
+  "title": "Hotline sources.list",
+  "description": "Every source in the registry, by id, with what Board's Sources screen shows: enabled, whether its key and contact e-mail are set (yes or no only, never the value), health, the last fetch and the last failure. Input is the request's args; output is the reply envelope's data.",
+  "x-news-tier": "R",
+  "x-hotline-from": ["board", "terminal"],
+  "x-news-status": "board-reimagine",
+  "x-news-cli": null,
+  "x-news-errors": ["usage", "upstream_unavailable"],
+  "$defs": {
+    "input": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "publisher": {
+                "type": "string"
+              },
+              "source_tier": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "licence": {
+                "enum": ["public-domain", "cc-by-4.0", "custom", "unclear"]
+              },
+              "attribution": {
+                "type": "string",
+                "description": "The credit line pages show for this source"
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "The registry's switch, which the Runner honours today"
+              },
+              "enabled_setting": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`sources.<id>.enabled` in Standing, null when unset"
+              },
+              "needs_key": {
+                "type": "boolean"
+              },
+              "key_secret": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The Credential Manager entry (`news/<name>`) that holds the key; null when the source needs none"
+              },
+              "key_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether the service can read the key; null when the source needs none. Never the key itself"
+              },
+              "needs_contact": {
+                "type": "boolean",
+                "description": "The source asks for a contact e-mail in the User-Agent"
+              },
+              "contact_set": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Whether `wire.contact_email` is set; null when the source needs none"
+              },
+              "health": {
+                "enum": ["unknown", "green", "amber", "red"]
+              },
+              "health_reason": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "health_since": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "last_success_at": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The latest fetch that returned data or was unchanged"
+              },
+              "last_fetch_at": {
+                "anyOf": [
+                  {
+                    "$ref": "../common.schema.json#/$defs/timestamp"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The later of the last success and the last failure"
+              },
+              "last_outcome": {
+                "enum": ["ok", "failed", "never"],
+                "description": "`failed` when the last failure is newer than the last success; `never` when there is neither"
+              },
+              "last_error": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "$ref": "../common.schema.json#/$defs/timestamp"
+                      },
+                      "class": {
+                        "type": "string",
+                        "description": "The job error class, such as transient or rate_limited"
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 500,
+                        "description": "URL credentials and key parameters redacted"
+                      }
+                    },
+                    "required": ["at", "class", "message"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The newest failed fetch or document job for this source, from its error history"
+              }
+            },
+            "required": [
+              "source_id",
+              "name",
+              "publisher",
+              "source_tier",
+              "licence",
+              "attribution",
+              "enabled",
+              "enabled_setting",
+              "needs_key",
+              "key_secret",
+              "key_set",
+              "needs_contact",
+              "contact_set",
+              "health",
+              "health_reason",
+              "health_since",
+              "last_success_at",
+              "last_fetch_at",
+              "last_outcome",
+              "last_error"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["items"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://news.karthik.nz/contracts/hotline/commands/usage.history.schema.json",
+  "title": "Hotline usage.history",
+  "description": "Bureau's own AI calls per local day, oldest first, with every day in the window present (zeros when nothing ran), from `ai_calls`. Days are in `rota.time_zone`. Costs are the API-equivalent estimates recorded with each call, in USD, never converted. Input is the request's args; output is the reply envelope's data.",
+  "x-news-tier": "R",
+  "x-hotline-from": ["board", "terminal"],
+  "x-news-status": "board-reimagine",
+  "x-news-cli": null,
+  "x-news-errors": ["usage", "upstream_unavailable"],
+  "$defs": {
+    "input": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90,
+          "description": "How many local days, ending today; default 7"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "figures": {
+      "type": "object",
+      "properties": {
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_in": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens_out": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Not counted by the cap"
+        },
+        "tokens_counted": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "What the cap counts: input, output and cache writes"
+        },
+        "est_cost_usd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "API-equivalent estimate in USD as recorded: not a bill"
+        }
+      },
+      "required": ["calls", "tokens_in", "tokens_out", "cache_read", "tokens_counted", "est_cost_usd"]
+    },
+    "presetFigures": {
+      "type": "object",
+      "properties": {
+        "preset": {
+          "anyOf": [
+            {
+              "$ref": "../common.schema.json#/$defs/presetId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Null for calls with no run"
+        },
+        "calls": {
+          "$ref": "#/$defs/figures/properties/calls"
+        },
+        "tokens_in": {
+          "$ref": "#/$defs/figures/properties/tokens_in"
+        },
+        "tokens_out": {
+          "$ref": "#/$defs/figures/properties/tokens_out"
+        },
+        "cache_read": {
+          "$ref": "#/$defs/figures/properties/cache_read"
+        },
+        "tokens_counted": {
+          "$ref": "#/$defs/figures/properties/tokens_counted"
+        },
+        "est_cost_usd": {
+          "$ref": "#/$defs/figures/properties/est_cost_usd"
+        }
+      },
+      "required": ["preset", "calls", "tokens_in", "tokens_out", "cache_read", "tokens_counted", "est_cost_usd"],
+      "additionalProperties": false
+    },
+    "dayFigures": {
+      "type": "object",
+      "properties": {
+        "day": {
+          "type": "string",
+          "format": "date",
+          "description": "A local date in `time_zone`"
+        },
+        "calls": {
+          "$ref": "#/$defs/figures/properties/calls"
+        },
+        "tokens_in": {
+          "$ref": "#/$defs/figures/properties/tokens_in"
+        },
+        "tokens_out": {
+          "$ref": "#/$defs/figures/properties/tokens_out"
+        },
+        "cache_read": {
+          "$ref": "#/$defs/figures/properties/cache_read"
+        },
+        "tokens_counted": {
+          "$ref": "#/$defs/figures/properties/tokens_counted"
+        },
+        "est_cost_usd": {
+          "$ref": "#/$defs/figures/properties/est_cost_usd"
+        },
+        "by_preset": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/presetFigures"
+          }
+        }
+      },
+      "required": [
+        "day",
+        "calls",
+        "tokens_in",
+        "tokens_out",
+        "cache_read",
+        "tokens_counted",
+        "est_cost_usd",
+        "by_preset"
+      ],
+      "additionalProperties": false
+    },
+    "output": {
+      "type": "object",
+      "properties": {
+        "days": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 90
+        },
+        "time_zone": {
+          "type": "string",
+          "description": "The IANA zone the days are in (`rota.time_zone`, else the laptop's)"
+        },
+        "cost_note": {
+          "type": "string",
+          "description": "Label for every cost figure; shown verbatim"
+        },
+        "cap_daily_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`quota.bureau_daily_tokens` as set now, applied to every day shown; null: no cap"
+        },
+        "reserve_daily_tokens": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`quota.reserve_daily_tokens` as set now; null: none"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/dayFigures"
+          }
+        },
+        "totals": {
+          "type": "object",
+          "properties": {
+            "calls": {
+              "$ref": "#/$defs/figures/properties/calls"
+            },
+            "tokens_in": {
+              "$ref": "#/$defs/figures/properties/tokens_in"
+            },
+            "tokens_out": {
+              "$ref": "#/$defs/figures/properties/tokens_out"
+            },
+            "cache_read": {
+              "$ref": "#/$defs/figures/properties/cache_read"
+            },
+            "tokens_counted": {
+              "$ref": "#/$defs/figures/properties/tokens_counted"
+            },
+            "est_cost_usd": {
+              "$ref": "#/$defs/figures/properties/est_cost_usd"
+            }
+          },
+          "required": ["calls", "tokens_in", "tokens_out", "cache_read", "tokens_counted", "est_cost_usd"],
+          "additionalProperties": false,
+          "description": "The whole window"
+        },
+        "by_preset": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/presetFigures"
+          },
+          "description": "The whole window per preset"
+        }
+      },
+      "required": [
+        "days",
+        "time_zone",
+        "cost_note",
+        "cap_daily_tokens",
+        "reserve_daily_tokens",
+        "items",
+        "totals",
+        "by_preset"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
