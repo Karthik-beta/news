@@ -27,10 +27,12 @@ concurrency:
 jobs:
   # Which parts of the repo a PR touches; a push to main runs everything. A skipped job counts as passed for a
   # required check, so the skipped ones never block a merge. Docs are docs/ and Markdown files at the root.
-  #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts)
+  #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts),
+  #         or board/fixtures/hotline/
   #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
   #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
-  #   board: some file in board/, contracts/hotline/, design/tokens/ or this workflow (the WinUI Board jobs)
+  #   board: some file in board/, contracts/, cli/crates/news-hotline/, news-core's tier.rs, design/tokens/, this
+  #          workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1)
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -61,11 +63,16 @@ jobs:
           # true when some changed file matches the pattern
           has() { if echo "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
           docs='^docs/|^[^/]+\.md$'
+          # board/fixtures/hotline/ also runs Rust: its fixture-validation test is a Rust test (ADR 0019 11.1).
+          rust=$(any "$docs|^workers/|^board/")
+          [ "$(has '^board/fixtures/hotline/')" = true ] && rust=true
+          board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
+          board="$board|^\.github/workflows/(ci|board-release)\.yml$|^\.github/actions/board-dotnet/"
           {
-            echo "rust=$(any "$docs|^workers/|^board/")"
+            echo "rust=$rust"
             echo "rust_native=$(any "$docs|^workers/|^site/|^board/")"
             echo "web=$(any "$docs|^cli/|^board/|^contracts/hotline/")"
-            echo "board=$(has '^board/|^contracts/hotline/|^design/tokens/|^\.github/workflows/ci\.yml$')"
+            echo "board=$(has "$board")"
           } | tee -a "$GITHUB_OUTPUT"
 
   js:
@@ -375,95 +382,23 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # --- Board (the WinUI 3 app in board/) ---------------------------------------------------------------------------
-  # Gated on the `board` area with job-level `if:` (never workflow-level `paths:`). Each job passes as a no-op, with a
-  # log line, until board/ has a solution file (the board-dotnet action finds it). The NuGet cache is on for these PR
-  # checks only; the release and signing jobs added later must not pass `cache`. The required check is `Board` below.
-  board-build:
-    name: Board build
-    needs: changes
-    if: needs.changes.outputs.board == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash # the runner's default on Windows is PowerShell
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: board
-        uses: ./.github/actions/board-dotnet
-        with:
-          cache: ${{ github.event_name == 'pull_request' }}
-      # Warnings are errors. Style and analyser rules (EnforceCodeStyleInBuild, AnalysisMode) are set in board/'s
-      # Directory.Build.props and enforced here: a WinUI project does not load for `dotnet format` off Windows.
-      - if: steps.board.outputs.sln != ''
-        run: dotnet build "$SLN" --configuration Release -warnaserror
-        working-directory: board
-        env:
-          SLN: ${{ steps.board.outputs.sln }}
+  # --- Board (the WinUI 3 app in board/; docs/adr/0019-board-reimagined.md section 11) -----------------------------
+  # Gated on the `board` area with job-level `if:` (never workflow-level `paths:`). With no project under board/ yet,
+  # each job passes as a no-op with a log line (the board-dotnet action decides); with projects but no solution at the
+  # board/ root it fails. The NuGet cache is on for these PR checks only; the release and signing jobs (board-release.yml)
+  # must not pass `cache`. A third job, `Board screens (Windows)`, joins when the screen tests exist. The required
+  # check is `Board` below.
 
-  board-tests:
-    name: Board tests
-    needs: changes
-    if: needs.changes.outputs.board == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: board
-        uses: ./.github/actions/board-dotnet
-        with:
-          cache: ${{ github.event_name == 'pull_request' }}
-      # Test assemblies run in parallel by default. Shard with a matrix if the suite passes about 3 minutes.
-      - if: steps.board.outputs.sln != ''
-        run: dotnet test "$SLN" --configuration Release --logger trx --results-directory "$RUNNER_TEMP/board-trx"
-        working-directory: board
-        env:
-          SLN: ${{ steps.board.outputs.sln }}
-      - if: failure() && steps.board.outputs.sln != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: board-test-results
-          path: ${{ runner.temp }}/board-trx
-          retention-days: 7
-
-  # Cheap checks on Linux. `dotnet format whitespace --folder` reads the files and the .editorconfig without loading a
-  # project, so it works on a WinUI app. The analyser and style rules run in `Board build`.
-  board-lint:
-    name: Board lint
+  # Everything that does not need a Windows runner. EnableWindowsTargeting lets the Linux SDK restore and build the
+  # projects that target Windows. Style and analyser rules come from board/Directory.Build.props through the build.
+  board-linux:
+    name: Board (Linux)
     needs: changes
     if: needs.changes.outputs.board == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: board
-        uses: ./.github/actions/board-dotnet
-      - if: steps.board.outputs.sln != ''
-        run: dotnet format whitespace . --folder --verify-no-changes
-        working-directory: board
-
-  # Known-vulnerable packages (direct and transitive) and licences against board/licences-allowed.json. On Windows
-  # because the tool reads the restore output of the real WinUI projects.
-  board-supply-chain:
-    name: Board supply chain
-    needs: changes
-    if: needs.changes.outputs.board == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
+    timeout-minutes: 20
     env:
+      EnableWindowsTargeting: "true"
       NUGET_LICENSE_VERSION: 4.0.19
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -473,13 +408,34 @@ jobs:
         uses: ./.github/actions/board-dotnet
         with:
           cache: ${{ github.event_name == 'pull_request' }}
-      - if: steps.board.outputs.sln != ''
-        run: dotnet restore "$SLN"
+      # packages.lock.json is committed; a restore that would change it fails.
+      - name: Restore (locked)
+        if: steps.board.outputs.sln != ''
+        run: dotnet restore "$SLN" --locked-mode
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
+      - name: Format
+        if: steps.board.outputs.sln != ''
+        run: dotnet format "$LINUX_SLN" --verify-no-changes --no-restore
+        working-directory: board
+        env:
+          LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
+      - name: Build (warnings are errors)
+        if: steps.board.outputs.sln != ''
+        run: dotnet build "$LINUX_SLN" --configuration Release --no-restore -warnaserror
+        working-directory: board
+        env:
+          LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
+      - name: Tests
+        if: steps.board.outputs.sln != ''
+        run: dotnet test "$LINUX_SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        working-directory: board
+        env:
+          LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
       # `dotnet package list` exits 0 even when it finds a vulnerable package, so read its JSON: any package with a
       # `vulnerabilities` entry, or any `problems` entry (a vulnerability source that could not be reached), fails.
+      # NuGetAudit in the build (NU1901-NU1904 as errors) is the first source; this is the second.
       - name: Vulnerable packages (direct and transitive)
         if: steps.board.outputs.sln != ''
         working-directory: board
@@ -493,8 +449,12 @@ jobs:
           if [ "$hits" != 0 ] || [ "$problems" != 0 ]; then
             echo "::error::$hits vulnerable package(s), $problems problem(s) reading vulnerability data"; exit 1
           fi
-      # A pinned version of a NuGet dotnet tool (Apache-2.0). It reads the restore output and exits non-zero on a
-      # package whose licence is not in the allow-list.
+      # ADR 0019 11.4: board/licences.json is the allow-list (MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, OFL-1.1);
+      # anything else fails. The tool reads the restore output and exits non-zero on a disallowed licence.
+      # Exceptions by package id (-ignore, wildcards allowed), each a Microsoft licence text that is not an SPDX id:
+      #   Microsoft.WindowsAppSDK*          Windows App SDK and its sub-packages: Microsoft Software License Terms
+      #   Microsoft.Windows.SDK.BuildTools* Windows SDK build tools: Microsoft Software License Terms
+      # Add another only with the reason on the line above.
       - name: Licences (nuget-license)
         if: steps.board.outputs.sln != ''
         working-directory: board
@@ -504,27 +464,79 @@ jobs:
           DOTNET_ROLL_FORWARD: Major
         run: |
           dotnet tool install nuget-license --version "$NUGET_LICENSE_VERSION" --tool-path "$RUNNER_TEMP/tools"
-          "$RUNNER_TEMP/tools/nuget-license" -i "$SLN" --include-transitive -a licences-allowed.json
+          "$RUNNER_TEMP/tools/nuget-license" -i "$SLN" --include-transitive -a licences.json \
+            -ignore "Microsoft.WindowsAppSDK*;Microsoft.Windows.SDK.BuildTools*"
+      - if: failure() && steps.board.outputs.sln != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-linux-test-results
+          path: ${{ runner.temp }}/board-trx
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The whole solution on Windows: build with warnings as errors, then the Windows tests. The Native AOT publish,
+  # the unpackaged --self-test launch and the fake-Bureau tests are added here with the app (ADR 11.2).
+  board-windows:
+    name: Board (Windows)
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash # the runner's default on Windows is PowerShell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
+      - name: Restore (locked)
+        if: steps.board.outputs.sln != ''
+        run: dotnet restore "$SLN" --locked-mode
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+      - name: Build (warnings are errors)
+        if: steps.board.outputs.sln != ''
+        run: dotnet build "$SLN" --configuration Release --no-restore -warnaserror
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+      # Test assemblies run in parallel by default. Shard by assembly if the suite passes about 3 minutes.
+      - name: Tests
+        if: steps.board.outputs.sln != ''
+        run: dotnet test "$SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+      - if: failure() && steps.board.outputs.sln != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-windows-test-results
+          path: ${{ runner.temp }}/board-trx
+          retention-days: 7
+          if-no-files-found: ignore
 
   # The check to require. It passes only when Changed areas succeeded and every Board job succeeded or was skipped
   # (a PR that does not touch Board). Without the Changed areas test, a failed `changes` job would skip every Board
   # job, and a skipped job counts as passed.
   board:
     name: Board
-    needs: [changes, board-build, board-tests, board-lint, board-supply-chain]
+    needs: [changes, board-linux, board-windows]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
-          BUILD: ${{ needs.board-build.result }}
-          TESTS: ${{ needs.board-tests.result }}
-          LINT: ${{ needs.board-lint.result }}
-          SUPPLY: ${{ needs.board-supply-chain.result }}
+          LINUX: ${{ needs.board-linux.result }}
+          WINDOWS: ${{ needs.board-windows.result }}
         run: |
           test "$CHANGES" = success || { echo "::error::Changed areas: $CHANGES"; exit 1; }
-          for result in "$BUILD" "$TESTS" "$LINT" "$SUPPLY"; do
+          for result in "$LINUX" "$WINDOWS"; do
             case "$result" in
               success | skipped) ;;
               *) echo "::error::A Board job ended as $result"; exit 1 ;;

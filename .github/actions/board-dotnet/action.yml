@@ -1,18 +1,21 @@
 name: Set up .NET for Board
-description: Finds the solution in board/, and only if there is one installs the .NET SDK and (on request) restores the NuGet cache. No solution yet means every later step of the job is skipped and the job passes.
+description: Finds the solution in board/. With no project under board/ yet every later step is skipped and the job passes; with projects but no solution at the board/ root it fails. Otherwise installs the .NET SDK and, on request, a NuGet cache.
 
 inputs:
   cache:
     description: "'true' to cache ~/.nuget/packages. Pass it from PR check jobs only, never from a release or signing job (a cache a main-ref job can write must not reach a signed build)."
     default: "false"
   dotnet-version:
-    description: SDK band to install. Keep it in step with Board's TargetFramework (and board/global.json, once the app has one).
-    default: 10.0.x
+    description: SDK to install only when board/global.json does not exist yet (ADR 0019 fixes .NET 11; once the app has a global.json that file decides).
+    default: 11.0.x
 
 outputs:
   sln:
-    description: File name (inside board/) of the solution, or empty when board/ has none yet.
+    description: File name (inside board/) of the solution, or empty when there is no project yet.
     value: ${{ steps.find.outputs.sln }}
+  linux_sln:
+    description: Board.Linux.slnf when it exists, otherwise the solution. The projects that build and test on Linux.
+    value: ${{ steps.find.outputs.linux_sln }}
 
 runs:
   using: composite
@@ -20,10 +23,27 @@ runs:
     - id: find
       shell: bash
       run: |
+        # `|| true`: find fails when board/ is missing, and head closing the pipe early fails it under pipefail.
+        project=$(find board -name '*.csproj' -not -path '*/obj/*' 2>/dev/null | head -n 1 || true)
         sln=$(find board -maxdepth 1 \( -name '*.sln' -o -name '*.slnx' \) 2>/dev/null | head -n 1 || true)
-        echo "sln=${sln##*/}" >> "$GITHUB_OUTPUT"
-        if [ -z "$sln" ]; then echo "No solution file in board/ yet: nothing to check, passing."; else echo "Board solution: $sln"; fi
-    - if: steps.find.outputs.sln != ''
+        if [ -z "$project" ]; then
+          echo "No project under board/ yet: nothing to check, passing."
+          sln=
+        elif [ -z "$sln" ]; then
+          echo "::error::board/ has projects ($project) but no .sln or .slnx at its root, so nothing would be built. Add the solution file."
+          exit 1
+        else
+          echo "Board solution: $sln"
+        fi
+        sln=${sln##*/}
+        echo "sln=$sln" >> "$GITHUB_OUTPUT"
+        if [ -f board/Board.Linux.slnf ]; then echo "linux_sln=Board.Linux.slnf" >> "$GITHUB_OUTPUT"; else echo "linux_sln=$sln" >> "$GITHUB_OUTPUT"; fi
+        if [ -f board/global.json ]; then echo "global_json=true" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.find.outputs.sln != '' && steps.find.outputs.global_json == 'true'
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: board/global.json
+    - if: steps.find.outputs.sln != '' && steps.find.outputs.global_json != 'true'
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
         dotnet-version: ${{ inputs.dotnet-version }}
