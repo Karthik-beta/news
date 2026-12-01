@@ -100,7 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>The newest service log lines, oldest first.</summary>
     [ObservableProperty]
-    public partial IReadOnlyList<LogRow> Log { get; private set; }
+    public partial IReadOnlyList<ServiceLogRow> Log { get; private set; }
 
     /// <summary><c>system</c>, <c>light</c> or <c>dark</c>.</summary>
     [ObservableProperty]
@@ -390,7 +390,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         var data = reply.Data.Deserialize(SettingsJson.Default.ServiceLogData)
             ?? throw new InvalidDataException("The service sent an empty log.");
-        Log = data.Items.OrderBy(l => l.Seq).TakeLast(LogLines).Select(l => new LogRow(l, now, zone)).ToList();
+        Log = data.Items.OrderBy(l => l.Seq).TakeLast(LogLines).Select(l => new ServiceLogRow(l, now, zone)).ToList();
         LogNote = Log.Count == 0 ? "The service has logged nothing at info or above since it started." : "";
     }
 }

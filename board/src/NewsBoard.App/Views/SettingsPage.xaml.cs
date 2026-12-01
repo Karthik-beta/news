@@ -23,7 +23,7 @@ public sealed partial class NotifyRows : ObservableCollection<NotifyRow>;
 
 /// <summary>The log lines, likewise.</summary>
 [WinRT.GeneratedWinRTExposedType]
-public sealed partial class LogRows : ObservableCollection<LogRow>;
+public sealed partial class ServiceLogRows : ObservableCollection<ServiceLogRow>;
 
 /// <summary><c>ApplicationData.LocalSettings</c>: packaged runs only (unpackaged there is no ApplicationData).</summary>
 internal sealed class AppDataStore : ILocalStore
@@ -54,7 +54,7 @@ public sealed partial class SettingsPage
     public NotifyRows Notifications { get; } = new();
 
     /// <summary>The log lines, copied from the view model.</summary>
-    public LogRows Log { get; } = new();
+    public ServiceLogRows Log { get; } = new();
 
     /// <inheritdoc/>
     protected override void OnNavigatedTo(NavigationEventArgs e)

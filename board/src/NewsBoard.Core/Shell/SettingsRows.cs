@@ -313,9 +313,9 @@ public sealed class NotifyRow
 }
 
 /// <summary>One line of the service log as finished strings.</summary>
-public sealed class LogRow
+public sealed class ServiceLogRow
 {
-    internal LogRow(LogLine line, DateTimeOffset now, TimeZoneInfo zone)
+    internal ServiceLogRow(LogLine line, DateTimeOffset now, TimeZoneInfo zone)
     {
         Time = NewsFormat.Time(DateTimeOffset.Parse(line.At, CultureInfo.InvariantCulture), now, zone);
         Level = line.Level switch

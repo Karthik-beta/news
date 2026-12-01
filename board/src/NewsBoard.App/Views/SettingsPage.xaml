@@ -148,7 +148,7 @@
         <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="The last 30 lines at info and above, from the service's memory." TextWrapping="Wrap" />
         <ItemsControl ItemsSource="{x:Bind Log}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:LogRow">
+            <DataTemplate x:DataType="s:ServiceLogRow">
               <Border BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
                 <Grid>
                   <Grid.ColumnDefinitions>
