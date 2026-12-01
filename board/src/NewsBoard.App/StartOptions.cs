@@ -1,6 +1,7 @@
 #if FIXTURE
 using System.Globalization;
 #endif
+using NewsBoard.Core.Shell;
 
 namespace NewsBoard.Desktop;
 
@@ -34,6 +35,9 @@ public sealed class StartOptions
 
     /// <summary>Fixture only: write a PNG of the window here once the Desk has loaded, print the screen-switch time, exit.</summary>
     public string? ScreenshotPath { get; private init; }
+
+    /// <summary>Fixture only: the screen to screenshot, named by its link slug (<c>--screen runs</c>); the Desk by default.</summary>
+    public ScreenInfo ScreenshotScreen { get; private init; } = Screens.Of(Screen.Desk);
 
     /// <summary>A run driven by a script, not Karthik: no single-instance hand-off and no saved placement.</summary>
     public bool Automated => SelfTest || ScreenshotPath is not null;
@@ -69,9 +73,17 @@ public sealed class StartOptions
             }
         }
 
+        var screen = Screens.Of(Screen.Desk);
+        if (Value(args, "--screen") is { } slug)
+        {
+            screen = Screens.All.FirstOrDefault(s => s.Slug == slug)
+                ?? throw new ArgumentException("--screen takes a screen's slug: " + string.Join(", ", Screens.All.Select(s => s.Slug)) + ".", nameof(args));
+        }
+
         return new StartOptions
         {
             SelfTest = selfTest,
+            ScreenshotScreen = screen,
             PipeName = pipe ?? Platform.HotlinePipe.Name,
             IsFixture = pipe is not null,
             Theme = theme,

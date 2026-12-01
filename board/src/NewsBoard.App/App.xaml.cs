@@ -22,7 +22,10 @@ public partial class App : Application
         UnhandledException += (_, e) =>
         {
             e.Handled = true;
-            Fail(e.Exception);
+            if (_window?.CatchSelfTestFailure(e.Exception) != true)
+            {
+                Fail(e.Exception);
+            }
         };
         // Fixture only (the screenshot harness): the theme is fixed before any window exists.
         if (options.Theme is { } theme)

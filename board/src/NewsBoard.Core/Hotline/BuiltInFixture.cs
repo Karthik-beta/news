@@ -1,12 +1,13 @@
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace NewsBoard.Core.Hotline;
 
 /// <summary>
-/// The data <c>--self-test</c> renders its first screen from, in every configuration. It is not a pipe: nothing is
-/// opened and nothing is sent (ADR 0019 section 6.5). The Desk's reads answer with the first case of their contract
-/// fixture (contracts/hotline/fixtures, embedded), so the self-test renders a full inbox under Native AOT.
+/// The data <c>--self-test</c> renders every screen from, in every configuration. It is not a pipe: nothing is
+/// opened and nothing is sent (ADR 0019 section 6.5). Each screen's reads answer with the first case of their contract
+/// fixture (contracts/hotline/fixtures, embedded), so the self-test renders full screens under Native AOT.
 /// </summary>
 public sealed class BuiltInFixture : IHotline
 {
@@ -17,7 +18,16 @@ public sealed class BuiltInFixture : IHotline
         """u8.ToArray();
 
     // Read commands only: the self-test never sends a high-tier command.
-    private static readonly string[] Reads = ["status", "run.list", "run.presets", "credential.list", "usage.history"];
+    private static readonly string[] Reads =
+    [
+        "status", "run.list", "run.presets", "credential.list", "usage.history", "run.show", "service.log", "sources.list",
+        "docker.status", "eval.items", "standing.get", "home.list",
+    ];
+
+    private readonly ConcurrentQueue<string> _refused = new();
+
+    /// <summary>Each command asked for that has no built-in answer: a screen the self-test would show half empty.</summary>
+    public IReadOnlyCollection<string> Refused => _refused;
 
     /// <inheritdoc/>
     public async Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
@@ -29,6 +39,7 @@ public sealed class BuiltInFixture : IHotline
 
         if (!Reads.Contains(command, StringComparer.Ordinal))
         {
+            _refused.Enqueue(command);
             throw new InvalidOperationException("The self-test fixture answers reads only, not " + command + ".");
         }
 

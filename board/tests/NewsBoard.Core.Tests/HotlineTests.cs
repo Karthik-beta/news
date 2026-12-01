@@ -148,6 +148,34 @@ public sealed class HotlineTests
         Assert.NotEmpty(shell.Desk.Rows);
     }
 
+    // --self-test shows every screen from BuiltInFixture: each first load must find its reads there, with rows to draw.
+    [Fact]
+    public async Task TheSelfTestFixtureAnswersEveryScreensReads()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixture = new BuiltInFixture();
+        using var shell = new ShellViewModel(fixture, TimeProvider.System);
+        var runs = new RunsViewModel(fixture, shell.Guard, TimeProvider.System, () => shell.Zone, [], [], []);
+        await shell.RefreshAsync(ct);
+        await runs.RefreshAsync(ct);
+        await shell.Credentials.RefreshAsync(ct);
+        await shell.Sources.LoadAsync(ct);
+        await shell.Usage.LoadAsync(ct);
+        await shell.StartRun.LoadAsync(ct);
+        await shell.Labelling.LoadAsync(ct);
+        await shell.Settings.LoadAsync(ct);
+        await shell.HomeVersions.LoadAsync();
+        await shell.Docker.LoadAsync(ct);
+
+        Assert.Empty(fixture.Refused);
+        Assert.NotEmpty(runs.Runs);
+        Assert.NotEmpty(shell.Credentials.Rows);
+        Assert.NotEmpty(shell.Sources.Rows);
+        Assert.NotEmpty(shell.Usage.Bars);
+        Assert.NotEmpty(shell.StartRun.Rows);
+        Assert.NotEmpty(shell.Docker.Rows);
+    }
+
     [Fact]
     public async Task AnUnreachableServiceOpensTheBanner()
     {

@@ -1,10 +1,7 @@
-using System.Diagnostics;
-using System.Globalization;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
@@ -59,16 +56,12 @@ public sealed partial class MainWindow : Window
             }
         };
 
-#if FIXTURE
         var firstRefresh = Shell.RefreshAsync();
-#else
-        _ = Shell.RefreshAsync();
-#endif
         Go(Screen.Desk);
 
         if (options.SelfTest)
         {
-            ReportFirstFrame();
+            _ = SelfTestAsync(firstRefresh);
             return;
         }
 
@@ -80,7 +73,7 @@ public sealed partial class MainWindow : Window
 
         if (options.ScreenshotPath is { } screenshot)
         {
-            _ = CaptureAsync(firstRefresh, screenshot);
+            _ = CaptureAsync(firstRefresh, screenshot, options.ScreenshotScreen);
             return;
         }
 #endif
@@ -232,36 +225,5 @@ public sealed partial class MainWindow : Window
             presenter.PreferredMinimumWidth = (int)Math.Ceiling((double)resources["NewsBoardWindowMinWidth"] * scale);
             presenter.PreferredMinimumHeight = (int)Math.Ceiling((double)resources["NewsBoardWindowMinHeight"] * scale);
         }
-    }
-
-    // --self-test: check the Desk rendered from the built-in data with its inbox rows (under Native AOT, binding the
-    // rows is what needs their WinRT vtables), print the time from process start to the first frame, and exit. Opens
-    // no pipe (ADR 0019 section 6.5).
-    private void ReportFirstFrame()
-    {
-        const int FramesBeforeCheck = 5;
-        var frames = 0;
-        double ms = 0;
-        EventHandler<object>? onFrame = null;
-        onFrame = (_, _) =>
-        {
-            if (++frames == 1)
-            {
-                using var process = Process.GetCurrentProcess();
-                ms = (DateTime.Now - process.StartTime).TotalMilliseconds;
-            }
-
-            if (frames < FramesBeforeCheck)
-            {
-                return;
-            }
-
-            CompositionTarget.Rendering -= onFrame;
-            var ok = ContentFrame.Content is DeskPage && Shell.StatusWords == "Service up" && Shell.Desk.Rows.Count > 0;
-            Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"self-test first-frame-ms {ms:F0} desk {(ok ? "ok" : "missing")}"));
-            Console.Out.Flush();
-            Environment.Exit(ok ? 0 : 2);
-        };
-        CompositionTarget.Rendering += onFrame;
     }
 }

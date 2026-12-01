@@ -10,11 +10,18 @@
     <InternalsVisibleTo Include="NewsBoard.Core.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The self-test renders the Desk from the first case of each read's contract fixture (BuiltInFixture). -->
+    <!-- The self-test renders every screen from the first case of each read's contract fixture (BuiltInFixture). -->
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\status.json" LogicalName="fixtures.status.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\run.list.json" LogicalName="fixtures.run.list.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\recorded\run.presets.json" LogicalName="fixtures.run.presets.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\credential.list.json" LogicalName="fixtures.credential.list.json" />
     <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\usage.history.json" LogicalName="fixtures.usage.history.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\run.show.json" LogicalName="fixtures.run.show.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\service.log.json" LogicalName="fixtures.service.log.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\sources.list.json" LogicalName="fixtures.sources.list.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\docker.status.json" LogicalName="fixtures.docker.status.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\eval.items.json" LogicalName="fixtures.eval.items.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\recorded\standing.get.json" LogicalName="fixtures.standing.get.json" />
+    <EmbeddedResource Include="..\..\..\contracts\hotline\fixtures\home.list.json" LogicalName="fixtures.home.list.json" />
   </ItemGroup>
 </Project>
