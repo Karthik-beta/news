@@ -4,17 +4,18 @@ namespace NewsBoard.Core.Shell;
 
 /// <summary>
 /// Which commands the running service answers, from <c>service.ping</c>'s <c>commands</c> (ADR 0019 section 7.3).
-/// A feature is on only when every command it needs is listed. Until a service that lists its commands has
-/// answered, and for an old service that does not list them at all, every feature is assumed available.
+/// A feature is on only when every command it needs is listed. A service that sends no list (one built before
+/// the field) answers none of the newer commands, as the contract says. Until a ping has answered, nothing is
+/// known and every feature is assumed available.
 /// </summary>
 public sealed class ServiceFeatures : ObservableObject
 {
     private HashSet<string>? _commands;
 
-    /// <summary>Records the commands the service listed (null when it listed none) and tells the screens, with an empty property name.</summary>
+    /// <summary>Records the commands the service listed, an empty set when it sent none, and tells the screens, with an empty property name.</summary>
     public void Update(IReadOnlyList<string>? commands)
     {
-        _commands = commands is null ? null : new HashSet<string>(commands, StringComparer.Ordinal);
+        _commands = new HashSet<string>(commands ?? [], StringComparer.Ordinal);
         OnPropertyChanged(string.Empty);
     }
 

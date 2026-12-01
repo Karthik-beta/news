@@ -266,7 +266,7 @@ public sealed partial class SourcesViewModel : ObservableObject
         }
         catch (Exception e) when (IsServiceFailure(e))
         {
-            Refusal = e.Message;
+            Refusal = row.Name + ": " + e.Message;
         }
         finally
         {
@@ -284,7 +284,8 @@ public sealed partial class SourcesViewModel : ObservableObject
             return row.Name + " was probed a moment ago. Try again in " + NewsFormat.Whole(left) + (left == 1 ? " second." : " seconds.");
         }
 
-        return error.Text ?? error.Message;
+        // The screen has one refusal line for every row, so it names the source.
+        return row.Name + ": " + (error.Text ?? error.Message);
     }
 
     private async Task ReadAsync(CancellationToken cancellationToken)

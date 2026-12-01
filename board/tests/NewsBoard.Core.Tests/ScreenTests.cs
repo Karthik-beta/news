@@ -248,15 +248,15 @@ public sealed class ScreenTests
         // The source's own 429 has no retry_after_seconds: only its words.
         var (limited, _) = await LoadedSources("rate_limited");
         await limited.ProbeAsync(limited.Rows[1]);
-        Assert.Equal("HTTP 429 from data.sec.gov", limited.Refusal);
+        Assert.Equal("SEC EDGAR: HTTP 429 from data.sec.gov", limited.Refusal);
 
         var (disabled, _) = await LoadedSources("disabled");
         await disabled.ProbeAsync(disabled.Rows[0]);
-        Assert.Equal("source \"openalex\" is disabled", disabled.Refusal);
+        Assert.Equal("FRED: source \"openalex\" is disabled", disabled.Refusal);
 
         var (down, _) = await LoadedSources("service_not_up");
         await down.ProbeAsync(down.Rows[0]);
-        Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
+        Assert.Equal("FRED: The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
     }
 
     [Fact]
@@ -288,9 +288,10 @@ public sealed class ScreenTests
         Assert.True(vm.CanProbe);
         Assert.Equal("", vm.ProbeNote);
 
-        // An old service lists no commands at all: assumed available.
+        // An old service sends no list: it answers none of the newer commands.
         features.Update(null);
-        Assert.True(vm.CanProbe);
+        Assert.False(vm.CanProbe);
+        Assert.Equal("Probe is not available from this service.", vm.ProbeNote);
     }
 
     [Fact]
@@ -329,10 +330,11 @@ public sealed class ScreenTests
         Assert.False(fewer.Features.Has("home.list", "home.rollback"));
         Assert.True(fewer.Features.Has("home.rollback"));
 
-        // A service from before `commands` lists none: every feature is assumed available.
+        // A service from before `commands` sends no list: it answers none of the newer commands.
         using var old = new ShellViewModel(new FakeHotline(_ => EditedPing(data => data.Remove("commands"))), TimeProvider.System);
         await old.RefreshAsync(TestContext.Current.CancellationToken);
-        Assert.True(old.Features.Has("home.list", "sources.probe"));
+        Assert.False(old.Features.Has("home.list"));
+        Assert.False(old.Features.Has("sources.probe"));
 
         // A service that is not up yet has not said what it answers: the last list stands.
         using var starting = new ShellViewModel(new FakeHotline(_ => Reply("service.ping", "waiting_for_database")), TimeProvider.System);

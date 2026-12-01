@@ -245,6 +245,40 @@ public sealed class HomeDockerTests
     }
 
     [Fact]
+    public async Task NoRollBackIsOfferedWhileTheListIsBeingReadAndAChangedCommandListReloadsIt()
+    {
+        var hotline = new FakeHotline(_ => Reply("home.list", "three_newest"));
+        using var guard = new HTierGuard(TimeProvider.System);
+        var features = new ServiceFeatures();
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, features);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.False(vm.IsBusy);
+
+        // A reload with the reply still out: the old rows cannot be rolled back to.
+        var gate = hotline.HoldNext("home.list");
+        var reload = vm.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.Rows[1].CanAct(true, vm.IsBusy));
+        gate.SetResult(Reply("home.list", "three_newest"));
+        await reload;
+        Assert.False(vm.IsBusy);
+
+        // The first ping says the service has no home.list: the list is dropped for the note, without a request.
+        var sent = hotline.Sent.Count;
+        features.Update(["status"]);
+        Assert.Empty(vm.Rows);
+        Assert.True(vm.HasUnavailable);
+        Assert.Equal(sent, hotline.Sent.Count);
+
+        // A ping that changes nothing does not reload; one that restores both commands does.
+        features.Update(["status"]);
+        Assert.Equal(sent, hotline.Sent.Count);
+        features.Update(["home.list", "home.rollback"]);
+        Assert.Equal(sent + 1, hotline.Sent.Count);
+        Assert.False(vm.HasUnavailable);
+    }
+
+    [Fact]
     public async Task HomeVersionsSaysSoWhenNothingWasPublishedAndWhyWhenTheServiceRefuses()
     {
         using var guard = new HTierGuard(TimeProvider.System);

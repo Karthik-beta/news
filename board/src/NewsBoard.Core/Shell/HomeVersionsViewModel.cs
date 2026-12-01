@@ -84,6 +84,11 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
     private readonly Func<TimeZoneInfo> _zone;
     private readonly ServiceFeatures _features;
 
+    // Whether a list has been asked for, and whether the service had both commands then: a ping that changes the
+    // answer reloads the screen, so a list read before the first ping cannot keep the wrong state.
+    private bool _loaded;
+    private bool _gate;
+
     /// <summary>A screen that lists and rolls back through <paramref name="hotline"/>, with times in <paramref name="zone"/>'s zone.</summary>
     public HomeVersionsViewModel(IHotline hotline, HTierGuard guard, TimeProvider time, Func<TimeZoneInfo> zone, ServiceFeatures features)
     {
@@ -91,6 +96,13 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
         _time = time;
         _zone = zone;
         _features = features;
+        _features.PropertyChanged += (_, _) =>
+        {
+            if (_loaded && _features.Has(ListCommand, RollbackCommand) != _gate)
+            {
+                _ = LoadAsync();
+            }
+        };
         Guard = guard;
         Rows = [];
         Unavailable = "";
@@ -144,7 +156,9 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
         Refusal = "";
         EmptyText = "";
         Summary = "";
-        if (!_features.Has(ListCommand, RollbackCommand))
+        _loaded = true;
+        _gate = _features.Has(ListCommand, RollbackCommand);
+        if (!_gate)
         {
             Unavailable = "The list of home page curations is not available from this service, so there is nothing to roll back to.";
             SetRows([]);
@@ -152,6 +166,9 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
         }
 
         Unavailable = "";
+
+        // The earlier rows stay on screen while the reply is out, so no Roll back is offered until it arrives.
+        IsBusy = true;
         try
         {
             var args = JsonSerializer.SerializeToUtf8Bytes(new HomeListArgs(Limit), HomeDockerJson.Default.HomeListArgs);
@@ -175,6 +192,10 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
         {
             Refusal = e.Message;
             SetRows([]);
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
