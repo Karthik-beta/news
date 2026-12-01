@@ -419,6 +419,14 @@ export class PageDataResolver {
   }
 }
 
+/** Formulas whose result is a change, not a level or a share. */
+const CHANGE_FORMULAS: ReadonlySet<string> = new Set(["pct_change", "pp_change", "diff"]);
+
+/** True for a dv_ value that is a change (pct_change, pp_change, diff): shown signed or in words, never bare. */
+export function isChangeValue(v: Extract<ResolvedValue, { ok: true }>): boolean {
+  return v.derived !== null && CHANGE_FORMULAS.has(v.derived.formula);
+}
+
 /**
  * The house format for a resolved value: compact for key figures and prose ("$391.0bn", "2.4%"), or as reported
  * for citation popovers ("$391,035 million"). Goes through the shared formatters, which never convert.
