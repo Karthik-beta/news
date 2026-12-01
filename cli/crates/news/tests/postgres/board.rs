@@ -287,6 +287,74 @@ async fn board_starts_asks_for_changes_approves_and_cancels_runs_through_the_ser
     ticks.abort();
 }
 
+/// jsonb respells some numbers (`-0.0` comes back `0.0`, `1e16` as an integer), so a gate hashed from
+/// the producer's values could never be approved from what Board reads back.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn board_approves_a_gate_whose_figures_jsonb_respells() {
+    let f = Fixture::migrated().await;
+    let figures = Arc::new(Scripted(Box::new(|| {
+        StepOutcome::OpenGates(vec![GateOpen {
+            gate: "publish".into(),
+            subject: json!({"draft": 1}),
+            summary: json!({"text": "Figures", "change": -0.0, "total": 1e16, "share": 0.125}),
+            preview: Some(json!({"before": -0.0, "after": 2.5e16})),
+            whole_subject: true,
+        }])
+    })));
+    let handlers = Handlers::default()
+        .with("frontpage.candidates", done())
+        .with("frontpage.draft", done())
+        .with("frontpage.check", done())
+        .with("frontpage.preview", done())
+        .with("frontpage.review", figures)
+        .with("frontpage.publish", done());
+    let bus = Arc::new(Bus::default());
+    let emit_bus = bus.clone();
+    let chief = Chief::builder(f.pool.clone(), Arc::new(SystemClock))
+        .handlers(handlers)
+        .emit(Arc::new(move |topic, data| emit_bus.emit(topic, data)))
+        .build();
+    let state = Arc::new(news_service::State::default());
+    state.set(news_chief::board::ServiceState::Up);
+    let bureau = Arc::new(news_service::handlers::Bureau::new(
+        state,
+        bus,
+        Arc::new(news_service::log::LogRing::default()),
+    ));
+    bureau.set_core(Some(Arc::new(news_service::handlers::Core {
+        db: f.pool.clone(),
+        chief: chief.clone(),
+        policy: Arc::new(news_chief::AllowAll),
+        stopper: Arc::new(news_chief::NoStopper),
+    })));
+    let ticker = chief.clone();
+    let ticks = tokio::spawn(async move {
+        loop {
+            let _ = ticker.tick().await;
+            let _ = ticker.ensure_drivers().await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    let svc: Arc<dyn Service> = bureau.clone();
+    let mut b = board(&svc, Peer::board());
+    until(&mut b, "Board online with the presets", |b| {
+        b.can_act() && b.preset("frontpage").is_some()
+    })
+    .await;
+    b.forms.preset = "frontpage".into();
+    b.start_run("frontpage", None);
+    until(&mut b, "the gate", |b| open_gate(b).is_some()).await;
+    let gate = open_gate(&b).unwrap();
+    let short = gate["short_id"].as_str().unwrap().to_owned();
+    b.feedback = None;
+    b.answer_gate(&gate, "approve");
+    until(&mut b, "the answer", |b| b.feedback.is_some()).await;
+    assert!(b.feedback.as_ref().unwrap().ok, "{:?}", b.feedback);
+    run_is(&f, &short, "succeeded").await;
+    ticks.abort();
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn an_update_waits_for_the_safe_point_then_swaps_the_binary_and_asks_for_a_restart() {
