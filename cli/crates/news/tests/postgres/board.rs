@@ -262,7 +262,7 @@ async fn board_starts_asks_for_changes_approves_and_cancels_runs_through_the_ser
     let mut terminal = board(
         &svc,
         Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         },
     );

@@ -369,6 +369,9 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
         ServiceCmd::Stage { path, elevated } => {
             Ok(Reply::new(news_service::install::stage(&path, elevated)?))
         }
+        ServiceCmd::TrustBoard { rotate } => {
+            Ok(Reply::new(news_service::trust::trust_board(rotate)?))
+        }
         ServiceCmd::Start => Ok(Reply::new(news_service::install::start()?)),
         ServiceCmd::Stop => Ok(Reply::new(news_service::install::stop()?)),
         ServiceCmd::Status => Ok(Reply::new(news_service::install::status()?)),

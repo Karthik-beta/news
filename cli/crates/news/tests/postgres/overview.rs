@@ -30,7 +30,7 @@ async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) 
         stopper: Arc::new(news_chief::NoStopper),
     })));
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
     let svc: Arc<dyn Service> = bureau;

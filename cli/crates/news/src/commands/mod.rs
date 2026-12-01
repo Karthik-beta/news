@@ -138,6 +138,7 @@ pub const BUILT: &[&str] = &[
     "service.install",
     "service.uninstall",
     "service.stage",
+    "service.trust-board",
     "service.start",
     "service.stop",
     "service.status",

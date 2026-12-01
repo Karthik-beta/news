@@ -453,7 +453,7 @@ async fn home_rollback_is_accepted_only_from_board() {
         }
     };
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
     // A terminal, a script or an AI job is refused as `gated`, and the refusal is logged.
