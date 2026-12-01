@@ -2,7 +2,7 @@
 title: "SourceCard: default"
 fly_title: "Component fixture"
 summary: "The SourceCard component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.2"
+generator: "news-renderer 1.2.3"
 ---
 
 Component fixture

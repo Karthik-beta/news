@@ -154,8 +154,22 @@ describe("withScale", () => {
     expect(withScale("Net sales, US$ bn", 9)).toBe("Net sales, US$ bn");
     expect(withScale("GDP, trillions of US$", 12)).toBe("GDP, trillions of US$");
     expect(withScale("Payrolls, thousands", 3)).toBe("Payrolls, thousands");
-    // Another scale's word does not count.
-    expect(withScale("Net sales, US$ bn", 12)).toBe("Net sales, US$ bn, trillions");
+  });
+  it("replaces another scale's word with the one the labels are shown in, in the same form", () => {
+    // The labels are rescaled to trn, so a subtitle saying "bn" or "m" would disagree with them.
+    expect(withScale("Net sales, US$ bn", 12)).toBe("Net sales, US$ trn");
+    expect(withScale("Synthetic amounts, 2024, US$ m", 12)).toBe("Synthetic amounts, 2024, US$ trn");
+    expect(withScale("GDP, current US$ trillions", 6)).toBe("GDP, current US$ millions");
+    expect(withScale("Millions of US$, 2024", 9)).toBe("Billions of US$, 2024");
+    expect(withScale("Payrolls, thousand jobs", 6)).toBe("Payrolls, million jobs");
+    // A bare abbreviation with no currency may be a unit ("m" for metres): left alone, the scale appended.
+    expect(withScale("Payrolls, k", 6)).toBe("Payrolls, k, millions");
+    expect(withScale("Payrolls, k", 3)).toBe("Payrolls, k");
+    expect(withScale("Net sales, US$ bn", 3)).toBe("Net sales, US$ thousands");
+    // Only whole scale words: "bank" and "km" are left alone.
+    expect(withScale("Bank lending, km of road", 9)).toBe("Bank lending, km of road, billions");
+    // Exponent 0 (percentages, values under a thousand) is never touched.
+    expect(withScale("Net sales, US$ bn", 0)).toBe("Net sales, US$ bn");
   });
 });
 

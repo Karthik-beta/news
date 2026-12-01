@@ -64,6 +64,7 @@ Shared conventions: type styles from [typography.md](typography.md), spacing ste
   - Label: Fira 13.5, ink-2 ("Net sales").
   - Value: `type.figure`, ink, lining figures ("$391.0bn"), with a dotted 1px `ink-3` underline that shows it can be tapped for its source.
   - Change: Fira 13, ink-2, in words ("Up 2.0% on fiscal 2023"). Never coloured.
+  - A value that is itself a change (a `dv_` `pct_change`, `pp_change` or `diff`) is a signed figure ("+0.1%", "−3.4%"), its sign taken from the value by code. Ink, like every figure.
 - One source line under the whole row.
 - Clicking or tapping a value (or Enter or Space on it) opens a **citation popover**.
 - Variant `KeyFigure` with sparkline: the sparkline (120×36) sits to the right of the value.

@@ -62,7 +62,7 @@
   "path": "/2026/11/macro-us-cpi-2026-10",
   "published_at": "2026-11-16T12:00:00Z",
   "region": "north-america",
-  "renderer_version": "1.2.2",
+  "renderer_version": "1.2.3",
   "schema": "meta.v1",
   "summary": "The index for all urban consumers was {dp_aq2jyfyjggh77dlr} in {pd_2026_10}, up {dv_bszudzy4cykpigag} on {pd_2026_09}. Inflation is the rate at which that index changes.",
   "tags": [

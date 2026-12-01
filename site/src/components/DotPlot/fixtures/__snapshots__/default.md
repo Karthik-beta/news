@@ -2,7 +2,7 @@
 title: "DotPlot: default"
 fly_title: "Component fixture"
 summary: "The DotPlot component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.2"
+generator: "news-renderer 1.2.3"
 ---
 
 Component fixture

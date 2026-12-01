@@ -130,19 +130,77 @@ export function displayExponent(values: readonly string[], measure: Measure): nu
 /**
  * The subtitle with the scale bare labels are written in ("…, trillions" when 30.8trn shows as "30.8"), so the chart
  * states it by code (content-style.md: the unit appears once, in the subtitle). Unchanged for exponent 0.
+ * Only the unit's own scale word is ever replaced, in the same form ("US$ m" → "US$ trn", "Millions of US$" →
+ * "Billions of US$"): an abbreviation right after a currency ("US$ m", "€bn", "KES m"), else the subtitle's only
+ * long scale word ("million m²"). Anything else is the writer's ("10-K", "M&A", "Thousand Oaks", a bare "m" that
+ * may be metres): it is left alone and the scale is appended, so the subtitle and the labels always agree.
  */
 export function withScale(subtitle: string, exponent: number): string {
   const scale = (Object.keys(SCALE_EXPONENT) as Scale[]).find((s) => s !== "units" && SCALE_EXPONENT[s] === exponent);
-  // A subtitle that already names the scale ("US$ bn", "trillions of dollars") keeps its own words.
-  return scale && !SCALE_WORDS[scale].test(subtitle) ? `${subtitle}, ${scale}` : subtitle;
+  if (!scale) return subtitle;
+  const unit = unitScaleWord(subtitle);
+  if (unit) {
+    const named = scaleWord(unit.word) as NonNullable<ReturnType<typeof scaleWord>>;
+    if (named.scale === scale) return subtitle;
+    const end = unit.index + unit.word.length;
+    return `${subtitle.slice(0, unit.index)}${replacement(unit.word, named, scale)}${subtitle.slice(end)}`;
+  }
+  // No unit word to replace: a scale already named anywhere (a bare "bn", one of two long words) is left as written.
+  const words = [...subtitle.matchAll(LONG_WORD), ...subtitle.matchAll(BARE_ABBREVIATION)];
+  return words.some((m) => scaleWord(m[0])?.scale === scale) ? subtitle : `${subtitle}, ${scale}`;
 }
 
-const SCALE_WORDS: Record<Scale, RegExp> = {
-  units: /$^/,
-  thousands: /\bthousands?\b|\bk\b/i,
-  millions: /\bmillions?\b|\bmn?\b/i,
-  billions: /\bbillions?\b|\bbn\b/i,
-  trillions: /\btrillions?\b|\btrn\b/i,
+/** A currency (US$, $, €, £, ¥, ₹, ₩ or a three-letter code) and the word right after it ("US$ m", "€bn"). */
+const CURRENCY_WORD = /(?:\b[A-Z]{3}(?![A-Za-z])|(?:\b[A-Z]{1,2})?\$|[€£¥₹₩])\s?([A-Za-z]+)(?![\w&²³-])/g;
+/** A long scale word, whole ("Millionth" and "Billionaires" are not). */
+const LONG_WORD = /\b(?:thousand|million|billion|trillion)s?\b/gi;
+/** A lower-case abbreviation standing alone (not "km", "10-K", "M&A", "m²"). */
+const BARE_ABBREVIATION = /(?<![\w&-])(?:k|mn?|bn|trn)(?![\w&²³-])/g;
+
+/** The unit's scale word and where it starts, or null when there is none or it is ambiguous. */
+function unitScaleWord(subtitle: string): { index: number; word: string } | null {
+  for (const m of subtitle.matchAll(CURRENCY_WORD)) {
+    const word = m[1] as string;
+    if (scaleWord(word)) return { index: (m.index ?? 0) + m[0].length - word.length, word };
+  }
+  const long = [...subtitle.matchAll(LONG_WORD)];
+  // shortcut: a lone long word is taken as the unit's ("a thousand staff" with no currency would be replaced too);
+  // tie it to "of <unit>" or the unit position if a real subtitle shows that.
+  return long.length === 1 ? { index: long[0]?.index ?? 0, word: long[0]?.[0] as string } : null;
+}
+
+const ABBREVIATION_SCALE: Record<string, Scale> = {
+  k: "thousands",
+  m: "millions",
+  mn: "millions",
+  bn: "billions",
+  trn: "trillions",
+};
+
+/** The scale a word names, and whether it is the long form (with its plural "s"). */
+function scaleWord(word: string): { scale: Scale; long: boolean; plural: string } | null {
+  const w = word.toLowerCase();
+  const abbreviated = ABBREVIATION_SCALE[w];
+  if (abbreviated) return { scale: abbreviated, long: false, plural: "" };
+  const m = /^(thousand|million|billion|trillion)(s?)$/.exec(w);
+  return m ? { scale: `${m[1]}s` as Scale, long: true, plural: m[2] as string } : null;
+}
+
+/** The shown scale in the replaced word's form: an abbreviation in lower case, a long word in its case pattern. */
+function replacement(word: string, named: { long: boolean; plural: string }, scale: Scale): string {
+  if (!named.long) return SCALE_ABBREVIATION[scale];
+  const text = `${scale.slice(0, -1)}${named.plural}`;
+  if (word === word.toUpperCase()) return text.toUpperCase();
+  return word[0] === word[0]?.toUpperCase() ? `${text[0]?.toUpperCase()}${text.slice(1)}` : text;
+}
+
+/** content-style.md, "Numbers": m, bn, trn; thousands has no abbreviation. */
+const SCALE_ABBREVIATION: Record<Scale, string> = {
+  units: "",
+  thousands: "thousands",
+  millions: "m",
+  billions: "bn",
+  trillions: "trn",
 };
 
 /** withScale for a chart of series on one axis: the exponent of all their values, in the first series' measure. */

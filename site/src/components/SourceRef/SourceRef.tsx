@@ -16,10 +16,12 @@ export interface SourceRefProps {
   style?: ValueStyle;
   /** True when a nearby subtitle names the currency (allows ¥ for yen and yuan). */
   currencyNamed?: boolean;
+  /** The figure as shown, when the caller writes it another way (a key figure's signed change). */
+  shown?: string;
   className?: string;
 }
 
-export function SourceRef({ dataRef, style = "compact", currencyNamed, className }: SourceRefProps) {
+export function SourceRef({ dataRef, style = "compact", currencyNamed, shown, className }: SourceRefProps) {
   const data = usePageData();
   const id = `cite-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const value = data.value(dataRef);
@@ -34,7 +36,7 @@ export function SourceRef({ dataRef, style = "compact", currencyNamed, className
     <SourcePopover
       id={id}
       value={value}
-      shown={formatValue(value, style, { currencyNamed })}
+      shown={shown ?? formatValue(value, style, { currencyNamed })}
       triggerClassName={`source-ref${className ? ` ${className}` : ""}`}
       currencyNamed={currencyNamed}
     />

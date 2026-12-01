@@ -91,3 +91,33 @@ tree are asserted instead, and axe runs in both themes on every screen run.
 
 ☑ Every area and every screen above is passed or has an accepted exception.
 Signed: Opus 5.5 component tester, 18 November 2026
+
+## Re-test: a key figure whose value is a change shows a signed figure (PR #131, 1 December 2026)
+
+Tester: Opus 5.5 component tester (did not build #131) · Commit tested: `1b8aebc` (`phase-4/site/scale-and-keyfigure`).
+The change: `change.ts` `figureText` writes a `dv_` `pct_change`, `pp_change` or `diff` as a signed figure ("+0.1%",
+"−1.9 points", "+$5.6bn"), its sign from the value; `SourceRef` takes an optional `shown`; the Markdown uses the same
+function. Builder's decision kept: a signed figure, not "Up 0.1%". content-style.md "Change words" gives words or a
+signed figure, and components.md now says which a key figure's value uses; the change line under it stays in words. No
+contradiction with the documents.
+
+| Area | Result | Tests (`site/tests/unit/scale-keyfigure.tester.test.ts`, `site/tests/e2e/components/scale-keyfigure.tester.spec.ts`) |
+|---|---|---|
+| Data, Formatting | ☑ pass | Up, down, points (singular "1 point"), basis points, money diff up and down, ≥ 1e12 ("+$1.3trn"), 0.0004% with its digits, counts, €, ₹. Zero, "0", "0.0", "−0.0" and "−0" show no sign ("0.0%", "0 points"): a signed zero would claim a direction, and content-style.md has no signed zero. The size is exactly `formatValue`'s; only the sign is added. `share`, `dp_` levels and negative levels are unchanged |
+| Server rendering, HTML = Markdown | ☑ pass | Every KeyFigure and KeyFigures fixture and all seven fixture pages: the figure in HTML equals the one in index.md. No script: KeyFigure is still static |
+| Design system | ☑ pass | No brand, highlight or inline colour in any key figure; computed colour equals `--color-ink` in both themes on every screen; the change line stays in words, ink-2 |
+| Accessibility | ☑ pass | axe on `.key-figure` (WCAG 2.2 AA) every screen, both themes, three engines, forced colours. Accessible name is the shown text ("+0.1%", "−7.7%", U+2212, never a hyphen); the popover is named "Source for +0.1%". Screen readers: not checked by hand (none on this machine), so whether each reader announces "+" and U+2212 at its default punctuation level is unverified; the text they receive is asserted instead |
+| Interaction | ☑ pass | Popover opens on click and Enter, closes on Escape, for every signed figure |
+| Content edge cases, Zoom | ☑ pass | The sign never parts from its first digit (`overflow-wrap: anywhere` could do it), at 100% and 200% text, 320 to 1920; nothing clipped, no sideways scroll, no text under 12px |
+| Themes, print, forced colours | ☑ pass | Light and dark (system), print, forced colours light and dark |
+| Cross-browser | see Runs | |
+
+Issues found:
+
+| # | Area / screen | Problem | Expected, failing test |
+|---|---|---|---|
+| KF-1 (minor) | Interaction, all screens | A rise's popover value line says "2.0%" under a trigger "+2.0%" ("Source for +2.0%"); a fall says "−7.7%" in both. `SourcePopover.tsx:57` writes the as-reported value, which has no plus | The popover repeats the sign for a change (pass `shown`'s sign through, or `formatSigned` the exact value for a change formula). `it.fails("KF-1: …")` in the unit file |
+
+Runs: see the ChartFigure re-test of the same date for the shared run counts.
+
+Signed: Opus 5.5 component tester (#131), 1 December 2026. KeyFigure passes; KF-1 is minor and not blocking.
