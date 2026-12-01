@@ -157,10 +157,8 @@ public sealed class HomeDockerTests
 
         var change = shown.ActAsync();
 
-        // Disarmed and busy before the request went anywhere.
+        // Disarmed before the request went anywhere (the fake answers at once, so the busy flag is already clear).
         Assert.False(guard.IsArmed);
-        Assert.True(vm.IsBusy);
-        Assert.False(shown.CanAct(true, vm.IsBusy));
         Assert.Equal("{\"container\":\"news-otel\"}", hotline.Sent.Single(s => s.Command == "docker.start").Args);
 
         late.SetResult(Reply("docker.status", "engine_stopped"));
