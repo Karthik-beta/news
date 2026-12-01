@@ -31,6 +31,19 @@ updates:
       cargo:
         patterns: ["*"]
 
+  # The WinUI Board app. Until board/ has a solution or project file, Dependabot reports "no dependency files found"
+  # for this entry; that stops once the app lands. The nuget-license tool version in ci.yml is not covered.
+  - package-ecosystem: nuget
+    directory: /board
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 5
+    groups:
+      nuget:
+        patterns: ["*"]
+
   # Bun workspaces: the root bun.lock covers site, workers/*, and pipeline.
   - package-ecosystem: bun
     directory: /

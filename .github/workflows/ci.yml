@@ -4,7 +4,7 @@
 #                  Rust PostgreSQL (pgvector); Dependencies (cargo deny)
 #   validate.yml:  Workflows (actionlint); Config and skills (parse, frontmatter)
 # Renaming any of them makes its required check wait forever and blocks every merge. The full browser matrix is in
-# nightly.yml.
+# nightly.yml. The Board jobs (the WinUI app in board/) end in the aggregator `Board`, which is not required yet.
 #
 # Actions are pinned to full commit SHAs, with the release in a comment; Dependabot updates both. Every checkout
 # sets persist-credentials: false, so no later step can push with the job's token.
@@ -27,9 +27,10 @@ concurrency:
 jobs:
   # Which parts of the repo a PR touches; a push to main runs everything. A skipped job counts as passed for a
   # required check, so the skipped ones never block a merge. Docs are docs/ and Markdown files at the root.
-  #   rust: anything but docs and workers/ (news-fixer's fixture test renders through the site, so site/ counts)
-  #   rust_native: anything but docs, site/ and workers/ (Windows and PostgreSQL jobs, cargo deny)
-  #   web: anything but docs and cli/ (site and Workers jobs)
+  #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts)
+  #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
+  #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
+  #   board: some file in board/, contracts/hotline/, design/tokens/ or this workflow (the WinUI Board jobs)
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -38,6 +39,7 @@ jobs:
       rust: ${{ steps.areas.outputs.rust }}
       rust_native: ${{ steps.areas.outputs.rust_native }}
       web: ${{ steps.areas.outputs.web }}
+      board: ${{ steps.areas.outputs.board }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,17 +52,20 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then
-            { echo rust=true; echo rust_native=true; echo web=true; } >> "$GITHUB_OUTPUT"; exit 0
+            { echo rust=true; echo rust_native=true; echo web=true; echo board=true; } >> "$GITHUB_OUTPUT"; exit 0
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
           echo "$files"
           # true when some changed file is outside the pattern
           any() { if echo "$files" | grep -Evq "$1"; then echo true; else echo false; fi; }
+          # true when some changed file matches the pattern
+          has() { if echo "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
           docs='^docs/|^[^/]+\.md$'
           {
-            echo "rust=$(any "$docs|^workers/")"
-            echo "rust_native=$(any "$docs|^workers/|^site/")"
-            echo "web=$(any "$docs|^cli/")"
+            echo "rust=$(any "$docs|^workers/|^board/")"
+            echo "rust_native=$(any "$docs|^workers/|^site/|^board/")"
+            echo "web=$(any "$docs|^cli/|^board/|^contracts/hotline/")"
+            echo "board=$(has '^board/|^contracts/hotline/|^design/tokens/|^\.github/workflows/ci\.yml$')"
           } | tee -a "$GITHUB_OUTPUT"
 
   js:
@@ -369,3 +374,159 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # --- Board (the WinUI 3 app in board/) ---------------------------------------------------------------------------
+  # Gated on the `board` area with job-level `if:` (never workflow-level `paths:`). Each job passes as a no-op, with a
+  # log line, until board/ has a solution file (the board-dotnet action finds it). The NuGet cache is on for these PR
+  # checks only; the release and signing jobs added later must not pass `cache`. The required check is `Board` below.
+  board-build:
+    name: Board build
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash # the runner's default on Windows is PowerShell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
+      # Warnings are errors. Style and analyser rules (EnforceCodeStyleInBuild, AnalysisMode) are set in board/'s
+      # Directory.Build.props and enforced here: a WinUI project does not load for `dotnet format` off Windows.
+      - if: steps.board.outputs.sln != ''
+        run: dotnet build "$SLN" --configuration Release -warnaserror
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+
+  board-tests:
+    name: Board tests
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
+      # Test assemblies run in parallel by default. Shard with a matrix if the suite passes about 3 minutes.
+      - if: steps.board.outputs.sln != ''
+        run: dotnet test "$SLN" --configuration Release --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+      - if: failure() && steps.board.outputs.sln != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-test-results
+          path: ${{ runner.temp }}/board-trx
+          retention-days: 7
+
+  # Cheap checks on Linux. `dotnet format whitespace --folder` reads the files and the .editorconfig without loading a
+  # project, so it works on a WinUI app. The analyser and style rules run in `Board build`.
+  board-lint:
+    name: Board lint
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+      - if: steps.board.outputs.sln != ''
+        run: dotnet format whitespace . --folder --verify-no-changes
+        working-directory: board
+
+  # Known-vulnerable packages (direct and transitive) and licences against board/licences-allowed.json. On Windows
+  # because the tool reads the restore output of the real WinUI projects.
+  board-supply-chain:
+    name: Board supply chain
+    needs: changes
+    if: needs.changes.outputs.board == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      NUGET_LICENSE_VERSION: 4.0.19
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: board
+        uses: ./.github/actions/board-dotnet
+        with:
+          cache: ${{ github.event_name == 'pull_request' }}
+      - if: steps.board.outputs.sln != ''
+        run: dotnet restore "$SLN"
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+      # `dotnet package list` exits 0 even when it finds a vulnerable package, so read its JSON: any package with a
+      # `vulnerabilities` entry, or any `problems` entry (a vulnerability source that could not be reached), fails.
+      - name: Vulnerable packages (direct and transitive)
+        if: steps.board.outputs.sln != ''
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+        run: |
+          dotnet package list --project "$SLN" --vulnerable --include-transitive --format json > "$RUNNER_TEMP/vulnerable.json"
+          jq . "$RUNNER_TEMP/vulnerable.json"
+          hits=$(jq '[.. | objects | select(has("vulnerabilities"))] | length' "$RUNNER_TEMP/vulnerable.json")
+          problems=$(jq '(.problems // []) | length' "$RUNNER_TEMP/vulnerable.json")
+          if [ "$hits" != 0 ] || [ "$problems" != 0 ]; then
+            echo "::error::$hits vulnerable package(s), $problems problem(s) reading vulnerability data"; exit 1
+          fi
+      # A pinned version of a NuGet dotnet tool (Apache-2.0). It reads the restore output and exits non-zero on a
+      # package whose licence is not in the allow-list.
+      - name: Licences (nuget-license)
+        if: steps.board.outputs.sln != ''
+        working-directory: board
+        env:
+          SLN: ${{ steps.board.outputs.sln }}
+          # The tool may be built for an older runtime than the SDK installed above.
+          DOTNET_ROLL_FORWARD: Major
+        run: |
+          dotnet tool install nuget-license --version "$NUGET_LICENSE_VERSION" --tool-path "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/nuget-license" -i "$SLN" --include-transitive -a licences-allowed.json
+
+  # The check to require. It passes only when Changed areas succeeded and every Board job succeeded or was skipped
+  # (a PR that does not touch Board). Without the Changed areas test, a failed `changes` job would skip every Board
+  # job, and a skipped job counts as passed.
+  board:
+    name: Board
+    needs: [changes, board-build, board-tests, board-lint, board-supply-chain]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.board-build.result }}
+          TESTS: ${{ needs.board-tests.result }}
+          LINT: ${{ needs.board-lint.result }}
+          SUPPLY: ${{ needs.board-supply-chain.result }}
+        run: |
+          test "$CHANGES" = success || { echo "::error::Changed areas: $CHANGES"; exit 1; }
+          for result in "$BUILD" "$TESTS" "$LINT" "$SUPPLY"; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "::error::A Board job ended as $result"; exit 1 ;;
+            esac
+          done

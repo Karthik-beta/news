@@ -398,10 +398,7 @@ pub async fn h_command(
         }
         "home.rollback" => {
             let version = args["version"].as_i64().unwrap_or(0) as i32;
-            let origin = std::env::var(news_press::api::ORIGIN_VAR).map_err(|_| {
-                NewsError::precondition(format!("{} is not set", news_press::api::ORIGIN_VAR))
-                    .with_hint("the write API's origin, for example https://api.news.karthik.nz")
-            })?;
+            let origin = news_press::api::origin()?;
             let api = news_home::api::HttpWriteApi::new(&origin)?;
             let out = news_home::rollback::rollback(
                 &core.db,
