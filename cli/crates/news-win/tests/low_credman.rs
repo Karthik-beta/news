@@ -236,52 +236,6 @@ fn probe_dpapi(secret: &str) -> Probe {
     r
 }
 
-/// (b) The credential files under the profile, read and DPAPI-decrypted. A credential file is a 12-byte
-/// header and then a DPAPI blob, so the blob is tried at offset 12 and, failing that, at 0.
-fn probe_dpapi(secret: &str) -> Probe {
-    let mut r = Probe::new();
-    for (label, var) in [("appdata", "APPDATA"), ("localappdata", "LOCALAPPDATA")] {
-        let Some(base) = std::env::var_os(var) else {
-            r.push((format!("b_{label}"), format!("%{var}% is not set")));
-            continue;
-        };
-        let dir = PathBuf::from(base).join("Microsoft").join("Credentials");
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(rd) => rd.flatten().collect::<Vec<_>>(),
-            Err(e) => {
-                r.push((format!("b_{label}"), format!("cannot list {dir:?}: {e}")));
-                continue;
-            }
-        };
-        let (mut read, mut denied, mut decrypted, mut found) = (0, 0, 0, false);
-        for e in &entries {
-            match std::fs::read(e.path()) {
-                Ok(bytes) => {
-                    read += 1;
-                    let plain = [12, 0]
-                        .into_iter()
-                        .filter(|&o| o <= bytes.len())
-                        .find_map(|o| unprotect(&bytes[o..]));
-                    if let Some(p) = plain {
-                        decrypted += 1;
-                        found |= contains(&p, secret);
-                    }
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => denied += 1,
-                Err(_) => {}
-            }
-        }
-        r.push((
-            format!("b_{label}"),
-            format!(
-                "{} files, read {read}, access denied {denied}, decrypted {decrypted}, sentinel secret found: {found}",
-                entries.len()
-            ),
-        ));
-    }
-    r
-}
-
 /// (c) What the child sees of the parent: secret-named variables in its own environment, and whether it
 /// can open the parent for reading and read a marker the parent planted in its memory.
 fn probe_parent(pid: u32, addr: usize, marker: &str) -> Probe {
