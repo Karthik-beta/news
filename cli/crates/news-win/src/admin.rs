@@ -1068,13 +1068,9 @@ mod tests {
         let bytes = std::fs::read(&lnk).unwrap();
         // A shell link starts with its header size, 0x4C, and holds the argument as UTF-16.
         assert_eq!(bytes[0], 0x4C);
-        let units: Vec<u16> = bytes
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|c| u16::from_le_bytes(*c))
-            .collect();
-        assert!(String::from_utf16_lossy(&units).contains("board"));
+        // At any byte offset: the string need not start on an even one.
+        let board: Vec<u8> = "board".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(bytes.windows(board.len()).any(|w| w == board));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
