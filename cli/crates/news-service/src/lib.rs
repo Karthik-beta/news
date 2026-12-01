@@ -7,6 +7,9 @@
 //! drivers, terminates every process in the root job, cancels and awaits every worker task) before it
 //! tries again.
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod contract;
 pub mod docker;
 pub mod handlers;
 pub mod host;

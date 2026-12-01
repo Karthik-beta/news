@@ -1015,9 +1015,14 @@ pub async fn status(
     facts.dead_since_salvage = dead.iter().map(|d| d.1).sum();
     let by_class: Map<String, Value> = dead.iter().map(|(c, n)| (c.clone(), json!(n))).collect();
     let failed: Vec<Value> = sqlx::query(
-        "select run_id, short_id, preset, status, finished_at, summary ->> 'reason' as reason from runs
-          where status in ('failed', 'skipped') and finished_at > $1 - interval '7 days'
-          order by finished_at desc limit 20",
+        "select r.run_id, r.short_id, r.preset, r.status, r.finished_at, r.summary ->> 'reason' as reason,
+                s.short_id as next_ok, s.finished_at as next_ok_at
+           from runs r
+           left join lateral (select short_id, finished_at from runs
+                               where preset = r.preset and status = 'succeeded' and finished_at > r.finished_at
+                               order by finished_at desc limit 1) s on true
+          where r.status in ('failed', 'skipped') and r.finished_at > $1 - interval '7 days'
+          order by r.finished_at desc limit 20",
     )
     .bind(now)
     .fetch_all(&mut *conn)
@@ -1027,7 +1032,9 @@ pub async fn status(
     .map(|r| {
         json!({"run_id": r.get::<Uuid, _>("run_id"), "short_id": r.get::<String, _>("short_id"),
                "preset": r.get::<String, _>("preset"), "status": r.get::<String, _>("status"),
-               "finished_at": r.get::<DateTime<Utc>, _>("finished_at"), "reason": r.get::<Option<String>, _>("reason")})
+               "finished_at": r.get::<DateTime<Utc>, _>("finished_at"), "reason": r.get::<Option<String>, _>("reason"),
+               "superseded_by": r.get::<Option<String>, _>("next_ok")
+                   .map(|run| json!({"run": run, "finished_at": r.get::<DateTime<Utc>, _>("next_ok_at")}))})
     })
     .collect();
     let refused: Vec<Value> = sqlx::query(

@@ -1,0 +1,108 @@
+{
+  "cmd": "subscribe",
+  "cases": [
+    {
+      "name": "all_topics",
+      "note": "After this reply the connection carries event frames only (see events.json); the client sends nothing more.",
+      "request": {
+        "v": 1,
+        "id": "b-sub",
+        "cmd": "subscribe",
+        "args": {
+          "topics": ["run", "gate", "lineup", "schedule", "usage", "standing", "service"]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-sub",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "topics": ["run", "gate", "lineup", "schedule", "usage", "standing", "service"],
+            "seq": 412
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_topics",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-sub",
+        "cmd": "subscribe",
+        "args": {
+          "topics": []
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-sub",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "subscribe: invalid args: [] has fewer than 1 item at /topics",
+            "retryable": false,
+            "details": {
+              "schema_error": "[] has fewer than 1 item at /topics"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-sub",
+        "cmd": "subscribe",
+        "args": {
+          "topics": ["run"]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-sub",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "not_a_topic",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-sub",
+        "cmd": "subscribe",
+        "args": {
+          "topics": ["weather"]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-sub",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "subscribe: invalid args: \"weather\" is not one of [\"run\",\"gate\",\"lineup\",\"schedule\",\"usage\",\"standing\",\"service\",\"source\",\"huddle\"] at /topics/0",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"weather\" is not one of [\"run\",\"gate\",\"lineup\",\"schedule\",\"usage\",\"standing\",\"service\",\"source\",\"huddle\"] at /topics/0"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

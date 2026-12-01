@@ -407,3 +407,52 @@ async fn the_status_board_of_the_bureau_8_1_example_day_is_rendered_from_a_fixtu
     assert_eq!(env["data"]["waiting"][0]["short_id"], "r_51d2");
     assert_eq!(env["data"]["problems"]["dead_jobs"]["total"], 7);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn a_failed_run_is_superseded_only_by_a_later_success_of_the_same_preset() {
+    let f = Fixture::migrated().await;
+    let now = t("2026-11-12T13:40:00Z");
+    let at = |h: i64| t("2026-11-12T00:00:00Z") + chrono::Duration::hours(h);
+    // edition failed at 01:00, then succeeded at 02:00: superseded.
+    insert_run(&f, "r_ed01", "edition", "failed", at(0), Some(at(1))).await;
+    insert_run(&f, "r_ed02", "edition", "succeeded", at(1), Some(at(2))).await;
+    // rollcall failed twice and never succeeded: both stay open (a later failure does not supersede).
+    insert_run(&f, "r_rc01", "rollcall", "failed", at(2), Some(at(3))).await;
+    insert_run(&f, "r_rc02", "rollcall", "failed", at(4), Some(at(5))).await;
+    // frontpage failed at 06:00; edition succeeded at 07:00, a different preset: still open.
+    insert_run(&f, "r_fp01", "frontpage", "failed", at(5), Some(at(6))).await;
+    insert_run(&f, "r_ed03", "edition", "succeeded", at(6), Some(at(7))).await;
+    // salvage skipped at 08:00, then succeeded twice: the newest later success is reported.
+    insert_run(&f, "r_sv01", "salvage", "skipped", at(7), Some(at(8))).await;
+    insert_run(&f, "r_sv02", "salvage", "succeeded", at(8), Some(at(9))).await;
+    insert_run(&f, "r_sv03", "salvage", "succeeded", at(9), Some(at(10))).await;
+
+    let board = news_chief::board::status(&f.pool, ServiceState::Up, None, None, now)
+        .await
+        .unwrap();
+    news_hotline::contracts()
+        .check_output("status", &board)
+        .unwrap();
+    let superseded_by = |id: &str| {
+        board["problems"]["failed_runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["short_id"] == id)
+            .unwrap_or_else(|| panic!("{id} missing"))["superseded_by"]
+            .clone()
+    };
+    assert_eq!(
+        superseded_by("r_ed01"),
+        // the newest later success of the preset (r_ed03 at 07:00), not the first one
+        json!({"run": "r_ed03", "finished_at": at(7)})
+    );
+    assert_eq!(superseded_by("r_rc01"), Value::Null);
+    assert_eq!(superseded_by("r_rc02"), Value::Null);
+    assert_eq!(superseded_by("r_fp01"), Value::Null);
+    assert_eq!(
+        superseded_by("r_sv01"),
+        json!({"run": "r_sv03", "finished_at": at(10)})
+    );
+}

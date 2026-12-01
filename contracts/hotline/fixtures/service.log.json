@@ -1,0 +1,139 @@
+{
+  "cmd": "service.log",
+  "cases": [
+    {
+      "name": "newest_lines",
+      "request": {
+        "v": 1,
+        "id": "b-3901",
+        "cmd": "service.log",
+        "args": {
+          "after_seq": 1997,
+          "limit": 200
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3901",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "seq": 1998,
+                "at": "2026-12-01T08:31:18.000000Z",
+                "level": "info",
+                "target": "chief",
+                "message": "r_a7k2 write: batch 41 of 120 done",
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21"
+              },
+              {
+                "seq": 1999,
+                "at": "2026-12-01T08:52:30.100000Z",
+                "level": "info",
+                "target": "chief",
+                "message": "r_f4v8 opened gate publish (round 1)",
+                "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42"
+              },
+              {
+                "seq": 2000,
+                "at": "2026-12-01T09:12:10.000000Z",
+                "level": "warn",
+                "target": "chief",
+                "message": "r_a7k2 has not reported for 41 minutes",
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21"
+              }
+            ],
+            "last_seq": 2000
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "warnings_only",
+      "request": {
+        "v": 1,
+        "id": "b-3902",
+        "cmd": "service.log",
+        "args": {
+          "level": "warn"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3902",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "seq": 2000,
+                "at": "2026-12-01T09:12:10.000000Z",
+                "level": "warn",
+                "target": "chief",
+                "message": "r_a7k2 has not reported for 41 minutes",
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21"
+              }
+            ],
+            "last_seq": 2000
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "nothing_new",
+      "request": {
+        "v": 1,
+        "id": "b-3903",
+        "cmd": "service.log",
+        "args": {
+          "after_seq": 2000
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3903",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [],
+            "last_seq": 2000
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "limit_too_big",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-3904",
+        "cmd": "service.log",
+        "args": {
+          "limit": 5000
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3904",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "service.log: invalid args: 5000 is greater than the maximum of 500 at /limit",
+            "retryable": false,
+            "details": {
+              "schema_error": "5000 is greater than the maximum of 500 at /limit"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

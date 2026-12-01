@@ -1,0 +1,169 @@
+{
+  "cmd": "sources.list",
+  "cases": [
+    {
+      "name": "three_sources",
+      "note": "Credentials appear only as flags (key_set, contact_set) and the name of the setting that holds them (key_secret); never a value.",
+      "request": {
+        "v": 1,
+        "id": "b-5001",
+        "cmd": "sources.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5001",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "source_id": "fred",
+                "name": "FRED",
+                "publisher": "Federal Reserve Bank of St. Louis",
+                "source_tier": 1,
+                "licence": "custom",
+                "attribution": "Source: FRED, Federal Reserve Bank of St. Louis",
+                "enabled": false,
+                "enabled_setting": null,
+                "needs_key": true,
+                "key_secret": "fred.api_key",
+                "key_set": false,
+                "needs_contact": false,
+                "contact_set": null,
+                "health": "amber",
+                "health_reason": "no API key is set",
+                "health_since": "2026-11-29",
+                "last_success_at": null,
+                "last_fetch_at": null,
+                "last_outcome": "never",
+                "last_error": null
+              },
+              {
+                "source_id": "sec-edgar",
+                "name": "SEC EDGAR",
+                "publisher": "U.S. Securities and Exchange Commission",
+                "source_tier": 1,
+                "licence": "public-domain",
+                "attribution": "Source: U.S. SEC EDGAR",
+                "enabled": false,
+                "enabled_setting": null,
+                "needs_key": false,
+                "key_secret": null,
+                "key_set": null,
+                "needs_contact": true,
+                "contact_set": false,
+                "health": "red",
+                "health_reason": "no contact email is set",
+                "health_since": "2026-11-30",
+                "last_success_at": "2026-11-26T04:12:09.000000Z",
+                "last_fetch_at": "2026-11-30T21:14:50.000000Z",
+                "last_outcome": "failed",
+                "last_error": {
+                  "at": "2026-11-30T21:14:50.000000Z",
+                  "class": "http_429",
+                  "message": "429 Too Many Requests"
+                }
+              },
+              {
+                "source_id": "bls",
+                "name": "BLS",
+                "publisher": "U.S. Bureau of Labor Statistics",
+                "source_tier": 1,
+                "licence": "public-domain",
+                "attribution": "Source: U.S. Bureau of Labor Statistics",
+                "enabled": true,
+                "enabled_setting": true,
+                "needs_key": false,
+                "key_secret": null,
+                "key_set": null,
+                "needs_contact": false,
+                "contact_set": null,
+                "health": "green",
+                "health_reason": null,
+                "health_since": null,
+                "last_success_at": "2026-12-01T06:03:12.000000Z",
+                "last_fetch_at": "2026-12-01T06:03:12.000000Z",
+                "last_outcome": "ok",
+                "last_error": null
+              }
+            ]
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "none_synced",
+      "note": "Before `news sources sync` has run.",
+      "request": {
+        "v": 1,
+        "id": "b-5002",
+        "cmd": "sources.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5002",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": []
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-5003",
+        "cmd": "sources.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5003",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "args_not_allowed",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-5004",
+        "cmd": "sources.list",
+        "args": {
+          "all": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5004",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "sources.list: invalid args: Additional properties are not allowed ('all' was unexpected) at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "Additional properties are not allowed ('all' was unexpected) at "
+            }
+          }
+        }
+      }
+    }
+  ]
+}

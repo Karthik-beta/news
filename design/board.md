@@ -106,7 +106,7 @@ All values come from `color.*` in `tokens.json` (`$value` light, `news.dark` dar
 | Error | `color.error` | Form errors: glyph and words |
 
 - **The Windows accent never shows.** `SystemAccentColor` and its six steps map to `color.ink`; accent fills map to ink and text on accent to paper. A checked box, a switched-on toggle, the primary button and a focused text box's bottom line are ink.
-- **Severity colours are not used.** `SystemFillColorCritical`, `Caution`, `Success` and `Attention` (and their background and InfoBar brushes) map to ink or wash; only `Critical` maps to `color.error`, used for form errors alone.
+- **Severity colours are not used.** `SystemFillColorCritical`, `Caution` and `Success` (and their background and InfoBar brushes; `SystemFillColorAttention` does not exist in Windows App SDK 2.7.0, so the InfoBar informational keys carry that role) map to ink or wash; only `Critical` maps to `color.error`, used for form errors alone.
 - **Charts in Board** follow `charts.md` completely (R14): the crimson rule and tag, takeaway title, subtitle, source line, one highlight in `chart.highlight` (or `chart.neutral-highlight` when the subject fell), the rest in `chart.context`. The Desk time strip is an interface control, not a chart: no rule and tag, runs in `chart.context`, running in ink, failed in `chart.neutral`.
 - **High contrast.** In a Windows contrast theme, the generated `HighContrast` dictionary points every News colour at a system colour (W14); Fluent's own contrast resources stay untouched.
 
@@ -258,7 +258,7 @@ The Desk is the default screen and opens at start. Top to bottom:
    - **Next line** at the top of the inbox: "Next" in caption, then one sentence ("Review Frontpage r_9a1c, publish approval") with its button, and "Start a run".
    - **Groups** in attention order, each headed in `BodyStrongTextBlockStyle` under a 2 epx ink rule, with its count and order in `type.label` ("8 waiting, oldest gate first"): **Needs you** (gates oldest first, then forms, then paused runs, then open failures, then credential warnings, which link straight to their Credentials row), **Running** (stalled first), **Lineup**, **Recent**. Empty groups are left out; with nothing in Needs you, one quiet line says so and when the next gate is likely.
    - **Where each group comes from.** Gates, forms and paused runs are the status reply's `waiting` (kinds `gate`, `form`, `paused`), as in today's Board (`logic::inbox`). A **paused run** row reads "Paused. Edition r_8e44 at Write pages" and its detail offers **Resume** (primary) and Cancel…. Running is `running`, Lineup is `queued`. Credential warnings come from the credentials status read.
-   - **An open failure** is a failed run (from `problems.failed_runs`) that is **newer than the last successful run of the same preset**. It enters Needs you when the run fails, and leaves it by itself when a later run of that preset finishes, so a fix is the acknowledgement and there is no dismiss button to forget. A failure that a later success has superseded moves to Recent, in bold ink with no crimson rule. This needs one field the service does not send yet: each `failed_runs` item gets `superseded_by` (the id of a later finished run of the same preset, or null), computed in `news-chief`'s status board from the runs table. Until it lands, Board treats every failure as open.
+   - **An open failure** is a failed run (from `problems.failed_runs`) that is **newer than the last successful run of the same preset**. It enters Needs you when the run fails, and leaves it by itself when a later run of that preset finishes, so a fix is the acknowledgement and there is no dismiss button to forget. A failure that a later success has superseded moves to Recent, in bold ink with no crimson rule. Each `failed_runs` item carries `superseded_by`: null, or `{run, finished_at}` of the newest later run of the same preset that succeeded (`run` is a short id), computed in `news-chief`'s status board from the runs table. Open means `superseded_by` is null.
    - **Recent** (the last 7 days, finished, failed, skipped and cancelled, newest first) is not in the status reply, which carries failures only. Board reads it with the existing `run.list` read (`news-chief` `board::run_list`), limited to 7 days and 20 rows, refreshed when the status reply's run counts change rather than on every poll.
    - **Rows** are `board.row-double`: bold run or subject, right-aligned wait or time in caption `ink-3`; second line "Gate. Publish approval: curation v42". Needs you rows carry the crimson rule.
    - **Detail** by kind:
@@ -319,7 +319,7 @@ P and K mean different things on Desk and in Labelling; each screen has its own 
 
 ## Token generation (W14, W15)
 
-Values are never copied by hand into XAML or C#. **This PR adds the plan and `design/tokens/winui.json` only; `build.mjs`, `tokens.json` and CI change in the generator PR (Phase 3).**
+Values are never copied by hand into XAML or C#. **Built 1 Dec 2026: `tokens.json` has the `board.*` and five `font.line-height` tokens below, and `build.mjs` (code in `winui.mjs`) writes `board/src/NewsBoard.App/Themes/NewsTokens.g.xaml`.**
 
 **Inputs.**
 1. `design/tokens/tokens.json`: the values, unchanged as source of truth.
@@ -330,7 +330,7 @@ Values are never copied by hand into XAML or C#. **This PR adds the plan and `de
    - `highContrast`: News colour token → Windows system colour key.
    Changing a value means changing `tokens.json`. Changing what a Fluent key means is a design decision: change `winui.json` and add a decisions-log row.
 
-**Tokens the generator PR adds to `tokens.json`** (so that `winui.json` stays references-only):
+**Tokens added to `tokens.json`** (so that `winui.json` stays references-only):
 
 | Token | Value | Use |
 |---|---|---|

@@ -8,7 +8,10 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for e in std::fs::read_dir(dir)? {
         let p = e?.path();
         if p.is_dir() {
-            walk(&p, out)?;
+            // The fixtures are test data (tests/fixtures.rs), not part of the binary.
+            if p.file_name().is_none_or(|n| n != "fixtures") {
+                walk(&p, out)?;
+            }
         } else if p.extension().is_some_and(|x| x == "json") {
             out.push(p);
         }

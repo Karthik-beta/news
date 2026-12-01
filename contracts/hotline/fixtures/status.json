@@ -1,0 +1,353 @@
+{
+  "cmd": "status",
+  "cases": [
+    {
+      "name": "busy_with_a_stalled_run_and_an_open_gate",
+      "request": {
+        "v": 1,
+        "id": "b-2001",
+        "cmd": "status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2001",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "as_of": "2026-12-01T09:12:44.381204Z",
+            "time_zone": "Pacific/Auckland",
+            "service": {
+              "state": "up",
+              "settings_version": 7
+            },
+            "heavy_slot": {
+              "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+              "short_id": "r_a7k2",
+              "preset": "edition",
+              "status": "running"
+            },
+            "running": [
+              {
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "preset": "edition",
+                "preset_name": "Edition",
+                "heavy": true,
+                "origin": "schedule",
+                "schedule_key": "schedules.edition-morning",
+                "status": "running",
+                "step": {
+                  "seq": 7,
+                  "id": "write",
+                  "title": "Write pages",
+                  "kind": "ai_batch",
+                  "status": "running"
+                },
+                "steps": 11,
+                "progress": {
+                  "done": 41,
+                  "total": 120,
+                  "failed": 2
+                },
+                "queued_at": "2026-12-01T06:00:00.000000Z",
+                "started_at": "2026-12-01T06:00:04.120311Z",
+                "last_seen_at": "2026-12-01T08:31:17.902455Z",
+                "stalled": true,
+                "paused_reason": null,
+                "stop_mode": null,
+                "resume_at": null,
+                "stopping": null
+              }
+            ],
+            "waiting": [
+              {
+                "kind": "gate",
+                "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+                "short_id": "r_f4v8",
+                "preset": "frontpage",
+                "since": "2026-12-01T08:52:30.000000Z",
+                "summary": {
+                  "text": "Home curation v14: 5 stories in 2 sections; 3 changed since v13."
+                },
+                "gate": {
+                  "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+                  "short_id": "r_f4v8",
+                  "preset": "frontpage",
+                  "gate": "publish",
+                  "round": 1,
+                  "step": "review",
+                  "since": "2026-12-01T08:52:30.000000Z",
+                  "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+                  "summary": {
+                    "text": "Home curation v14: 5 stories in 2 sections; 3 changed since v13.",
+                    "stories": 5,
+                    "sections": 2,
+                    "changed": 3,
+                    "subject_hash": "abf9378b2c4a42536f776673618244177a8b466f678e5bd5edb080af96dcb01f",
+                    "subject_items": ["frontpage-draft-14"],
+                    "whole_subject": true
+                  },
+                  "preview": {
+                    "kind": "home_curation",
+                    "version": 14,
+                    "sections": [
+                      {
+                        "id": "top",
+                        "title": "Top stories",
+                        "items": [
+                          "2026/11/us-cpi-october-2026",
+                          "2026/11/ecb-rate-decision-november-2026",
+                          "2026/12/us-payrolls-november-2026"
+                        ]
+                      },
+                      {
+                        "id": "science",
+                        "title": "Science",
+                        "items": ["2026/11/arxiv-weekly-ml-2026-w48", "2026/11/nasa-artemis-update-november-2026"]
+                      }
+                    ]
+                  },
+                  "actions": ["gate.approve", "gate.changes", "gate.reject"]
+                },
+                "paused_reason": null,
+                "resume_at": null,
+                "actions": ["gate.approve", "gate.changes", "gate.reject"]
+              }
+            ],
+            "queued": [
+              {
+                "position": 1,
+                "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+                "short_id": "r_q8d1",
+                "preset": "audit",
+                "origin": "board",
+                "schedule_key": null,
+                "queued_at": "2026-12-01T08:58:02.250000Z",
+                "start_by": null,
+                "lineup_rank": 0,
+                "rejoined": false,
+                "held_by": "slot"
+              },
+              {
+                "position": 2,
+                "run_id": "6512bd43-d9ca-4e2f-b6a0-8d0e5f7a1c86",
+                "short_id": "r_k9c4",
+                "preset": "catchup",
+                "origin": "schedule",
+                "schedule_key": "schedules.catchup-weekly",
+                "queued_at": "2026-12-01T09:00:00.000000Z",
+                "start_by": "2026-12-01T10:00:00.000000Z",
+                "lineup_rank": 1,
+                "rejoined": false,
+                "held_by": "slot"
+              }
+            ],
+            "due": {
+              "schedules": [
+                {
+                  "schedule_key": "schedules.edition-morning",
+                  "preset": "edition",
+                  "next_at": "2026-12-02T06:00:00.000000Z"
+                }
+              ],
+              "diary": [
+                {
+                  "event_key": "macro:us.payrolls:2026-11",
+                  "title": "US employment situation, November 2026",
+                  "expected_at": "2026-12-04T13:30:00.000000Z",
+                  "status": "expected",
+                  "story_id": null,
+                  "score": null,
+                  "tier": 1
+                }
+              ],
+              "stories_waiting": {
+                "total": 31,
+                "tier1": 9,
+                "last_edition": {
+                  "run_id": "1679091c-5a88-4faf-b5b6-3d9e0a7c4f75",
+                  "short_id": "r_e9b3",
+                  "finished_at": "2026-11-30T07:41:09.000000Z"
+                }
+              },
+              "frontpage": {
+                "version": 13,
+                "age_days": 2.6,
+                "due_after_days": 2,
+                "stale_after_days": 5,
+                "state": "due"
+              },
+              "huddle": {
+                "last_run": "r_h1m6",
+                "age_days": 4.2,
+                "every_days": 7,
+                "state": "not_due"
+              },
+              "rollcall": {
+                "last_run": null,
+                "age_days": null,
+                "every_days": 14,
+                "state": "due"
+              }
+            },
+            "problems": {
+              "sources": [
+                {
+                  "source_id": "fred",
+                  "health": "amber",
+                  "reason": "no API key is set",
+                  "since": "2026-11-29",
+                  "sitrep": null
+                }
+              ],
+              "dead_jobs": {
+                "total": 3,
+                "by_class": {
+                  "ai_timeout": 2,
+                  "schema_invalid": 1
+                },
+                "since_salvage": "r_s2p7"
+              },
+              "failed_runs": [
+                {
+                  "run_id": "9bf31c7f-f035-4e1c-a8d2-4b6f0c3e7a97",
+                  "short_id": "r_z3t6",
+                  "preset": "flash",
+                  "status": "failed",
+                  "finished_at": "2026-11-30T21:14:55.000000Z",
+                  "reason": "source sec-edgar returned 429 for 3 attempts",
+                  "superseded_by": null
+                }
+              ],
+              "refused_control": [
+                {
+                  "at": "2026-12-01T07:20:31.000000Z",
+                  "cmd": "run.start",
+                  "refusal": "not_board",
+                  "pid": 9120,
+                  "image": "C:\\Program Files\\nodejs\\node.exe",
+                  "run_id": null
+                }
+              ],
+              "usage": {
+                "known": true,
+                "bureau_today": 1840000,
+                "bureau_week": 9120000,
+                "total_today": 3410000,
+                "total_week": 21800000,
+                "cap_today": null,
+                "cap_week": null,
+                "reserve_today": null,
+                "reserve_week": null
+              }
+            },
+            "next": {
+              "action": "run.pause",
+              "preset": null,
+              "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+              "short_id": "r_a7k2",
+              "args": null,
+              "rule": "stalled_heavy",
+              "reason": "Edition r_a7k2 has not reported for 41 minutes while it holds the heavy slot."
+            },
+            "text": "Edition r_a7k2 has stalled in Write pages (no sign of life for 41 minutes).\nWaiting for you: Frontpage r_f4v8, curation approval.\nQueued: Audit r_q8d1, Catchup r_k9c4."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "idle",
+      "request": {
+        "v": 1,
+        "id": "b-2002",
+        "cmd": "status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2002",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "as_of": "2026-12-01T09:12:44.381204Z",
+            "time_zone": "Pacific/Auckland",
+            "service": {
+              "state": "up",
+              "settings_version": 7
+            },
+            "heavy_slot": null,
+            "running": [],
+            "waiting": [],
+            "queued": [],
+            "due": {
+              "schedules": [],
+              "diary": [],
+              "stories_waiting": null,
+              "frontpage": null,
+              "huddle": null,
+              "rollcall": null
+            },
+            "problems": {
+              "sources": [],
+              "dead_jobs": {
+                "total": 0,
+                "by_class": {},
+                "since_salvage": null
+              },
+              "failed_runs": [],
+              "refused_control": [],
+              "usage": {
+                "known": false,
+                "bureau_today": null,
+                "bureau_week": null,
+                "total_today": null,
+                "total_week": null,
+                "cap_today": null,
+                "cap_week": null,
+                "reserve_today": null,
+                "reserve_week": null
+              }
+            },
+            "next": {
+              "action": "none",
+              "preset": null,
+              "run_id": null,
+              "short_id": null,
+              "args": null,
+              "rule": "nothing_due",
+              "reason": "Nothing is due."
+            },
+            "text": "Nothing is running. Nothing is due."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-2003",
+        "cmd": "status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2003",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}
