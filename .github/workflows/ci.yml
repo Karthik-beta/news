@@ -27,8 +27,7 @@ concurrency:
 jobs:
   # Which parts of the repo a PR touches; a push to main runs everything. A skipped job counts as passed for a
   # required check, so the skipped ones never block a merge. Docs are docs/ and Markdown files at the root.
-  #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts),
-  #         or board/fixtures/hotline/
+  #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts)
   #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
   #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
   #   board: some file in board/, contracts/, cli/crates/news-hotline/, cli/crates/news-fake-bureau/, news-core's
@@ -63,9 +62,7 @@ jobs:
           # true when some changed file matches the pattern
           has() { if echo "$files" | grep -Eq "$1"; then echo true; else echo false; fi; }
           docs='^docs/|^[^/]+\.md$'
-          # board/fixtures/hotline/ also runs Rust: its fixture-validation test is a Rust test (ADR 0019 11.1).
           rust=$(any "$docs|^workers/|^board/")
-          [ "$(has '^board/fixtures/hotline/')" = true ] && rust=true
           board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-fake-bureau/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
           board="$board|^\.github/workflows/(ci|board-release)\.yml$|^\.github/actions/board-dotnet/"
           {
@@ -270,6 +267,13 @@ jobs:
       # and fails on CI without them (a skipped re-render let stale bundles through).
       - uses: ./.github/actions/setup
       - run: cargo fmt --all --check
+      # The fake Bureau must never reach news.exe: `cargo tree -i` finds no path from `news` to it.
+      - name: news does not depend on news-fake-bureau
+        run: |
+          if out=$(cargo tree --locked -p news -e normal,build -i news-fake-bureau 2>&1); then
+            echo "$out"; echo "::error::news depends on news-fake-bureau"; exit 1
+          fi
+          echo "$out" | grep -q "did not match any packages" || { echo "$out"; exit 1; }
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
 

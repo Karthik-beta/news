@@ -113,13 +113,35 @@ async fn scenarios_pick_their_cases() {
     let r = ask(&failures, "run.start", start).await;
     assert_eq!(r["envelope"]["error"]["code"], "conflict", "{r}");
 
-    // H-tier args must be a fixture's exactly: a gate hash Board got wrong is not approved.
+    // A gate hash Board got wrong is not approved: the real service's `gated` (subject_changed).
     let gate =
         |sha: &str| json!({"run": "r_f4v8", "gate": "publish", "round": 1, "subject_sha": sha});
     let golden = "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941";
     let r = ask(&needs, "gate.approve", gate(golden)).await;
     assert_eq!(r["envelope"]["data"]["decision"], "approved", "{r}");
     let r = ask(&needs, "gate.approve", gate(&"0".repeat(64))).await;
+    assert_eq!(r["envelope"]["error"]["code"], "gated", "{r}");
+    assert_eq!(
+        r["envelope"]["error"]["details"]["reason"],
+        "subject_changed"
+    );
+    assert_eq!(r["envelope"]["error"]["details"]["subject_sha"], golden);
+    // Same for a form: everything but form_sha is the fixture's.
+    let mut form = fixture_args("form.submit")[0].clone();
+    form["form_sha"] = json!("0".repeat(64));
+    let r = ask(&needs, "form.submit", form).await;
+    assert_eq!(r["envelope"]["error"]["code"], "gated", "{r}");
+    assert!(
+        r["envelope"]["error"]["details"]["form_sha"].is_string(),
+        "{r}"
+    );
+    // Any other H-tier mismatch is the fake's own `usage`.
+    let r = ask(
+        &needs,
+        "gate.approve",
+        json!({"run": "r_f4v8", "gate": "publish", "round": 3, "subject_sha": golden}),
+    )
+    .await;
     assert_eq!(r["envelope"]["error"]["code"], "usage", "{r}");
     assert_eq!(r["envelope"]["error"]["details"]["fake_bureau"], true);
     assert!(r["envelope"]["error"]["details"]["fixture_args"].is_array());
@@ -178,7 +200,7 @@ async fn needs_you_replays_the_fixture_events_to_a_subscriber() {
     assert_eq!(seen.len(), 9, "{seen:?}");
 }
 
-/// The binary on a real pipe, as Board's CI starts it.
+/// The binary on a real pipe, as Board's CI starts it; closing its stdin stops it.
 #[cfg(windows)]
 #[tokio::test]
 async fn the_binary_serves_a_test_pipe() {
@@ -187,7 +209,8 @@ async fn the_binary_serves_a_test_pipe() {
 
     let name = format!("news-hotline-test-fb{}", std::process::id());
     let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_news-fake-bureau"))
-        .args(["--pipe", &name, "--scenario", "quiet"])
+        .args(["--pipe", &name, "--scenario", "quiet", "--exit-with-stdin"])
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
@@ -202,8 +225,23 @@ async fn the_binary_serves_a_test_pipe() {
             .map_err(std::io::Error::other)
     }
     .await;
-    child.kill().unwrap();
-    child.wait().unwrap();
+    drop(child.stdin.take());
+    let mut exited = false;
+    for _ in 0..100 {
+        if child.try_wait().unwrap().is_some() {
+            exited = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    if !exited {
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+    assert!(
+        exited,
+        "--exit-with-stdin: still running 10 s after stdin closed"
+    );
     assert!(
         line.starts_with(&format!(r"listening \\.\pipe\{name} quiet")),
         "{line}"

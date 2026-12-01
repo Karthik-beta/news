@@ -11,7 +11,7 @@ build = "build.rs"
 news-core = { workspace = true }
 news-hotline = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
 
 [target.'cfg(windows)'.dependencies]
 news-win = { workspace = true }

@@ -75,7 +75,7 @@ board/
     NewsBoard.Core.Tests/        Linux: view models against fixtures, hash goldens, formatting, redaction
     NewsBoard.Windows.Tests/     Windows: pipe client against the fake Bureau, server-check P/Invoke
   tools/ContractGen/             the generator (§8)
-  fixtures/hotline/<scenario>/   recorded and synthetic Hotline fixtures (§7.4)
+  (no fixtures/: the fake Bureau serves contracts/hotline/fixtures/, §7.4 as amended 1 Dec 2026)
   packaging/                     visual assets, the .appinstaller template
   signing/                       NewsBoard.cer (public) and its SHA-256 pin, for reference only
 ```
@@ -267,9 +267,12 @@ ADR 0008 §8.3's "one binary; a build mismatch means restart Board" is replaced.
 
 #### 7.4 The fake Bureau
 
-- **`news-fake-bureau`**, a Rust binary in `news-hotline` behind a `fake` feature. It is never part of `news.exe` and never built by a release workflow. It runs **the real `news_hotline::serve_conn`** with a `FixtureService`, so Board meets real framing, argument validation and error envelopes. Replies come from `board/fixtures/hotline/<scenario>/` and events from `events.jsonl`, replayed with their timings. For H-tier commands it checks a sent `subject_sha` or `form_sha` against the fixture's golden hash, so every approval path runs end to end in CI.
-- Admission is fixed to a test peer. It listens only on `\\.\pipe\news-hotline-test-<uuid>` (`ServerConfig::for_tests`).
-- **Scenarios** (at least): `today`, `needs-you` (whole-subject, per-item and form gates), `stalled-run`, `thousands` (5,000 runs, 50,000 jobs, a long log paged under the 1 MiB frame limit, a large preview), `errors` (every error code and refusal), `starting`, `waiting-for-database`, `offline`, `lagged`, `credentials` (set, unset, failing, expiring).
+*Amended 1 Dec 2026 (review of #162) to match what was built: a crate of its own, the contract fixtures, a fixed event gap and four scenarios. The follow-ups are listed at the end of this section.*
+
+- **`news-fake-bureau`**, a Rust binary in its own crate, `cli/crates/news-fake-bureau`, not a feature of `news-hotline`. Nothing in `news.exe` depends on it: a Rust job step fails if `cargo tree -p news -i news-fake-bureau` finds a path. No release workflow builds it. It runs **the real `news_hotline::serve_conn`** with a `FixtureService`, so Board meets the real framing, argument validation and error envelopes. Replies come from `contracts/hotline/fixtures/` (the frozen contract, embedded at build time and checked by `news-hotline`'s drift tests); there is no second tree under `board/`. Events come from `contracts/hotline/fixtures/events.json`, replayed on each `subscribe` at a fixed 200 ms gap (the file has no timings). H-tier commands have no side effects: each returns its fixture reply. Their args must be a fixture's exactly. A request that differs only in `subject_sha` or `form_sha` gets the command's `gated` fixture (`subject_changed`, `form_changed`), as the real service answers. Any other mismatch is `usage` (`details.fake_bureau`). So every approval path, a wrong hash included, runs end to end in CI.
+- Every client is admitted as Board. It listens only on `\\.\pipe\news-hotline-test-<id>` (`--pipe`, ASCII letters, digits and `-`, Board's `Fixture` rule; default `<id>` is its process id). `--exit-with-stdin` stops it when its stdin closes, so a test harness that dies cannot leak it.
+- **Scenarios** as built: `needs-you` (default: a stalled Edition, a Frontpage gate with a preview, two queued runs, the events replayed), `quiet` (idle and empty; the draft's `today`), `failures` (each command's handler error fixture; the draft's `errors` without the refusals), `service-down` (`waiting_for_database`; everything but `service.ping` is the real loop's `upstream_unavailable`).
+- **Follow-ups**, in this order: `thousands` (a seeded generator: 5,000 runs, 50,000 jobs, a long log paged under the 1 MiB frame limit, a large preview; needed before the `Board screens (Windows)` performance budget); `starting` (needs a `service.ping` `starting` fixture first); `lagged` (more than `LAG` events at once); `credentials` (set, unset, failing, expiring); `offline` (Board side: no fake started); and a non-Board admit option (`--peer not-board`) so the `not_from_board` refusal fixtures are served.
 - **Drift fails CI:** a Rust test in the Rust job validates every fixture reply and event against the contracts (`news_hotline::contracts().check_output` and `check_event`); the C# tests parse every fixture into the generated types; Board builds from the same files.
 - **Recording:** fixtures are recorded from the real handlers by a PostgreSQL integration test (`NEWS_UPDATE_GOLDEN=1`), re-run whenever a contract changes; synthetic large scenarios come from a seeded generator. Only the final end-to-end check uses the real service.
 

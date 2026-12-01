@@ -12,9 +12,10 @@
 //! `service_not_up`) are never used. Of the rest, for one command:
 //!
 //! 1. The pool is the cases whose `args` equal the request's as JSON. If none do, a read command uses all
-//!    of its cases (so Board's screens render whatever page size or filter they ask for), and an H-tier
-//!    command answers `usage` with `details.fixture_args`: its args, `subject_sha` and `form_sha`
-//!    included, must be a fixture's exactly, so a Board that hashes a gate wrongly fails in CI.
+//!    of its cases (so Board's screens render whatever page size or filter they ask for). An H-tier
+//!    request that matches a fixture but for its `subject_sha` or `form_sha` gets the command's `gated`
+//!    case (`subject_changed`, `form_changed`), as the real service answers a hash that is not the
+//!    current one; any other H-tier mismatch is `usage` with `details.fixture_args`.
 //! 2. `failures` takes the first error case (exact matches first, then any) when the command has one.
 //! 3. A case the scenario names for the command (`quiet`'s empty states, `service-down`'s ping).
 //! 4. Otherwise the first success case in the pool, then the first case.
@@ -34,7 +35,7 @@ const PIPE_NS: &str = r"\\.\pipe\";
 /// The pause before each replayed event, so the subscriber is listening.
 const EVENT_GAP: Duration = Duration::from_millis(200);
 
-pub const USAGE: &str = "usage: news-fake-bureau [--pipe news-hotline-test-<letters, digits, ->] [--scenario needs-you|quiet|failures|service-down]";
+pub const USAGE: &str = "usage: news-fake-bureau [--pipe news-hotline-test-<letters, digits, ->] [--scenario needs-you|quiet|failures|service-down] [--exit-with-stdin]";
 
 /// The full pipe path for `--pipe`, or why the name is refused. Board's rule: the prefix, then at least one
 /// ASCII letter, digit or `-`, so the name cannot climb out of the test namespace.
@@ -113,13 +114,20 @@ impl Scenario {
 pub struct Args {
     pub pipe: String,
     pub scenario: Scenario,
+    /// Stop when stdin reaches end of file: a test harness that holds stdin open cannot leak the fake,
+    /// because the OS closes it when the harness dies.
+    pub exit_with_stdin: bool,
 }
 
 impl Args {
     pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
-        let (mut pipe, mut scenario) = (None, Scenario::NeedsYou);
+        let (mut pipe, mut scenario, mut exit_with_stdin) = (None, Scenario::NeedsYou, false);
         let mut it = args.into_iter();
         while let Some(flag) = it.next() {
+            if flag == "--exit-with-stdin" {
+                exit_with_stdin = true;
+                continue;
+            }
             let value = it
                 .next()
                 .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
@@ -133,7 +141,11 @@ impl Args {
             }
         }
         let pipe = pipe.unwrap_or_else(|| format!("{PIPE_NS}{PIPE_PREFIX}{}", std::process::id()));
-        Ok(Args { pipe, scenario })
+        Ok(Args {
+            pipe,
+            scenario,
+            exit_with_stdin,
+        })
     }
 }
 
@@ -207,6 +219,24 @@ fn load_events() -> Result<Vec<(String, Value)>, String> {
         .collect())
 }
 
+/// The `gated` case of a gate or form command, when `args` match one of `all` once the hashes are left out
+/// of both: Board sent a hash that is not the fixture's golden one.
+fn hash_changed<'a>(all: &'a [Case], args: &Value) -> Option<&'a Case> {
+    let strip = |v: &Value| {
+        let mut v = v.clone();
+        if let Some(m) = v.as_object_mut() {
+            m.remove("subject_sha");
+            m.remove("form_sha");
+        }
+        v
+    };
+    let want = strip(args);
+    if want == *args || !all.iter().any(|c| strip(&c.args) == want) {
+        return None;
+    }
+    all.iter().find(|c| c.envelope["error"]["code"] == "gated")
+}
+
 fn to_result(envelope: &Value) -> Result<Value, NewsError> {
     if envelope["ok"] == true {
         return Ok(envelope["data"].clone());
@@ -268,7 +298,7 @@ impl FixtureService {
         let pool = match (exact.is_empty(), h_tier) {
             (false, _) => exact,
             (true, false) => all.iter().collect(),
-            (true, true) => return None,
+            (true, true) => return hash_changed(all, args),
         };
         let named = NAMED
             .iter()
@@ -366,8 +396,15 @@ mod tests {
         let a = Args::parse([]).unwrap();
         assert_eq!(a.scenario, Scenario::NeedsYou);
         assert!(a.pipe.starts_with(r"\\.\pipe\news-hotline-test-"));
-        let a = Args::parse(["--scenario".into(), "quiet".into()]).unwrap();
+        assert!(!a.exit_with_stdin);
+        let a = Args::parse([
+            "--exit-with-stdin".into(),
+            "--scenario".into(),
+            "quiet".into(),
+        ])
+        .unwrap();
         assert_eq!(a.scenario, Scenario::Quiet);
+        assert!(a.exit_with_stdin);
         assert!(Args::parse(["--scenario".into(), "nope".into()]).is_err());
         assert!(Args::parse(["--pipe".into()]).is_err());
     }
