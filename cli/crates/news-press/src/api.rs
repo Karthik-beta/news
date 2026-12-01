@@ -257,6 +257,40 @@ pub struct ReqwestApi {
 /// The api's origin, for example `https://api.news.karthik.nz` (the host is picked in #21).
 pub const ORIGIN_VAR: &str = "NEWS_API_ORIGIN";
 
+static PINNED_ORIGIN: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+/// Pin the origin to the one `news service install` recorded (`None`: it recorded none). Called by
+/// `news service run` once the recorded settings are read; from then on `NEWS_API_ORIGIN` in the
+/// service's environment is ignored, since the user's unelevated processes can change it and the
+/// write-API key goes wherever it points. Later calls change nothing.
+pub fn pin_origin(recorded: Option<String>) {
+    let _ = PINNED_ORIGIN.set(recorded);
+}
+
+/// The write API's origin (not yet checked: [`checked_origin`] is): the pinned one in the service,
+/// else `NEWS_API_ORIGIN` (the CLI, tests and a console run without recorded settings).
+pub fn origin() -> Result<String, NewsError> {
+    origin_from(PINNED_ORIGIN.get().cloned(), || {
+        std::env::var(ORIGIN_VAR).ok()
+    })
+}
+
+fn origin_from(
+    pinned: Option<Option<String>>,
+    env: impl FnOnce() -> Option<String>,
+) -> Result<String, NewsError> {
+    let hint = if pinned.is_some() {
+        "add NEWS_API_ORIGIN to the repository's .env, then run `news service install` again (the \
+         service ignores it in its environment)"
+    } else {
+        "the write API's origin, for example https://api.example.com"
+    };
+    pinned
+        .unwrap_or_else(env)
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| NewsError::precondition(format!("{ORIGIN_VAR} is not set")).with_hint(hint))
+}
+
 /// The origin as a clean `scheme://host[:port]`: `https`, or `http` only for exactly `localhost`,
 /// `127.0.0.1` or `::1`; never userinfo (`http://localhost@evil.example` has host `evil.example`), and
 /// nothing echoed back from the input but the scheme.
@@ -371,5 +405,31 @@ impl Api for ReqwestApi {
                 body,
             })
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pinned_origin_ignores_the_environment() {
+        let env = || Some("https://attacker.example".to_owned());
+        // The service: the recorded origin, whatever the environment says.
+        let rec = Some(Some("https://api.example.com".to_owned()));
+        assert_eq!(origin_from(rec, env).unwrap(), "https://api.example.com");
+        // Recorded none: refused, never the environment's.
+        let err = origin_from(Some(None), env).unwrap_err();
+        assert_eq!(err.code, news_core::ErrorCode::Precondition);
+        assert!(!err.message.contains("attacker"));
+        assert!(
+            err.hint
+                .unwrap_or_default()
+                .contains("news service install")
+        );
+        // Not pinned (the CLI, tests): the environment.
+        assert_eq!(origin_from(None, env).unwrap(), "https://attacker.example");
+        assert!(origin_from(None, || Some(" ".into())).is_err());
     }
 }

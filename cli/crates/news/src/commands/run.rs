@@ -74,8 +74,9 @@ static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new
 /// names another database). Without them the SCM's service refuses; a console run (`scm` false)
 /// takes the environment, or, when `DATABASE_URL` is not set there, `DATABASE_URL` and
 /// `NEWS_DB_SCHEMA` from the repository's `.env` (ADR 0007 decision 11: `.env` keeps the bootstrap
-/// values). Nothing else is read from the files and nothing is put in the process environment, so
-/// tool children still never see it.
+/// values). The recorded settings also pin the write API's origin (`news_press::api::pin_origin`).
+/// Nothing else is read from the files and nothing is put in the process environment, so tool
+/// children still never see it.
 fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
     use news_store::{DbConfig, SCHEMA_VAR, URL_VAR, dotenv_value};
     let installed = news_win::install_paths()
@@ -83,6 +84,8 @@ fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
         .and_then(|p| std::fs::read_to_string(p.dir.join(news_win::DB_FILE)).ok());
     if let Some(text) = installed {
         let cfg = DbConfig::from_lookup(|k| dotenv_value(&text, k))?;
+        // The write API's origin likewise: the key goes wherever it points, so never from the environment.
+        news_press::api::pin_origin(dotenv_value(&text, news_press::api::ORIGIN_VAR));
         let dotenv = news::registry::service_root()
             .ok()
             .and_then(|r| std::fs::read_to_string(r.join(".env")).ok())

@@ -54,10 +54,7 @@ impl HomePublisher for HttpHome {
         now: DateTime<Utc>,
     ) -> BoxFut<'a, NewsResult<Value>> {
         Box::pin(async move {
-            let origin = std::env::var(news_press::api::ORIGIN_VAR).map_err(|_| {
-                NewsError::precondition(format!("{} is not set", news_press::api::ORIGIN_VAR))
-                    .with_hint("the write API's origin, for example https://api.example.com")
-            })?;
+            let origin = news_press::api::origin()?;
             let api = news_home::api::HttpWriteApi::new(&origin)?;
             news_home::api::publish(
                 db,
