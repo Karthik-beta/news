@@ -32,6 +32,6 @@ dotnet_diagnostic.CA1515.severity = none
 # CA1062: nullable reference types already reject null arguments at compile time.
 dotnet_diagnostic.CA1062.severity = none
 
-[News.Board/**.cs]
+[src/NewsBoard.App/**.cs]
 # CA1001: the window and the app own the Hotline client for the life of the process; it is disposed on close.
 dotnet_diagnostic.CA1001.severity = none

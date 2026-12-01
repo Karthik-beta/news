@@ -526,11 +526,11 @@ jobs:
       # The Fixture configuration (the only one that may talk to a fake Bureau) must keep compiling.
       - name: Build the Fixture configuration
         if: steps.board.outputs.sln != ''
-        run: dotnet build News.Board/News.Board.csproj --configuration Fixture --no-restore -warnaserror
+        run: dotnet build src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -warnaserror
         working-directory: board
       - name: Publish Release (Native AOT, unpackaged)
         if: steps.board.outputs.sln != ''
-        run: dotnet publish News.Board/News.Board.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"
+        run: dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"
         working-directory: board
       # ADR 0019 11.2, the #137 guard: launch the Release AOT build. --self-test renders the Desk from built-in data,
       # opens no pipe and exits 0; AOT failures only show at run time. The Release binary must not know the fixture

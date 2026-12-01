@@ -1,0 +1,109 @@
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using NewsBoard.Core.Hotline;
+
+namespace NewsBoard.Core.Shell;
+
+/// <summary>
+/// The window around every screen: the status words in the title bar, the state banner while Board cannot act
+/// (design/board.md, "The state banner"), the service's time zone, and the high-tier guard shared by all screens.
+/// </summary>
+public sealed partial class ShellViewModel : ObservableObject, IDisposable
+{
+    private readonly IHotline _hotline;
+    private readonly TimeProvider _time;
+
+    /// <summary>A shell that reads the service through <paramref name="hotline"/>.</summary>
+    public ShellViewModel(IHotline hotline, TimeProvider time)
+    {
+        _hotline = hotline;
+        _time = time;
+        Guard = new HTierGuard(time);
+        Desk = new DeskViewModel();
+        StatusWords = "Connecting";
+        BannerTitle = "Connecting to the Bureau service";
+        BannerMessage = "";
+        IsBannerOpen = true;
+        Zone = TimeZoneInfo.Local;
+    }
+
+    /// <summary>The Desk screen's view model.</summary>
+    public DeskViewModel Desk { get; }
+
+    /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
+    public HTierGuard Guard { get; }
+
+    /// <summary>The words at the right of the title bar: "Service up", "Service not reachable".</summary>
+    [ObservableProperty]
+    public partial string StatusWords { get; private set; }
+
+    /// <summary>Whether the state banner shows.</summary>
+    [ObservableProperty]
+    public partial bool IsBannerOpen { get; private set; }
+
+    /// <summary>The banner's title, the state in words.</summary>
+    [ObservableProperty]
+    public partial string BannerTitle { get; private set; }
+
+    /// <summary>The banner's message: the reason, as the service or the check gave it.</summary>
+    [ObservableProperty]
+    public partial string BannerMessage { get; private set; }
+
+    /// <summary>The zone every time is shown in: <c>service.ping</c>'s <c>time_zone</c>.</summary>
+    [ObservableProperty]
+    public partial TimeZoneInfo Zone { get; private set; }
+
+    /// <summary>Asks the service how it is and updates the title bar, the banner and the Desk.</summary>
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var reply = await _hotline.RequestAsync(Commands.ServicePing, Commands.NoArgs, cancellationToken);
+            if (reply.Error is { } error)
+            {
+                Show("Service error", "The service refused the status request", error.Text ?? error.Message);
+                return;
+            }
+
+            var ping = reply.Data.Deserialize(HotlineJson.Default.PingData)
+                ?? throw new InvalidDataException("The service sent an empty status.");
+            Zone = NewsFormat.Zone(ping.TimeZone);
+            Desk.Update(ping, _time.GetUtcNow(), Zone);
+            if (ping.State == "up")
+            {
+                StatusWords = "Service up";
+                IsBannerOpen = false;
+                return;
+            }
+
+            var (words, title) = ping.State switch
+            {
+                "starting" => ("Service starting", "The service is starting"),
+                "waiting_for_database" => ("Waiting for the database", "The service is waiting for the database"),
+                "recovering" => ("Service recovering", "The service is recovering"),
+                "stopping" => ("Service stopping", "The service is stopping"),
+                _ => ("Service " + ping.State, "The service is " + ping.State),
+            };
+            Show(words, title, ping.Reason ?? ping.Text);
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            Show("Service not reachable", "Board cannot reach the Bureau service", e.Message);
+        }
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        Guard.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private void Show(string status, string title, string message)
+    {
+        StatusWords = status;
+        BannerTitle = title;
+        BannerMessage = message;
+        IsBannerOpen = true;
+    }
+}
