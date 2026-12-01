@@ -25,5 +25,9 @@
     <None Include="..\..\..\contracts\hotline\fixtures\gate.approve.json" Link="hotline\gate.approve.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\gate.changes.json" Link="hotline\gate.changes.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\gate.reject.json" Link="hotline\gate.reject.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Sources and Usage screens' commands and the Standing change that turns a source on or off. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\sources.list.json" Link="hotline\sources.list.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\usage.history.json" Link="hotline\usage.history.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\standing.set.json" Link="hotline\standing.set.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
