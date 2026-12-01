@@ -197,15 +197,235 @@ pub fn gate_answer(gate: &Value, decision: &str, note: &str) -> Result<(String, 
     if cmd == "gate.changes" && note.is_empty() {
         return Err("Say what to change before sending it back.".to_owned());
     }
-    let shown = news_core::tier::gate_sha(&gate["summary"], gate.get("preview"));
     let mut args = json!({
         "run": gate["short_id"], "gate": gate["gate"], "round": gate["round"],
-        "subject_sha": news_core::tier::hex(&shown),
+        "subject_sha": shown_gate_sha(gate),
     });
     if !note.is_empty() {
         args["note"] = json!(note);
     }
     Ok((cmd.to_owned(), args))
+}
+
+/// The hash of a gate's summary and preview as Board displays them: what its answer is bound to.
+pub fn shown_gate_sha(gate: &Value) -> String {
+    news_core::tier::hex(&news_core::tier::gate_sha(
+        &gate["summary"],
+        gate.get("preview"),
+    ))
+}
+
+/// One group of the Runs inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    /// Gates, forms and paused runs: nothing moves until Karthik acts.
+    NeedsYou,
+    Running,
+    Lineup,
+    /// Runs that failed or were skipped in the last 7 days (the status board's `failed_runs`).
+    Recent,
+}
+
+impl Group {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::NeedsYou => "Needs you",
+            Self::Running => "Running",
+            Self::Lineup => "Lineup",
+            Self::Recent => "Recent",
+        }
+    }
+}
+
+/// The Runs inbox in attention order, from the status board: what needs Karthik (answers before
+/// paused runs, oldest first), then running runs (stalled first), the Lineup in its order, then
+/// recent failures. Empty groups are left out.
+pub fn inbox(status: &Value) -> Vec<(Group, Vec<Value>)> {
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let mut needs = list(&status["waiting"]);
+    needs.sort_by(|a, b| {
+        (a["kind"] == "paused", s(a, "since")).cmp(&(b["kind"] == "paused", s(b, "since")))
+    });
+    let mut running = list(&status["running"]);
+    running.sort_by_key(|r| r["stalled"] != true);
+    [
+        (Group::NeedsYou, needs),
+        (Group::Running, running),
+        (Group::Lineup, list(&status["queued"])),
+        (Group::Recent, list(&status["problems"]["failed_runs"])),
+    ]
+    .into_iter()
+    .filter(|(_, items)| !items.is_empty())
+    .collect()
+}
+
+/// `waiting for 12 min`, `waiting for 5 h`, `waiting for 3 days`.
+pub fn waiting_for(since: &str, now: chrono::DateTime<chrono::Utc>) -> Option<String> {
+    let t = since.parse::<chrono::DateTime<chrono::Utc>>().ok()?;
+    let m = (now - t).num_minutes().max(0);
+    Some(match m {
+        0..60 => format!("waiting for {m} min"),
+        60..2880 => format!("waiting for {} h", m / 60),
+        _ => format!("waiting for {} days", m / 1440),
+    })
+}
+
+/// A preset is due when the status board says so: its cadence (`due.huddle`, `due.rollcall`,
+/// `due.frontpage`) is due or stale, or the next-action rule suggests starting it.
+pub fn is_due(status: &Value, preset: &str) -> bool {
+    let next = &status["next"];
+    matches!(
+        status["due"][preset]["state"].as_str(),
+        Some("due" | "stale")
+    ) || (next["action"] == "run.start" && next["preset"] == preset)
+}
+
+/// One line on what each preset does, for the Start pane (`run.presets` has no description).
+pub fn preset_about(id: &str) -> &'static str {
+    match id {
+        "edition" => {
+            "Finds new reports, writes their pages and publishes the ones that pass the checks."
+        }
+        "flash" => "Writes and publishes pages now for up to 10 named events or stories.",
+        "catchup" => {
+            "Writes pages for past events in a date range, in chunks, after you approve the plan."
+        }
+        "frontpage" => "Drafts a new home page selection for you to approve.",
+        "rollcall" => {
+            "Checks the health of every source and proposes what to do about failing ones."
+        }
+        "salvage" => "Retries failed jobs, and asks before it runs AI steps again.",
+        "followup" => "Updates pages whose source figures were revised.",
+        "errata" => "Pulls reader error reports and proposes a fix for each one.",
+        "audit" => {
+            "Tests a prompt, skill or model change against the golden set before it goes live."
+        }
+        "huddle" => "Prepares the weekly review and the ranking questions for you to answer.",
+        "reprint" => {
+            "Renders older pages again with the current renderer, after you approve a sample."
+        }
+        _ => "",
+    }
+}
+
+/// One line of a gate's preview as Board shows it. Every value in the preview has a line, none
+/// left out, so what Karthik reads is what the hash covers (the raw JSON is one toggle away).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PreviewRow {
+    /// A name and its value; `depth` is how far a nested value is indented.
+    Field {
+        depth: usize,
+        label: String,
+        value: String,
+    },
+    /// A name whose value follows in the lines below it.
+    Heading { depth: usize, label: String },
+    /// A list of objects of plain values: a row each, a column per key in first-seen order.
+    Table {
+        depth: usize,
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
+}
+
+/// A JSON value as text: strings bare, numbers exactly as stored, `true` as yes.
+fn plain(v: &Value) -> String {
+    match v {
+        Value::Null => "none".to_owned(),
+        Value::Bool(true) => "yes".to_owned(),
+        Value::Bool(false) => "no".to_owned(),
+        Value::String(x) => x.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// `reader_kind` as `Reader kind`.
+fn words(key: &str) -> String {
+    let k = key.replace('_', " ");
+    let mut c = k.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+fn is_plain(v: &Value) -> bool {
+    !v.is_object() && !v.is_array()
+}
+
+pub fn preview_rows(preview: &Value) -> Vec<PreviewRow> {
+    let mut out = Vec::new();
+    if !preview.is_null() {
+        rows_of(preview, 0, None, &mut out);
+    }
+    out
+}
+
+fn rows_of(v: &Value, depth: usize, label: Option<String>, out: &mut Vec<PreviewRow>) {
+    let heading = |out: &mut Vec<PreviewRow>, label: Option<String>| match label {
+        Some(label) => {
+            out.push(PreviewRow::Heading { depth, label });
+            depth + 1
+        }
+        None => depth,
+    };
+    match v {
+        Value::Object(m) => {
+            let d = heading(out, label);
+            for (k, x) in m {
+                rows_of(x, d, Some(words(k)), out);
+            }
+        }
+        Value::Array(items) if items.is_empty() => out.push(PreviewRow::Field {
+            depth,
+            label: label.unwrap_or_default(),
+            value: "none".to_owned(),
+        }),
+        Value::Array(items)
+            if items
+                .iter()
+                .all(|i| i.as_object().is_some_and(|o| o.values().all(is_plain))) =>
+        {
+            let d = heading(out, label);
+            let mut keys: Vec<&String> = Vec::new();
+            for o in items.iter().filter_map(Value::as_object) {
+                for k in o.keys() {
+                    if !keys.contains(&k) {
+                        keys.push(k);
+                    }
+                }
+            }
+            let rows = items
+                .iter()
+                .map(|i| {
+                    keys.iter()
+                        .map(|k| i.get(k.as_str()).map(plain).unwrap_or_default())
+                        .collect()
+                })
+                .collect();
+            out.push(PreviewRow::Table {
+                depth: d,
+                columns: keys.iter().map(|k| words(k)).collect(),
+                rows,
+            });
+        }
+        Value::Array(items) => {
+            let d = heading(out, label);
+            for (i, x) in items.iter().enumerate() {
+                // A list of plain values is a list; a list of mixed items numbers its items.
+                let l = if is_plain(x) {
+                    None
+                } else {
+                    Some((i + 1).to_string())
+                };
+                rows_of(x, d, l, out);
+            }
+        }
+        plain_value => out.push(PreviewRow::Field {
+            depth,
+            label: label.unwrap_or_default(),
+            value: plain(plain_value),
+        }),
+    }
 }
 
 /// A form step the run waits at (Huddle's calibration), as Board shows it.
@@ -555,6 +775,118 @@ mod tests {
         let open = open_form(&d).unwrap();
         assert!(form_submit(&open, &[Pick::A], "", &[]).is_err());
         assert!(form_submit(&open, &[Pick::Skip], "", &[]).is_ok());
+    }
+
+    #[test]
+    fn the_inbox_puts_answers_first_then_paused_then_stalled_runs_and_drops_empty_groups() {
+        let status = json!({
+            "waiting": [
+                {"kind": "paused", "short_id": "r_p", "since": "2026-11-10T09:00:00Z"},
+                {"kind": "gate", "short_id": "r_new", "since": "2026-11-12T09:00:00Z"},
+                {"kind": "form", "short_id": "r_old", "since": "2026-11-11T09:00:00Z"}],
+            "running": [{"short_id": "r_ok", "stalled": false}, {"short_id": "r_stuck", "stalled": true}],
+            "queued": [],
+            "problems": {"failed_runs": [{"short_id": "r_f"}]}});
+        let ids = |items: &[Value]| -> Vec<String> {
+            items.iter().map(|i| s(i, "short_id").to_owned()).collect()
+        };
+        let groups = inbox(&status);
+        assert_eq!(
+            groups.iter().map(|g| g.0).collect::<Vec<_>>(),
+            vec![Group::NeedsYou, Group::Running, Group::Recent],
+            "no Lineup when nothing is queued"
+        );
+        assert_eq!(ids(&groups[0].1), ["r_old", "r_new", "r_p"]);
+        assert_eq!(ids(&groups[1].1), ["r_stuck", "r_ok"]);
+        assert!(inbox(&json!({})).is_empty());
+        assert!(inbox(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn a_preview_becomes_rows_with_every_value_and_lists_of_records_become_tables() {
+        let p = json!({"reader_kind": "figure", "count": 1.50, "ok": true, "gone": null,
+                       "tags": ["a", "b"], "none": [],
+                       "sample": [{"page_id": "p1", "before": 2}, {"page_id": "p2", "after": "x"}],
+                       "mixed": [{"deep": {"x": 1}}, 7]});
+        let rows = preview_rows(&p);
+        let field = |label: &str, value: &str, depth: usize| PreviewRow::Field {
+            depth,
+            label: label.into(),
+            value: value.into(),
+        };
+        // serde_json sorts keys.
+        assert_eq!(
+            rows,
+            vec![
+                field("Count", "1.5", 0),
+                field("Gone", "none", 0),
+                PreviewRow::Heading {
+                    depth: 0,
+                    label: "Mixed".into()
+                },
+                PreviewRow::Heading {
+                    depth: 1,
+                    label: "1".into()
+                },
+                PreviewRow::Heading {
+                    depth: 2,
+                    label: "Deep".into()
+                },
+                field("X", "1", 3),
+                field("", "7", 1),
+                field("None", "none", 0),
+                field("Ok", "yes", 0),
+                field("Reader kind", "figure", 0),
+                PreviewRow::Heading {
+                    depth: 0,
+                    label: "Sample".into()
+                },
+                PreviewRow::Table {
+                    depth: 1,
+                    columns: vec!["Before".into(), "Page id".into(), "After".into()],
+                    rows: vec![
+                        vec!["2".into(), "p1".into(), String::new()],
+                        vec![String::new(), "p2".into(), "x".into()]
+                    ],
+                },
+                PreviewRow::Heading {
+                    depth: 0,
+                    label: "Tags".into()
+                },
+                field("", "a", 1),
+                field("", "b", 1),
+            ]
+        );
+        assert!(preview_rows(&Value::Null).is_empty());
+        assert_eq!(preview_rows(&json!("plain")), vec![field("", "plain", 0)]);
+    }
+
+    #[test]
+    fn waiting_time_due_presets_and_the_shown_hash() {
+        let now = "2026-11-12T12:00:00Z".parse().unwrap();
+        let w = |since: &str| waiting_for(since, now).unwrap();
+        assert_eq!(w("2026-11-12T11:48:00Z"), "waiting for 12 min");
+        assert_eq!(w("2026-11-12T07:00:00Z"), "waiting for 5 h");
+        assert_eq!(w("2026-11-09T12:00:00Z"), "waiting for 3 days");
+        assert_eq!(w("2026-11-12T12:05:00Z"), "waiting for 0 min");
+        assert!(waiting_for("not a time", now).is_none());
+        let status = json!({"due": {"huddle": {"state": "due"}, "rollcall": {"state": "not_due"},
+                                    "frontpage": {"state": "stale"}},
+                            "next": {"action": "run.start", "preset": "edition"}});
+        assert!(
+            is_due(&status, "huddle") && is_due(&status, "frontpage") && is_due(&status, "edition")
+        );
+        assert!(!is_due(&status, "rollcall") && !is_due(&status, "flash"));
+        let gate = json!({"summary": {"text": "Plan"}, "preview": {"a": 1}});
+        assert_eq!(
+            shown_gate_sha(&gate),
+            news_core::tier::hex(&news_core::tier::gate_sha(
+                &json!({"text": "Plan"}),
+                Some(&json!({"a": 1}))
+            ))
+        );
+        assert!(!preset_about("edition").is_empty());
+        assert!(preset_about("unknown").is_empty());
     }
 
     #[test]

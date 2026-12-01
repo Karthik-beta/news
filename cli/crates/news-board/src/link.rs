@@ -42,7 +42,9 @@ impl Connect for PipeConnect {
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                        return Err("The Bureau service is not running.".to_owned());
+                        // No pipe: the service is stopped or has not opened it yet; the banner asks
+                        // Windows which.
+                        return Err("The Hotline pipe is not open.".to_owned());
                     }
                     Err(e) => return Err(format!("Cannot open the Hotline: {e}")),
                 }
