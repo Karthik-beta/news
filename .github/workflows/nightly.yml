@@ -102,3 +102,24 @@ jobs:
             site/playwright-report/
             site/test-results/
           retention-days: 7
+
+  # A failed scheduled or manual run opens an issue (or comments on the open one), so agents pick it up without
+  # anyone watching the Actions tab. Push runs are skipped: the next merge usually supersedes them.
+  report:
+    name: Report a failure as an issue
+    needs: [site-full, site-visual]
+    if: failure() && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Nightly is failing"
+          body="Nightly failed on $(date -u +%F): $RUN_URL"
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$title" --body "$body"; fi
