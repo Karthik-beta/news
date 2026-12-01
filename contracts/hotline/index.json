@@ -20,6 +20,42 @@
   },
   "commands": [
     {
+      "cmd": "credential.delete",
+      "tier": "high",
+      "tier_code": "H",
+      "from": ["board"],
+      "issue": "credential-vault",
+      "cli": null,
+      "errors": ["usage", "precondition", "gated", "upstream_unavailable", "internal"],
+      "input": "commands/credential.delete.schema.json#/$defs/input",
+      "output": "commands/credential.delete.schema.json#/$defs/output",
+      "fixtures": ["fixtures/credential.delete.json"]
+    },
+    {
+      "cmd": "credential.list",
+      "tier": "read",
+      "tier_code": "R",
+      "from": ["board", "terminal"],
+      "issue": "credential-vault",
+      "cli": null,
+      "errors": ["usage", "precondition", "upstream_unavailable"],
+      "input": "commands/credential.list.schema.json#/$defs/input",
+      "output": "commands/credential.list.schema.json#/$defs/output",
+      "fixtures": ["fixtures/credential.list.json"]
+    },
+    {
+      "cmd": "credential.set",
+      "tier": "high",
+      "tier_code": "H",
+      "from": ["board"],
+      "issue": "credential-vault",
+      "cli": null,
+      "errors": ["usage", "precondition", "gated", "upstream_unavailable", "internal"],
+      "input": "commands/credential.set.schema.json#/$defs/input",
+      "output": "commands/credential.set.schema.json#/$defs/output",
+      "fixtures": ["fixtures/credential.set.json"]
+    },
+    {
       "cmd": "docker.start",
       "tier": "high",
       "tier_code": "H",

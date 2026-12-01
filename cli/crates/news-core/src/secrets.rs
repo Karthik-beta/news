@@ -12,11 +12,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 pub const WRITE_API_KEY_VAR: &str = "NEWS_WRITE_API_KEY";
 
-/// A secret Karthik enters in Board and the service reads from Windows Credential Manager when a step
-/// needs it (ADR 0007 decision 11). Nothing secret crosses the Hotline or is stored in PostgreSQL.
+/// A credential the Bureau service reads (ADR 0019 §9). Karthik types it into Board, which sends it
+/// once in `credential.set`; the service keeps it in its admin-only vault
+/// (`%ProgramFiles%\News\vault\<name>.bin`, DPAPI on top), which no unelevated process, Board
+/// included, can read. Never stored in PostgreSQL, never logged, never in a reply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Secret {
-    /// The Credential Manager target is `news/<name>`.
+    /// The vault file is `<name>.bin`; the Hotline contracts' `name` enum lists exactly these.
     pub name: &'static str,
     pub label: &'static str,
     /// Who reads it (Technical Design, "Configuration and security").
@@ -26,36 +28,12 @@ pub struct Secret {
     pub source_env: Option<&'static str>,
 }
 
-/// The secrets Board offers.
+/// The credentials the service reads, all in the vault. Only these names ever become a vault path.
 pub const SECRETS: &[Secret] = &[
     Secret {
         name: "write-api-key",
         label: "Write API key",
         used_by: "Press, inside an authorised publish step; and Errata's pull step, inside a live run, for the report listing",
-        source_env: None,
-    },
-    Secret {
-        name: "cloudflare-analytics-token",
-        label: "Cloudflare analytics token (read-only)",
-        used_by: "Ticker's analytics pull",
-        source_env: None,
-    },
-    Secret {
-        name: "aws-access-key-id",
-        label: "AWS access key id (read-only)",
-        used_by: "Board's cloud views",
-        source_env: None,
-    },
-    Secret {
-        name: "aws-secret-access-key",
-        label: "AWS secret access key (read-only)",
-        used_by: "Board's cloud views",
-        source_env: None,
-    },
-    Secret {
-        name: "github-token",
-        label: "GitHub fine-grained token",
-        used_by: "Board's development views",
         source_env: None,
     },
     Secret {
@@ -84,13 +62,29 @@ pub const SECRETS: &[Secret] = &[
     },
 ];
 
-/// The Credential Manager target for a secret name.
+/// Credentials today's Board stored in Credential Manager that nothing reads (ADR 0019 §9.1). The
+/// service's one-time migration deletes their `news/<name>` entries; Karthik revokes them at the
+/// provider.
+pub const RETIRED: &[&str] = &[
+    "cloudflare-analytics-token",
+    "aws-access-key-id",
+    "aws-secret-access-key",
+    "github-token",
+];
+
+/// The registry entry named `name`, or `None`: the only way a name from outside becomes a [`Secret`].
+pub fn secret(name: &str) -> Option<&'static Secret> {
+    SECRETS.iter().find(|s| s.name == name)
+}
+
+/// The Credential Manager target the old Board wrote, `news/<name>`: read only by the migration.
 pub fn target(name: &str) -> String {
     format!("news/{name}")
 }
 
-/// Reads a Credential Manager entry by target; the `news` binary installs `news_win::cred_read` at
-/// start. Without one (tests, other platforms) only the environment is used.
+/// Reads a credential by its registry name from the vault. The service installs its reader at start;
+/// then only the vault is read, never the environment (Karthik's unelevated processes can set that).
+/// Without one (the terminal CLI, tests) only the environment is read.
 pub type CredentialReader = fn(&str) -> Option<String>;
 
 static READER: std::sync::OnceLock<CredentialReader> = std::sync::OnceLock::new();
@@ -99,17 +93,12 @@ pub fn set_credential_reader(f: CredentialReader) {
     let _ = READER.set(f);
 }
 
-/// A source's free API key, by the variable its connector names (`FRED_API_KEY`): Credential Manager
-/// `news/<name>` first (where Board puts it, and the only copy the service sees: under the SCM its
-/// environment has no such variables), then the environment (development and tests). Only registry
-/// entries with a `source_env` resolve, so a connector can never ask for the write-API key or any
-/// other variable. Never logged; never put in a child's environment.
+/// A source's free API key, by the variable its connector names (`FRED_API_KEY`): from the vault in
+/// the service, from the environment elsewhere. Only registry entries with a `source_env` resolve, so
+/// a connector can never ask for the write-API key or any other variable. Never logged; never put in
+/// a child's environment.
 pub fn source_key(var: &str) -> Option<String> {
-    source_key_with(
-        var,
-        |t| READER.get().and_then(|read| read(t)),
-        |v| std::env::var(v).ok(),
-    )
+    source_key_with(var, READER.get().copied(), |v| std::env::var(v).ok())
 }
 
 /// The only host a source key may be sent to (ADR 0019 §9.5): its connector's fixed API host, over
@@ -126,12 +115,15 @@ pub fn source_key_host(var: &str) -> Option<&'static str> {
 
 fn source_key_with(
     var: &str,
-    vault: impl Fn(&str) -> Option<String>,
+    vault: Option<impl Fn(&str) -> Option<String>>,
     env: impl Fn(&str) -> Option<String>,
 ) -> Option<String> {
     let s = SECRETS.iter().find(|s| s.source_env == Some(var))?;
-    let set = |v: Option<String>| v.filter(|v| !v.trim().is_empty());
-    set(vault(&target(s.name))).or_else(|| set(env(var)))
+    match vault {
+        Some(read) => read(s.name),
+        None => env(var),
+    }
+    .filter(|v| !v.trim().is_empty())
 }
 
 static FORBIDDEN: AtomicBool = AtomicBool::new(false);
@@ -154,12 +146,10 @@ pub fn write_api_key_reads() -> usize {
 /// The write-API key. Only Press's G-tier commands and Errata's `pull` step (through Press's client)
 /// may call this.
 pub fn write_api_key() -> Result<String, NewsError> {
-    // Credential Manager first (where Board puts it); the variable stays for tests and local scripts.
-    read_with(|name| {
-        READER
-            .get()
-            .and_then(|read| read(&target("write-api-key")))
-            .or_else(|| std::env::var(name).ok())
+    // The vault in the service; the variable for tests and local scripts.
+    read_with(|name| match READER.get() {
+        Some(read) => read("write-api-key"),
+        None => std::env::var(name).ok(),
     })
 }
 
@@ -181,33 +171,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_registry_has_unique_names_and_targets() {
+    fn the_registry_has_unique_names_and_only_registry_names_resolve() {
         let mut names: Vec<_> = SECRETS.iter().map(|s| s.name).collect();
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), SECRETS.len());
         assert_eq!(target("write-api-key"), "news/write-api-key");
+        for n in RETIRED {
+            assert!(secret(n).is_none(), "{n} is retired");
+        }
+        for bad in [
+            "",
+            "../write-api-key",
+            "write-api-key.bin",
+            "WRITE-API-KEY",
+            "x",
+        ] {
+            assert!(secret(bad).is_none(), "{bad:?}");
+        }
+        // Every name is safe as a file name stem: lower-case letters, digits and dashes.
+        for s in SECRETS {
+            assert!(
+                s.name
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            );
+            assert_eq!(secret(s.name), Some(s));
+        }
     }
 
     #[test]
-    fn source_keys_come_from_the_vault_first_then_the_environment_and_nothing_else_resolves() {
-        let vault = |t: &str| (t == "news/fred-api-key").then(|| "from-vault".to_owned());
+    fn source_keys_come_from_the_vault_when_installed_else_the_environment_and_nothing_else_resolves()
+     {
+        let vault = |n: &str| (n == "fred-api-key").then(|| "from-vault".to_owned());
         let env = |v: &str| Some(format!("env-{v}"));
         assert_eq!(
-            source_key_with("FRED_API_KEY", vault, env).as_deref(),
+            source_key_with("FRED_API_KEY", Some(vault), env).as_deref(),
             Some("from-vault")
         );
+        // With the vault installed the environment is never read.
+        assert_eq!(source_key_with("BLS_API_KEY", Some(vault), env), None);
+        let none: Option<fn(&str) -> Option<String>> = None;
         assert_eq!(
-            source_key_with("BLS_API_KEY", vault, env).as_deref(),
+            source_key_with("BLS_API_KEY", none, env).as_deref(),
             Some("env-BLS_API_KEY")
         );
-        // A blank vault entry falls through to the environment; blank in both is absent.
+        // Blank is absent.
         let blank = |_: &str| Some(" ".to_owned());
-        assert_eq!(
-            source_key_with("BEA_API_KEY", blank, env).as_deref(),
-            Some("env-BEA_API_KEY")
-        );
-        assert_eq!(source_key_with("BEA_API_KEY", blank, blank), None);
+        assert_eq!(source_key_with("BEA_API_KEY", Some(blank), env), None);
+        assert_eq!(source_key_with("BEA_API_KEY", none, blank), None);
         // Only the source keys: never the write-API key or any other variable, wherever it is set.
         let any = |_: &str| Some("SENTINEL".to_owned());
         for var in [
@@ -216,7 +228,8 @@ mod tests {
             "NEWS_CONTACT_EMAIL",
             "PATH",
         ] {
-            assert_eq!(source_key_with(var, any, any), None, "{var}");
+            assert_eq!(source_key_with(var, Some(any), any), None, "{var}");
+            assert_eq!(source_key_with(var, none, any), None, "{var}");
         }
     }
 

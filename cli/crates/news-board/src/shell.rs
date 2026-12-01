@@ -5,7 +5,6 @@
 use crate::app::Board;
 use crate::args::{Args, OpenTarget};
 use crate::link::{Link, PipeConnect};
-use crate::secrets::Credman;
 use crate::theme::{self, Preference};
 use crate::toast;
 use std::sync::Arc;
@@ -73,7 +72,7 @@ pub fn run(args: Args) -> i32 {
             theme::install(&cc.egui_ctx, Preference::System);
             let ctx = cc.egui_ctx.clone();
             let link = Link::spawn(Arc::new(PipeConnect), move || ctx.request_repaint());
-            let mut board = Board::new(link, Box::new(Credman));
+            let mut board = Board::new(link);
             if let Some(t) = &args.open {
                 board.open(t);
             }

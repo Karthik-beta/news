@@ -134,6 +134,8 @@ pub struct Command {
     pub tier: Tier,
     /// `x-news-status`: the issue whose handler serves it.
     pub issue: String,
+    /// An input field is marked `x-news-secret` (ADR 0019 §9.3): its args are never quoted back.
+    pub secret: bool,
 }
 
 struct Retriever;
@@ -195,6 +197,7 @@ pub fn contracts() -> &'static Contracts {
                     name: name.to_owned(),
                     tier,
                     issue: v["x-news-status"].as_str().unwrap_or("").to_owned(),
+                    secret: text.contains("\"x-news-secret\": true"),
                 },
             );
             for part in ["input", "output"] {
@@ -250,8 +253,22 @@ impl Contracts {
             .all(|s| self.validators.contains_key(&format!("frame:{s}")))
     }
 
-    /// `usage` when `args` break the command's `$defs/input`.
+    /// `usage` when `args` break the command's `$defs/input`. For a command with an `x-news-secret`
+    /// field the error names only where and which rule failed, never the value (ADR 0019 §9.3).
     pub fn check_args(&self, cmd: &str, args: &Value) -> Result<(), NewsError> {
+        if self.command(cmd).is_some_and(|c| c.secret) {
+            let Some(val) = self.validators.get(&format!("{cmd}/input")) else {
+                return Ok(());
+            };
+            return match val.iter_errors(args).next() {
+                None => Ok(()),
+                Some(e) => {
+                    let e = format!("{} breaks {}", e.instance_path(), e.schema_path());
+                    Err(NewsError::usage(format!("{cmd}: invalid args: {e}"))
+                        .with_details(json!({"schema_error": e})))
+                }
+            };
+        }
         match self.first_error(&format!("{cmd}/input"), args) {
             None => Ok(()),
             Some(e) => Err(NewsError::usage(format!("{cmd}: invalid args: {e}"))
@@ -480,9 +497,10 @@ where
                 .await;
                 return;
             }
-            Ok(Ok(b)) => b,
+            // Zeroed when dropped: a `credential.set` frame carries a value (ADR 0019 §9.3).
+            Ok(Ok(b)) => zeroize::Zeroizing::new(b),
         };
-        let Ok(req) = serde_json::from_slice::<Value>(&body) else {
+        let Ok(mut req) = serde_json::from_slice::<Value>(&body) else {
             let _ = write_frame(
                 &mut stream,
                 &err_reply(Value::Null, NewsError::usage("the frame is not JSON")),
@@ -513,7 +531,8 @@ where
             .await;
             continue;
         };
-        let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        // Moved, not copied, so a secret value has one owner, which the handler wipes.
+        let args = req.get_mut("args").map_or_else(|| json!({}), Value::take);
         if let Err(e) = c.check_args(&cmd_name, &args) {
             let _ = write_frame(&mut stream, &err_reply(id, e)).await;
             continue;
@@ -646,7 +665,7 @@ mod tests {
     fn every_contract_compiles_and_registers_its_tier() {
         let c = contracts();
         assert!(c.complete());
-        assert_eq!(c.commands().count(), 32);
+        assert_eq!(c.commands().count(), 35);
         for (name, tier) in [
             ("status", Tier::R),
             ("standing.get", Tier::R),
@@ -662,6 +681,9 @@ mod tests {
             ("usage.history", Tier::R),
             ("eval.label", Tier::H),
             ("home.rollback", Tier::H),
+            ("credential.set", Tier::H),
+            ("credential.delete", Tier::H),
+            ("credential.list", Tier::R),
         ] {
             assert_eq!(c.command(name).unwrap().tier, tier, "{name}");
         }
@@ -727,6 +749,72 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_credential_name_enum_is_exactly_the_vault_registry() {
+        let common: Value = serde_json::from_str(
+            CONTRACTS
+                .iter()
+                .find(|(p, _)| *p == "hotline/common.schema.json")
+                .unwrap()
+                .1,
+        )
+        .unwrap();
+        let mut listed: Vec<&str> = common["$defs"]["credentialName"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let mut registry: Vec<&str> = news_core::secrets::SECRETS.iter().map(|s| s.name).collect();
+        listed.sort_unstable();
+        registry.sort_unstable();
+        assert_eq!(listed, registry);
+        let c = contracts();
+        for bad in ["../write-api-key", "github-token", "write-api-key.bin", ""] {
+            assert!(
+                c.check_args("credential.delete", &json!({"name": bad}))
+                    .is_err(),
+                "{bad:?}"
+            );
+        }
+        // Only credential.set carries a secret.
+        let secret: Vec<&str> = c
+            .commands()
+            .filter(|c| c.secret)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(secret, ["credential.set"]);
+    }
+
+    #[test]
+    fn a_secret_value_is_never_quoted_in_a_validation_error() {
+        let c = contracts();
+        let sentinel = "sentinel-secret-5b1e";
+        for value in [
+            json!(format!("{sentinel}\n")),
+            json!(format!("{sentinel}{}", "x".repeat(4096))),
+            json!(sentinel.as_bytes()),
+        ] {
+            let e = c
+                .check_args(
+                    "credential.set",
+                    &json!({"name": "fred-api-key", "value": value}),
+                )
+                .unwrap_err();
+            let all = format!("{} {}", e.message, e.details.clone().unwrap_or_default());
+            assert!(!all.contains(sentinel), "{all}");
+            assert!(all.contains("/value"), "{all}");
+        }
+        // The name is checked too, without quoting the value beside it.
+        let e = c
+            .check_args(
+                "credential.set",
+                &json!({"name": "nope", "value": sentinel}),
+            )
+            .unwrap_err();
+        assert!(!format!("{e:?}").contains(sentinel));
     }
 
     #[tokio::test]

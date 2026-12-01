@@ -153,8 +153,8 @@ fn main() -> ExitCode {
             }
         };
     }
-    // The write-API key is read from Credential Manager first (where Board puts it).
-    news_core::secrets::set_credential_reader(news_win::cred_read);
+    // Credentials: the service installs its vault reader in `service run`; elsewhere (the terminal)
+    // only the environment is read.
     let started = Instant::now();
     let matches = match Cli::command().try_get_matches() {
         Ok(m) => m,

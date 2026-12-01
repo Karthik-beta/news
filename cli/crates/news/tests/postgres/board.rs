@@ -7,15 +7,14 @@
 use super::fixture::Fixture;
 use news_board::app::Board;
 use news_board::link::{BoxStream, Connect, Link};
-use news_board::secrets::Store;
 use news_chief::driver::{Handlers, StepCx, StepError, StepHandler, StepOutcome};
 use news_chief::gates::GateOpen;
 use news_chief::{BoxFut, Chief};
 use news_core::clock::SystemClock;
 use news_hotline::{Bus, Peer, Service};
 use serde_json::{Value, json};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use uuid::Uuid;
 
@@ -68,29 +67,13 @@ impl Connect for Duplex {
     }
 }
 
-#[derive(Default)]
-struct Mem(Mutex<Vec<String>>);
-
-impl Store for Mem {
-    fn write(&self, t: &str, _: &str) -> std::io::Result<()> {
-        self.0.lock().unwrap().push(t.to_owned());
-        Ok(())
-    }
-    fn exists(&self, t: &str) -> bool {
-        self.0.lock().unwrap().iter().any(|x| x == t)
-    }
-    fn delete(&self, _: &str) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
 fn board(svc: &Arc<dyn Service>, peer: Peer) -> Board {
     let conn = Duplex {
         svc: svc.clone(),
         peer,
         rt: tokio::runtime::Handle::current(),
     };
-    Board::new(Link::spawn(Arc::new(conn), || {}), Box::<Mem>::default())
+    Board::new(Link::spawn(Arc::new(conn), || {}))
 }
 
 async fn until(b: &mut Board, what: &str, cond: impl Fn(&Board) -> bool) {

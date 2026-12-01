@@ -19,6 +19,7 @@ pub mod overview;
 pub mod reads;
 pub mod trust;
 pub mod update;
+pub mod vault;
 
 use news_chief::board::ServiceState;
 use std::sync::atomic::{AtomicU8, Ordering};

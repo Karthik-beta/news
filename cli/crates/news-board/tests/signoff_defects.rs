@@ -203,18 +203,6 @@ impl news_board::link::Connect for Never {
         Box::pin(async { Err("test: no Hotline".to_owned()) })
     }
 }
-struct NoStore;
-impl news_board::secrets::Store for NoStore {
-    fn write(&self, _: &str, _: &str) -> std::io::Result<()> {
-        Ok(())
-    }
-    fn exists(&self, _: &str) -> bool {
-        false
-    }
-    fn delete(&self, _: &str) -> std::io::Result<()> {
-        Ok(())
-    }
-}
 
 /// Draws Board's window `width` wide (three passes, so layouts settle) and returns the last pass's shapes.
 fn draw(
@@ -225,10 +213,10 @@ fn draw(
     use news_board::app::{Board, Conn};
     let ctx = Context::default();
     theme::install(&ctx, pref);
-    let mut b = Board::new(
-        news_board::link::Link::spawn(std::sync::Arc::new(Never), || {}),
-        Box::new(NoStore),
-    );
+    let mut b = Board::new(news_board::link::Link::spawn(
+        std::sync::Arc::new(Never),
+        || {},
+    ));
     b.conn = Conn::Online {
         build_ok: true,
         ping: serde_json::json!({"state": "up"}),
