@@ -16,6 +16,8 @@ reqwest = { workspace = true, features = ["rustls-no-provider", "gzip", "brotli"
 # reqwest 0.13 picks its own TLS provider (aws-lc) unless told otherwise; we use ring (already in the tree).
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 sha2 = { workspace = true }
+# The Mozilla roots as DER, for clients that carry a key (`keyed_client`); already in the tree via ureq.
+webpki-root-certs = "1"
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }

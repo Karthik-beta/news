@@ -11,6 +11,8 @@ news-core = { workspace = true }
 news-store = { workspace = true }
 news-nose = { workspace = true }
 news-win = { workspace = true }
+# `keyed_client`: the one builder for clients that carry a key (ADR 0019 §9.5).
+news-wire = { workspace = true }
 chrono = { workspace = true }
 jsonschema = { workspace = true }
 reqwest = { workspace = true }
