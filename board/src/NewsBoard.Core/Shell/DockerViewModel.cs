@@ -175,27 +175,34 @@ public sealed partial class DockerViewModel : ObservableObject
         IsBusy = true;
         Answer = "";
         Refusal = "";
+        // One finally for the whole change, so an unexpected exception can't leave Start and Stop disabled.
         try
         {
-            var args = JsonSerializer.SerializeToUtf8Bytes(new ContainerArgs(row.Container), HomeDockerJson.Default.ContainerArgs);
-            var reply = await _hotline.RequestAsync(row.Stops ? "docker.stop" : "docker.start", args);
-            if (reply.Error is { } error)
+            try
             {
-                Refusal = error.Text ?? error.Message;
+                var args = JsonSerializer.SerializeToUtf8Bytes(new ContainerArgs(row.Container), HomeDockerJson.Default.ContainerArgs);
+                var reply = await _hotline.RequestAsync(row.Stops ? "docker.stop" : "docker.start", args);
+                if (reply.Error is { } error)
+                {
+                    Refusal = error.Text ?? error.Message;
+                }
+                else
+                {
+                    Answer = reply.Data.Deserialize(HomeDockerJson.Default.ContainerData)?.Text ?? "";
+                }
             }
-            else
+            catch (Exception e) when (IsServiceFailure(e))
             {
-                Answer = reply.Data.Deserialize(HomeDockerJson.Default.ContainerData)?.Text ?? "";
+                Refusal = e.Message;
             }
-        }
-        catch (Exception e) when (IsServiceFailure(e))
-        {
-            Refusal = e.Message;
-        }
 
-        try
-        {
+            // A failed reload must not hide why the change was refused.
+            var refusal = Refusal;
             await ReadAsync(CancellationToken.None);
+            if (refusal.Length > 0)
+            {
+                Refusal = refusal;
+            }
         }
         finally
         {
