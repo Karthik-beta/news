@@ -1,5 +1,8 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
-# CodeRabbit: light review. One pass per PR, low-noise feedback on correctness, security and the design system.
+# CodeRabbit on the free plan (the Pro trial ended 1 Dec 2026). Free plans review public repos automatically only
+# from 10 stars, so every PR got a "fewer than 10 stars" comment and nothing else. Automatic reviews, status comments
+# and the commit status are off so nothing posts or waits on it; ask for a review on a PR with `@coderabbitai review`.
+# The project's reviews are done by the Opus reviewer agents (CLAUDE.md).
 language: en-GB
 tone_instructions: "Be brief. Flag only real bugs, security holes, wrong numbers, accessibility and design-system failures, each with a concrete failure. No nitpicks, wording or hypothetical races. Do not reopen a fixed comment unless the fix is broken."
 
@@ -7,8 +10,8 @@ reviews:
   profile: chill # light review ("quiet" is lighter still; "assertive" is the heavy option)
   request_changes_workflow: false
   high_level_summary: true
-  review_status: true
-  commit_status: true
+  review_status: false
+  commit_status: false
   collapse_walkthrough: true
   changed_files_summary: true
   sequence_diagrams: false
@@ -22,7 +25,7 @@ reviews:
   abort_on_close: true
 
   auto_review:
-    enabled: true
+    enabled: false
     auto_incremental_review: false # review each PR once; ask for another with `@coderabbitai review`
     drafts: false
     base_branches:

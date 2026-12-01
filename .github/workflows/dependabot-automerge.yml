@@ -1,0 +1,32 @@
+# Dependabot's patch and minor updates merge themselves: auto-merge is turned on as soon as the PR opens, and GitHub
+# merges it once every required check is green. Major updates are left for an agent to read the changelog and merge.
+# Only PRs opened by Dependabot qualify; the job checks the PR author, not the actor, so a human push to a
+# Dependabot branch cannot reuse it.
+name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  automerge:
+    name: Auto-merge patch and minor updates
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'Karthik-beta/news'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Dependabot writes each dependency's update type into its commit message (the block fetch-metadata parses);
+      # read it with gh instead of adding a third-party action to the allowlist.
+      - env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          types=$(gh pr view "$PR_URL" --json commits --jq '[.commits[].messageBody] | join(" ")' | grep -o 'update-type: version-update:semver-[a-z]*' || true)
+          echo "$types"
+          if [ -z "$types" ]; then echo "No update type found; leaving it for an agent."; exit 0; fi
+          if echo "$types" | grep -q semver-major; then echo "A major update; leaving it for an agent."; exit 0; fi
+          gh pr merge --auto --squash "$PR_URL"
