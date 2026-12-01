@@ -27,7 +27,7 @@ public static class Program
                 return 0;
             }
 
-            Application.Start(_ =>
+            Application.Start(startup =>
             {
                 SynchronizationContext.SetSynchronizationContext(new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
                 _ = new App(options);

@@ -433,7 +433,7 @@ jobs:
           LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
       - name: Tests
         if: steps.board.outputs.sln != ''
-        run: dotnet test "$LINUX_SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        run: dotnet test --solution "$LINUX_SLN" --configuration Release --no-build --results-directory "$RUNNER_TEMP/board-trx" --report-xunit-trx
         working-directory: board
         env:
           LINUX_SLN: ${{ steps.board.outputs.linux_sln }}
@@ -519,7 +519,7 @@ jobs:
       # Test assemblies run in parallel by default. Shard by assembly if the suite passes about 3 minutes.
       - name: Tests
         if: steps.board.outputs.sln != ''
-        run: dotnet test "$SLN" --configuration Release --no-build --logger trx --results-directory "$RUNNER_TEMP/board-trx"
+        run: dotnet test --solution "$SLN" --configuration Release --no-build --results-directory "$RUNNER_TEMP/board-trx" --report-xunit-trx
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
