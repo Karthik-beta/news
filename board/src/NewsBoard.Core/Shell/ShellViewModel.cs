@@ -23,6 +23,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
         Usage = new UsageViewModel(hotline);
+        StartRun = new StartRunViewModel(hotline, time, Guard, () => Zone);
+        Labelling = new LabellingViewModel(hotline, Guard);
         Settings = new SettingsViewModel(hotline, time, Guard, () => Zone);
         HomeVersions = new HomeVersionsViewModel(hotline, Guard);
         Docker = new DockerViewModel(hotline, time, Guard, () => Zone);
@@ -47,6 +49,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Usage screen's view model.</summary>
     public UsageViewModel Usage { get; }
+
+    /// <summary>The Start a run screen's view model.</summary>
+    public StartRunViewModel StartRun { get; }
+
+    /// <summary>The Labelling screen's view model.</summary>
+    public LabellingViewModel Labelling { get; }
 
     /// <summary>The Settings screen's view model.</summary>
     public SettingsViewModel Settings { get; }
