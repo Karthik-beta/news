@@ -1,0 +1,20 @@
+[package]
+name = "news-fake-bureau"
+description = "A fake Bureau service for Board's CI (ADR 0019 §7.4): the real Hotline server loop answering from contracts/hotline/fixtures on a pipe named news-hotline-test-*. Never part of news.exe and never built by a release workflow."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+news-core = { workspace = true }
+news-hotline = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-std"] }
+
+[target.'cfg(windows)'.dependencies]
+news-win = { workspace = true }
+
+[lints]
+workspace = true
