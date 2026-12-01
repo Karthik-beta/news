@@ -1,8 +1,9 @@
-// Generates tokens.css from tokens.json. Run with `bun design/tokens/build.mjs` or `node design/tokens/build.mjs`.
+// Generates tokens.css, and Board's WinUI resource dictionary (winui.mjs), from tokens.json and winui.json. Run with `bun design/tokens/build.mjs` or `node design/tokens/build.mjs`.
 // tokens.json is the source of truth; never edit tokens.css by hand.
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { generateXaml } from "./winui.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tokens = JSON.parse(readFileSync(join(here, "tokens.json"), "utf8"));
@@ -93,3 +94,10 @@ ${darkBlock}
 
 writeFileSync(join(here, "tokens.css"), css);
 console.log(`tokens.css written: ${light.length} tokens, ${dark.length} with dark values`);
+
+// The one path to the Board app's generated resources (design/board.md, "Token generation").
+export const XAML_PATH = join(here, "../../board/src/NewsBoard.App/Themes/NewsTokens.g.xaml");
+const winui = JSON.parse(readFileSync(join(here, "winui.json"), "utf8"));
+mkdirSync(dirname(XAML_PATH), { recursive: true });
+writeFileSync(XAML_PATH, generateXaml(tokens, winui));
+console.log("NewsTokens.g.xaml written");

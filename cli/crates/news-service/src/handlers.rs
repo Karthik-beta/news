@@ -619,7 +619,7 @@ mod tests {
         assert_eq!(vault.get(fred_s).unwrap().unwrap().as_str(), sentinel);
         // From anything but Board: gated, nothing changes.
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         let other = json!({"name": "fred-api-key", "value": format!("{sentinel}-terminal")});

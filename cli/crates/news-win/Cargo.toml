@@ -14,6 +14,13 @@ zeroize = { workspace = true }
 windows-sys = { workspace = true }
 windows-service = { workspace = true }
 
+# tests/low_credman.rs (M11): probes a Low-integrity child with raw Win32 calls, builds its environment with
+# Ghost's `child_env`, and names the secrets from news-core. Dev-only (a dev-dependency cycle is fine in cargo).
+[target.'cfg(windows)'.dev-dependencies]
+news-core = { workspace = true }
+news-ghost = { workspace = true }
+windows-sys = { workspace = true, features = ["Win32_Security_Cryptography", "Win32_System_Diagnostics_Debug"] }
+
 # Not the workspace table: this crate denies (not forbids) unsafe, and allows it per function with a
 # `// SAFETY:` comment (ADR 0008 §2).
 [lints.rust]

@@ -192,6 +192,16 @@ async fn named_indexes_exist_with_their_definitions() {
         hnsw.contains("USING hnsw") && hnsw.contains("halfvec_cosine_ops"),
         "{hnsw}"
     );
+    let errs = def("jobs_source_errors").await;
+    assert!(
+        errs.contains("source_id") && errs.contains("job_id") && errs.contains("WHERE"),
+        "{errs}"
+    );
+    assert!(
+        def("fetch_state_source")
+            .await
+            .contains("(source_id, last_fetched)")
+    );
     let trgm = def("entity_aliases_trgm").await;
     assert!(trgm.contains("gin_trgm_ops"), "{trgm}");
 }

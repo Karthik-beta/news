@@ -1,0 +1,155 @@
+{
+  "cmd": "standing.history",
+  "cases": [
+    {
+      "name": "latest_two",
+      "request": {
+        "v": 1,
+        "id": "b-3401",
+        "cmd": "standing.history",
+        "args": {
+          "limit": 2
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3401",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "version": 7,
+                "who": "board",
+                "created_at": "2026-11-30T21:05:12.000000Z",
+                "note": "Quiet hours for the night edition",
+                "changes": [
+                  {
+                    "key": "quiet_hours.enabled",
+                    "old": false,
+                    "new": true
+                  },
+                  {
+                    "key": "quiet_hours.start",
+                    "old": "23:00",
+                    "new": "22:30"
+                  }
+                ]
+              },
+              {
+                "version": 6,
+                "who": "board",
+                "created_at": "2026-11-28T09:40:00.000000Z",
+                "note": null,
+                "changes": [
+                  {
+                    "key": "schedules.edition-morning",
+                    "old": null,
+                    "new": {
+                      "preset": "edition",
+                      "args": {
+                        "target": 120
+                      },
+                      "cron": "0 6 * * *",
+                      "enabled": true
+                    }
+                  }
+                ]
+              }
+            ],
+            "next_cursor": "6"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "one_key",
+      "request": {
+        "v": 1,
+        "id": "b-3402",
+        "cmd": "standing.history",
+        "args": {
+          "key": "quiet_hours.start"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3402",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "version": 7,
+                "who": "board",
+                "created_at": "2026-11-30T21:05:12.000000Z",
+                "note": "Quiet hours for the night edition",
+                "changes": [
+                  {
+                    "key": "quiet_hours.enabled",
+                    "old": false,
+                    "new": true
+                  },
+                  {
+                    "key": "quiet_hours.start",
+                    "old": "23:00",
+                    "new": "22:30"
+                  }
+                ]
+              }
+            ]
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "cursor_not_ours",
+      "request": {
+        "v": 1,
+        "id": "b-3403",
+        "cmd": "standing.history",
+        "args": {
+          "cursor": "abc"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3403",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "cursor is not one this command returned",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3404",
+        "cmd": "standing.history",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3404",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

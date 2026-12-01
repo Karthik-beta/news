@@ -78,6 +78,11 @@
   --font-line-height-standfirst: 1.45;
   --font-line-height-summary: 1.5;
   --font-line-height-body: 1.65;
+  --font-line-height-source: 1.4;
+  --font-line-height-label: 1.35;
+  --font-line-height-reading: 1.55;
+  --font-line-height-figure: 1.15;
+  --font-line-height-figure-s: 1;
   --font-tracking-headline-xl: -0.018em;
   --font-tracking-display: -0.015em;
   --font-tracking-wordmark: -0.015em;
@@ -118,6 +123,13 @@
   --chart-mark-bar-thickness-h: 22px;
   --motion-fast: 120ms;
   --motion-base: 200ms;
+  --board-row-dense: 32px;
+  --board-row-double: 56px;
+  --board-titlebar: 48px;
+  --board-pane-nav: 168px;
+  --board-window-min-width: 720px;
+  --board-window-min-height: 480px;
+  --board-stack-below: 960px;
 }
 
 @media (prefers-color-scheme: dark) {

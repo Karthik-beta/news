@@ -1086,7 +1086,7 @@ async fn the_hotline_gates_h_commands_from_anything_but_board_and_answers_reads(
         }
     };
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
     let env = call(

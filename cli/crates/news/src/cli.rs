@@ -236,6 +236,12 @@ pub enum ServiceCmd {
         #[arg(long, hide = true)]
         elevated: bool,
     },
+    /// Make the packaged Board's signing key and pin it (administrator terminal, installed news.exe)
+    TrustBoard {
+        /// Add a new key beside the pinned one instead of refusing
+        #[arg(long)]
+        rotate: bool,
+    },
     /// Start the installed service
     Start,
     /// Stop the installed service

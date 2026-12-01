@@ -25,6 +25,50 @@ pub struct PeerFacts {
     pub image: String,
     pub argv: Vec<String>,
     pub in_marker_job: bool,
+    /// From the client's token: `None` for a process without package identity.
+    pub package_family: Option<String>,
+    pub package_full_name: Option<String>,
+}
+
+/// A client's image opened for the packaged-Board check (ADR 0019 §6.2 ii): not through a final link
+/// (`FILE_FLAG_OPEN_REPARSE_POINT`), shared for reading only so it cannot be written while held.
+#[derive(Debug)]
+pub struct OpenedImage {
+    pub file: std::fs::File,
+    /// `GetFinalPathNameByHandleW` of the open handle, without `\\?\`.
+    pub final_path: std::path::PathBuf,
+    /// The name opened is itself a reparse point (a link).
+    pub is_link: bool,
+    pub volume: u64,
+    pub file_id: u128,
+}
+
+/// What `WinVerifyTrust` said about a file's embedded Authenticode signature (ADR 0019 §6.2 iii).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Authenticode {
+    /// `WinVerifyTrust`'s result: 0, or an HRESULT such as `CERT_E_UNTRUSTEDROOT`.
+    pub status: i32,
+    /// Primary plus secondary signatures.
+    pub signatures: u32,
+    /// The DER of the first signer's leaf certificate, from the same call's provider data.
+    pub leaf: Option<Vec<u8>>,
+}
+
+/// `WinVerifyTrust`'s result for a good signature whose root this machine does not trust: the only
+/// result other than success the Board check accepts, since the leaf is pinned.
+pub const CERT_E_UNTRUSTEDROOT: i32 = 0x800B_0109_u32 as i32;
+/// `WinVerifyTrust`'s result for a file changed after signing.
+pub const TRUST_E_BAD_DIGEST: i32 = 0x8009_6010_u32 as i32;
+/// `WinVerifyTrust`'s result for a file with no signature.
+pub const TRUST_E_NOSIGNATURE: i32 = 0x800B_0100_u32 as i32;
+
+/// A new self-signed code-signing certificate and its private key, in memory only.
+pub struct SigningCert {
+    pub der: Vec<u8>,
+    pub sha1: [u8; 20],
+    /// PKCS #12 with the private key, encrypted with `password`.
+    pub pfx: zeroize::Zeroizing<Vec<u8>>,
+    pub password: zeroize::Zeroizing<String>,
 }
 
 /// SDDL for the Hotline: a protected DACL with one ACE, full access for one SID.
@@ -146,9 +190,13 @@ mod imp;
 #[allow(unsafe_code)]
 pub mod scm;
 #[cfg(windows)]
+mod signing;
+#[cfg(windows)]
 pub use admin::*;
 #[cfg(windows)]
 pub use imp::*;
+#[cfg(windows)]
+pub use signing::*;
 
 /// Off Windows there is no SCM: every call is `Unsupported`.
 #[cfg(not(windows))]
@@ -292,6 +340,18 @@ mod stub {
     /// Nothing to refuse: junctions are a Windows feature.
     pub fn refuse_untrusted_junctions() -> io::Result<()> {
         Ok(())
+    }
+    pub fn open_image(_path: &std::path::Path) -> io::Result<crate::OpenedImage> {
+        unsupported()
+    }
+    pub fn authenticode(_image: &crate::OpenedImage) -> io::Result<crate::Authenticode> {
+        unsupported()
+    }
+    pub fn new_code_signing_cert(_subject_der: &[u8]) -> io::Result<crate::SigningCert> {
+        unsupported()
+    }
+    pub fn trust_in_machine_people(_der: &[u8]) -> io::Result<()> {
+        unsupported()
     }
 }
 #[cfg(not(windows))]

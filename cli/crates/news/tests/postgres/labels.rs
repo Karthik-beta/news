@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 fn terminal() -> Peer {
     Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     }
 }

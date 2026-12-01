@@ -1,0 +1,231 @@
+{
+  "cmd": "usage.history",
+  "cases": [
+    {
+      "name": "two_days",
+      "request": {
+        "v": 1,
+        "id": "b-5101",
+        "cmd": "usage.history",
+        "args": {
+          "days": 2
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5101",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "days": 2,
+            "time_zone": "Pacific/Auckland",
+            "cost_note": "Estimated from token counts at list prices; not a bill.",
+            "cap_daily_tokens": null,
+            "reserve_daily_tokens": 4000000,
+            "items": [
+              {
+                "day": "2026-12-01",
+                "calls": 412,
+                "tokens_in": 1840000,
+                "tokens_out": 392000,
+                "cache_read": 5210000,
+                "tokens_counted": 2232000,
+                "est_cost_usd": 14.2,
+                "by_preset": [
+                  {
+                    "preset": "edition",
+                    "calls": 380,
+                    "tokens_in": 1700000,
+                    "tokens_out": 361000,
+                    "cache_read": 4900000,
+                    "tokens_counted": 2061000,
+                    "est_cost_usd": 13.1
+                  },
+                  {
+                    "preset": "frontpage",
+                    "calls": 32,
+                    "tokens_in": 140000,
+                    "tokens_out": 31000,
+                    "cache_read": 310000,
+                    "tokens_counted": 171000,
+                    "est_cost_usd": 1.1
+                  }
+                ]
+              },
+              {
+                "day": "2026-11-30",
+                "calls": 120,
+                "tokens_in": 410000,
+                "tokens_out": 98000,
+                "cache_read": 1200000,
+                "tokens_counted": 508000,
+                "est_cost_usd": 3.4,
+                "by_preset": [
+                  {
+                    "preset": "salvage",
+                    "calls": 120,
+                    "tokens_in": 410000,
+                    "tokens_out": 98000,
+                    "cache_read": 1200000,
+                    "tokens_counted": 508000,
+                    "est_cost_usd": 3.4
+                  }
+                ]
+              }
+            ],
+            "totals": {
+              "calls": 532,
+              "tokens_in": 2250000,
+              "tokens_out": 490000,
+              "cache_read": 6410000,
+              "tokens_counted": 2740000,
+              "est_cost_usd": 17.6
+            },
+            "by_preset": [
+              {
+                "preset": "edition",
+                "calls": 380,
+                "tokens_in": 1700000,
+                "tokens_out": 361000,
+                "cache_read": 4900000,
+                "tokens_counted": 2061000,
+                "est_cost_usd": 13.1
+              },
+              {
+                "preset": "salvage",
+                "calls": 120,
+                "tokens_in": 410000,
+                "tokens_out": 98000,
+                "cache_read": 1200000,
+                "tokens_counted": 508000,
+                "est_cost_usd": 3.4
+              },
+              {
+                "preset": "frontpage",
+                "calls": 32,
+                "tokens_in": 140000,
+                "tokens_out": 31000,
+                "cache_read": 310000,
+                "tokens_counted": 171000,
+                "est_cost_usd": 1.1
+              }
+            ]
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "default_window_with_no_calls",
+      "request": {
+        "v": 1,
+        "id": "b-5102",
+        "cmd": "usage.history",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5102",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "days": 30,
+            "time_zone": "UTC",
+            "cost_note": "Estimated from token counts at list prices; not a bill.",
+            "cap_daily_tokens": null,
+            "reserve_daily_tokens": null,
+            "items": [],
+            "totals": {
+              "calls": 0,
+              "tokens_in": 0,
+              "tokens_out": 0,
+              "cache_read": 0,
+              "tokens_counted": 0,
+              "est_cost_usd": 0
+            },
+            "by_preset": []
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-5103",
+        "cmd": "usage.history",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5103",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "days_below_range",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-5104",
+        "cmd": "usage.history",
+        "args": {
+          "days": 0
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5104",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "usage.history: invalid args: 0 is less than the minimum of 1 at /days",
+            "retryable": false,
+            "details": {
+              "schema_error": "0 is less than the minimum of 1 at /days"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "days_above_range",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-5105",
+        "cmd": "usage.history",
+        "args": {
+          "days": 91
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-5105",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "usage.history: invalid args: 91 is greater than the maximum of 90 at /days",
+            "retryable": false,
+            "details": {
+              "schema_error": "91 is greater than the maximum of 90 at /days"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

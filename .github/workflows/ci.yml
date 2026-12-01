@@ -87,7 +87,7 @@ jobs:
       - run: bun run lint
       - run: bun site/scripts/sync-tokens.ts
       - name: Generated tokens are committed
-        run: git diff --exit-code design/tokens/tokens.css
+        run: git diff --exit-code design/tokens/tokens.css board/src/NewsBoard.App/Themes/NewsTokens.g.xaml
       - run: bun run typecheck
       - run: bun run test
       # The setup and test scripts in scripts/ (not a workspace, so `bun run test` does not reach them).
@@ -295,6 +295,10 @@ jobs:
         with:
           workspaces: cli
       - run: cargo test --locked -p news-win -p news-hotline -p news-ghost -p news-service -p news-board
+      # M11 (ADR 0019): what a Low-integrity child can read of Credential Manager. The test passes on any
+      # answer and prints it (the run above hides a passing test's output), also into the job summary.
+      - name: Low-integrity child vs Credential Manager (results)
+        run: cargo test --locked -p news-win --test low_credman -- --nocapture
 
   rust-postgres:
     name: Rust PostgreSQL (pgvector)

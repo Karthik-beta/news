@@ -1,0 +1,336 @@
+{
+  "cmd": "run.start",
+  "cases": [
+    {
+      "name": "frontpage_starts",
+      "request": {
+        "v": 1,
+        "id": "b-2301",
+        "cmd": "run.start",
+        "args": {
+          "preset": "frontpage",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2301",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+            "short_id": "r_f4v8",
+            "preset": "frontpage",
+            "status": "running",
+            "position": null,
+            "steps": [
+              {
+                "seq": 1,
+                "id": "candidates",
+                "title": "Home candidates",
+                "kind": "code"
+              },
+              {
+                "seq": 2,
+                "id": "draft",
+                "title": "Curator draft",
+                "kind": "draft"
+              },
+              {
+                "seq": 3,
+                "id": "check",
+                "title": "Save and check",
+                "kind": "code"
+              },
+              {
+                "seq": 4,
+                "id": "preview",
+                "title": "Preview",
+                "kind": "code"
+              },
+              {
+                "seq": 5,
+                "id": "review",
+                "title": "Curation approval",
+                "kind": "approval"
+              },
+              {
+                "seq": 6,
+                "id": "publish",
+                "title": "Publish the curation",
+                "kind": "code"
+              }
+            ],
+            "text": "Frontpage r_f4v8 started."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "audit_queued_behind_the_slot",
+      "request": {
+        "v": 1,
+        "id": "b-2302",
+        "cmd": "run.start",
+        "args": {
+          "preset": "audit",
+          "args": {
+            "suite": "writer"
+          },
+          "if_busy": "queue"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2302",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+            "short_id": "r_q8d1",
+            "preset": "audit",
+            "status": "queued",
+            "position": 1,
+            "steps": [
+              {
+                "seq": 1,
+                "id": "load",
+                "title": "Load the golden set",
+                "kind": "code"
+              },
+              {
+                "seq": 2,
+                "id": "metrics",
+                "title": "Deterministic metrics",
+                "kind": "code"
+              }
+            ],
+            "text": "Audit r_q8d1 queued, position 1."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "slot_busy_offers_a_queue",
+      "note": "Board then sends run.start with if_busy=queue, or run.start_after_pause.",
+      "request": {
+        "v": 1,
+        "id": "b-2303",
+        "cmd": "run.start",
+        "args": {
+          "preset": "audit",
+          "args": {
+            "suite": "writer"
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2303",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "conflict",
+            "message": "the heavy slot is held by edition r_a7k2",
+            "retryable": false,
+            "details": {
+              "reason": "queue_offer",
+              "requested": "audit",
+              "blocking": {
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "preset": "edition",
+                "status": "running",
+                "step": {
+                  "seq": 7,
+                  "id": "write",
+                  "title": "Write pages",
+                  "kind": "ai_batch",
+                  "status": "running"
+                },
+                "step_no": 7,
+                "steps": 11,
+                "progress": {
+                  "done": 41,
+                  "total": 120,
+                  "failed": 2
+                },
+                "started_at": "2026-12-01T06:00:04.120311Z"
+              },
+              "offers": ["queue", "pause_running"]
+            },
+            "text": "Edition r_a7k2 is writing pages (step 7 of 11, 41 of 120). Queue Audit behind it, or pause Edition and run Audit now?"
+          }
+        }
+      }
+    },
+    {
+      "name": "preset_already_live",
+      "request": {
+        "v": 1,
+        "id": "b-2304",
+        "cmd": "run.start",
+        "args": {
+          "preset": "frontpage",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2304",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "conflict",
+            "message": "Frontpage is already waiting_approval (r_f4v8)",
+            "retryable": false,
+            "details": {
+              "reason": "preset_live",
+              "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+              "short_id": "r_f4v8",
+              "status": "waiting_approval"
+            },
+            "text": "Frontpage is already waiting_approval as r_f4v8."
+          }
+        }
+      }
+    },
+    {
+      "name": "bad_argument",
+      "request": {
+        "v": 1,
+        "id": "b-2305",
+        "cmd": "run.start",
+        "args": {
+          "preset": "edition",
+          "args": {
+            "target": 5000
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2305",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "edition: argument \"target\" has the wrong type or range (5000)",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "quiet_hours",
+      "request": {
+        "v": 1,
+        "id": "b-2306",
+        "cmd": "run.start",
+        "args": {
+          "preset": "catchup",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2306",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "quiet hours are on until 07:00",
+            "retryable": false,
+            "text": "Quiet hours are on until 07:00, so heavy runs do not start. Change Standing's quiet hours to start now."
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "note": "Sent from a terminal process: refused for every H-tier command.",
+      "request": {
+        "v": 1,
+        "id": "t-1",
+        "cmd": "run.start",
+        "args": {
+          "preset": "flash",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-1",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "run.start is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-2307",
+        "cmd": "run.start",
+        "args": {
+          "preset": "flash",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2307",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "unknown_preset",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-2308",
+        "cmd": "run.start",
+        "args": {
+          "preset": "nope",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2308",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "run.start: invalid args: \"nope\" is not one of [\"edition\",\"flash\",\"catchup\",\"frontpage\",\"rollcall\",\"salvage\",\"followup\",\"errata\",\"audit\",\"huddle\",\"reprint\"] at /preset",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"nope\" is not one of [\"edition\",\"flash\",\"catchup\",\"frontpage\",\"rollcall\",\"salvage\",\"followup\",\"errata\",\"audit\",\"huddle\",\"reprint\"] at /preset"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

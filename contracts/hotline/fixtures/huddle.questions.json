@@ -1,0 +1,125 @@
+{
+  "cmd": "huddle.questions",
+  "cases": [
+    {
+      "name": "two_questions",
+      "request": {
+        "v": 1,
+        "id": "b-4101",
+        "cmd": "huddle.questions",
+        "args": {
+          "limit": 2
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4101",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "questions": [
+              {
+                "a": {
+                  "story_id": 81234,
+                  "title": "US consumer prices rose 2.4% in October",
+                  "total": 8.4
+                },
+                "b": {
+                  "story_id": 81301,
+                  "title": "ECB holds rates at 2.0%",
+                  "total": 7.9
+                }
+              },
+              {
+                "a": {
+                  "story_id": 81188,
+                  "title": "Weekly arXiv machine-learning digest",
+                  "total": 4.1
+                },
+                "b": {
+                  "story_id": 81290,
+                  "title": "NASA Artemis schedule update",
+                  "total": 5.2
+                }
+              }
+            ],
+            "text": "2 questions: which deserved a page first?\n1. US consumer prices rose 2.4% in October (S 8.4) or ECB holds rates at 2.0% (S 7.9)\n2. Weekly arXiv machine-learning digest (S 4.1) or NASA Artemis schedule update (S 5.2)\n"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "none_left",
+      "request": {
+        "v": 1,
+        "id": "b-4102",
+        "cmd": "huddle.questions",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4102",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "questions": [],
+            "text": "0 questions: which deserved a page first?\n"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "limit_too_big",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4103",
+        "cmd": "huddle.questions",
+        "args": {
+          "limit": 500
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4103",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "huddle.questions: invalid args: 500 is greater than the maximum of 60 at /limit",
+            "retryable": false,
+            "details": {
+              "schema_error": "500 is greater than the maximum of 60 at /limit"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4104",
+        "cmd": "huddle.questions",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4104",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

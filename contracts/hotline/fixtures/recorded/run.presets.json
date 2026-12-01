@@ -1,0 +1,831 @@
+{
+  "cases": [
+    {
+      "name": "the_eleven_presets",
+      "note": "Recorded from news_chief::presets::catalogue_json(): every preset with its arguments, steps and gates.",
+      "reply": {
+        "envelope": {
+          "data": {
+            "items": [
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": 120,
+                    "doc": "Pages to aim for",
+                    "max": 1000,
+                    "min": 1,
+                    "name": "target",
+                    "required": false,
+                    "type": "integer"
+                  },
+                  {
+                    "choices": null,
+                    "default": [],
+                    "doc": "Only these categories (empty: all)",
+                    "max": null,
+                    "min": null,
+                    "name": "categories",
+                    "required": false,
+                    "type": "list"
+                  },
+                  {
+                    "choices": null,
+                    "default": false,
+                    "doc": "Stop for a plan approval before writing",
+                    "max": null,
+                    "min": null,
+                    "name": "review_plan",
+                    "required": false,
+                    "type": "boolean"
+                  }
+                ],
+                "gates": ["plan"],
+                "heavy": true,
+                "id": "edition",
+                "name": "Edition",
+                "publishes": true,
+                "reference": "Bureau §8.3",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "preflight",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Preflight"
+                  },
+                  {
+                    "gate": null,
+                    "id": "discover",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Discover due sources"
+                  },
+                  {
+                    "gate": null,
+                    "id": "stories",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Normalise and detect stories"
+                  },
+                  {
+                    "gate": null,
+                    "id": "plan",
+                    "kind": "code",
+                    "seq": 4,
+                    "title": "Score, select and plan"
+                  },
+                  {
+                    "gate": "plan",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 5,
+                    "title": "Plan approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "brief",
+                    "kind": "code",
+                    "seq": 6,
+                    "title": "Fetch, parse and brief"
+                  },
+                  {
+                    "gate": null,
+                    "id": "write",
+                    "kind": "ai_batch",
+                    "seq": 7,
+                    "title": "Write pages"
+                  },
+                  {
+                    "gate": null,
+                    "id": "render",
+                    "kind": "ai_batch",
+                    "seq": 8,
+                    "title": "Render, check and repair"
+                  },
+                  {
+                    "gate": null,
+                    "id": "spotcheck",
+                    "kind": "ai_batch",
+                    "seq": 9,
+                    "title": "Sample spot check"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 10,
+                    "title": "Publish"
+                  },
+                  {
+                    "gate": null,
+                    "id": "promote",
+                    "kind": "code",
+                    "seq": 11,
+                    "title": "Index promotion and prune"
+                  }
+                ],
+                "writes": ["pages"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Event keys or story ids (1 to 10)",
+                    "max": null,
+                    "min": null,
+                    "name": "keys",
+                    "required": true,
+                    "type": "list"
+                  }
+                ],
+                "gates": [],
+                "heavy": true,
+                "id": "flash",
+                "name": "Flash",
+                "publishes": true,
+                "reference": "Bureau §8.4",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "preflight",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Preflight"
+                  },
+                  {
+                    "gate": null,
+                    "id": "capture",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Capture and normalise"
+                  },
+                  {
+                    "gate": null,
+                    "id": "brief",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Brief"
+                  },
+                  {
+                    "gate": null,
+                    "id": "write",
+                    "kind": "ai_batch",
+                    "seq": 4,
+                    "title": "Write pages"
+                  },
+                  {
+                    "gate": null,
+                    "id": "render",
+                    "kind": "ai_batch",
+                    "seq": 5,
+                    "title": "Render, check and repair"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 6,
+                    "title": "Publish"
+                  }
+                ],
+                "writes": ["pages"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "First release date (default BACKFILL_FROM)",
+                    "max": null,
+                    "min": null,
+                    "name": "from",
+                    "required": false,
+                    "type": "date"
+                  },
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Last release date (default today)",
+                    "max": null,
+                    "min": null,
+                    "name": "to",
+                    "required": false,
+                    "type": "date"
+                  },
+                  {
+                    "choices": null,
+                    "default": [],
+                    "doc": "Only these page types",
+                    "max": null,
+                    "min": null,
+                    "name": "page_types",
+                    "required": false,
+                    "type": "list"
+                  },
+                  {
+                    "choices": null,
+                    "default": [],
+                    "doc": "Only these sources",
+                    "max": null,
+                    "min": null,
+                    "name": "sources",
+                    "required": false,
+                    "type": "list"
+                  },
+                  {
+                    "choices": null,
+                    "default": 50,
+                    "doc": "Items per chunk",
+                    "max": 500,
+                    "min": 1,
+                    "name": "chunk",
+                    "required": false,
+                    "type": "integer"
+                  }
+                ],
+                "gates": ["plan"],
+                "heavy": true,
+                "id": "catchup",
+                "name": "Catchup",
+                "publishes": true,
+                "reference": "Bureau §8.5",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "preflight",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Preflight"
+                  },
+                  {
+                    "gate": null,
+                    "id": "enumerate",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Enumerate historical events"
+                  },
+                  {
+                    "gate": null,
+                    "id": "select",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Score and select"
+                  },
+                  {
+                    "gate": "plan",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 4,
+                    "title": "Plan approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "chunks",
+                    "kind": "ai_batch",
+                    "seq": 5,
+                    "title": "Write and publish by chunk"
+                  }
+                ],
+                "writes": ["pages"]
+              },
+              {
+                "args": [],
+                "gates": ["publish"],
+                "heavy": false,
+                "id": "frontpage",
+                "name": "Frontpage",
+                "publishes": true,
+                "reference": "Bureau §8.6",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "candidates",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Home candidates"
+                  },
+                  {
+                    "gate": null,
+                    "id": "draft",
+                    "kind": "draft",
+                    "seq": 2,
+                    "title": "Curator draft"
+                  },
+                  {
+                    "gate": null,
+                    "id": "check",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Save and check"
+                  },
+                  {
+                    "gate": null,
+                    "id": "preview",
+                    "kind": "code",
+                    "seq": 4,
+                    "title": "Preview"
+                  },
+                  {
+                    "gate": "publish",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 5,
+                    "title": "Curation approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 6,
+                    "title": "Publish the curation"
+                  }
+                ],
+                "writes": ["home_curation"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Only this source (default: every red or amber one)",
+                    "max": null,
+                    "min": null,
+                    "name": "source",
+                    "required": false,
+                    "type": "text"
+                  }
+                ],
+                "gates": ["actions"],
+                "heavy": false,
+                "id": "rollcall",
+                "name": "Rollcall",
+                "publishes": false,
+                "reference": "Bureau §8.7",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "health",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Source health"
+                  },
+                  {
+                    "gate": null,
+                    "id": "probe",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Probe red and amber sources"
+                  },
+                  {
+                    "gate": null,
+                    "id": "proposals",
+                    "kind": "draft",
+                    "seq": 3,
+                    "title": "Proposals draft"
+                  },
+                  {
+                    "gate": "actions",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 4,
+                    "title": "Actions approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "apply",
+                    "kind": "code",
+                    "seq": 5,
+                    "title": "Apply approved actions"
+                  }
+                ],
+                "writes": ["source_state", "task_drafts"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Only this error class",
+                    "max": null,
+                    "min": null,
+                    "name": "class",
+                    "required": false,
+                    "type": "text"
+                  },
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Only jobs that failed since",
+                    "max": null,
+                    "min": null,
+                    "name": "since",
+                    "required": false,
+                    "type": "date"
+                  }
+                ],
+                "gates": ["requeue", "reexecute"],
+                "heavy": true,
+                "id": "salvage",
+                "name": "Salvage",
+                "publishes": true,
+                "reference": "Bureau §8.8",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "dead",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Group dead jobs"
+                  },
+                  {
+                    "gate": "requeue",
+                    "id": "requeue_review",
+                    "kind": "approval",
+                    "seq": 2,
+                    "title": "Requeue approval (above 50 jobs)"
+                  },
+                  {
+                    "gate": null,
+                    "id": "retry",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Retry transient and rate-limited"
+                  },
+                  {
+                    "gate": null,
+                    "id": "revalidate",
+                    "kind": "code",
+                    "seq": 4,
+                    "title": "Re-validate stored outputs"
+                  },
+                  {
+                    "gate": "reexecute",
+                    "id": "reexecute_review",
+                    "kind": "approval",
+                    "seq": 5,
+                    "title": "Re-execute approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "rerun",
+                    "kind": "ai_batch",
+                    "seq": 6,
+                    "title": "Re-run AI"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 7,
+                    "title": "Render, check and publish"
+                  }
+                ],
+                "writes": ["jobs", "pages"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Only revisions from this source",
+                    "max": null,
+                    "min": null,
+                    "name": "source",
+                    "required": false,
+                    "type": "text"
+                  }
+                ],
+                "gates": ["bulk"],
+                "heavy": true,
+                "id": "followup",
+                "name": "Followup",
+                "publishes": true,
+                "reference": "Bureau §8.9",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "find",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Find superseded data points"
+                  },
+                  {
+                    "gate": null,
+                    "id": "classify",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Classify revisions"
+                  },
+                  {
+                    "gate": "bulk",
+                    "id": "bulk_review",
+                    "kind": "approval",
+                    "seq": 3,
+                    "title": "Bulk approval (above 100 pages)"
+                  },
+                  {
+                    "gate": null,
+                    "id": "rerender",
+                    "kind": "code",
+                    "seq": 4,
+                    "title": "Re-render value-only pages"
+                  },
+                  {
+                    "gate": null,
+                    "id": "update",
+                    "kind": "ai_batch",
+                    "seq": 5,
+                    "title": "Update direction flips"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 6,
+                    "title": "Check and publish"
+                  }
+                ],
+                "writes": ["pages"]
+              },
+              {
+                "args": [],
+                "gates": ["report:*"],
+                "heavy": false,
+                "id": "errata",
+                "name": "Errata",
+                "publishes": true,
+                "reference": "Bureau §8.10",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "pull",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Pull reports"
+                  },
+                  {
+                    "gate": null,
+                    "id": "triage",
+                    "kind": "ai_batch",
+                    "seq": 2,
+                    "title": "Triage"
+                  },
+                  {
+                    "gate": null,
+                    "id": "verify",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Verify figures"
+                  },
+                  {
+                    "gate": "report",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 4,
+                    "title": "Approval per report"
+                  },
+                  {
+                    "gate": null,
+                    "id": "fix",
+                    "kind": "ai_batch",
+                    "seq": 5,
+                    "title": "Fix"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 6,
+                    "title": "Publish and resolve"
+                  }
+                ],
+                "writes": ["pages"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": ["writer", "classify", "storymatch", "spotcheck", "curator", "all"],
+                    "default": null,
+                    "doc": "The evaluation suite",
+                    "max": null,
+                    "min": null,
+                    "name": "suite",
+                    "required": true,
+                    "type": "enum"
+                  },
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "The candidate prompt, skill or model version",
+                    "max": null,
+                    "min": null,
+                    "name": "prompt_version",
+                    "required": true,
+                    "type": "text"
+                  }
+                ],
+                "gates": ["promote"],
+                "heavy": true,
+                "id": "audit",
+                "name": "Audit",
+                "publishes": false,
+                "reference": "Bureau §8.11",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "load",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Load the golden set"
+                  },
+                  {
+                    "gate": null,
+                    "id": "metrics",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Deterministic metrics"
+                  },
+                  {
+                    "gate": null,
+                    "id": "candidate",
+                    "kind": "ai_batch",
+                    "seq": 3,
+                    "title": "Candidate calls"
+                  },
+                  {
+                    "gate": null,
+                    "id": "judges",
+                    "kind": "ai_batch",
+                    "seq": 4,
+                    "title": "Judges on a sample"
+                  },
+                  {
+                    "gate": null,
+                    "id": "report",
+                    "kind": "code",
+                    "seq": 5,
+                    "title": "Comparison report"
+                  },
+                  {
+                    "gate": "promote",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 6,
+                    "title": "Promote approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "promote",
+                    "kind": "code",
+                    "seq": 7,
+                    "title": "Promote"
+                  }
+                ],
+                "writes": ["eval_results", "config"]
+              },
+              {
+                "args": [],
+                "gates": ["change:*"],
+                "heavy": false,
+                "id": "huddle",
+                "name": "Huddle",
+                "publishes": false,
+                "reference": "Bureau §8.12",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "debrief",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Debrief"
+                  },
+                  {
+                    "gate": null,
+                    "id": "calibration",
+                    "kind": "form",
+                    "seq": 2,
+                    "title": "Ranking calibration"
+                  },
+                  {
+                    "gate": null,
+                    "id": "propose",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Propose changes"
+                  },
+                  {
+                    "gate": "change",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 4,
+                    "title": "Approval per change"
+                  },
+                  {
+                    "gate": null,
+                    "id": "apply",
+                    "kind": "code",
+                    "seq": 5,
+                    "title": "Apply approved changes"
+                  }
+                ],
+                "writes": ["config"]
+              },
+              {
+                "args": [
+                  {
+                    "choices": null,
+                    "default": null,
+                    "doc": "Re-render pages older than this renderer version",
+                    "max": null,
+                    "min": null,
+                    "name": "renderer",
+                    "required": true,
+                    "type": "text"
+                  },
+                  {
+                    "choices": null,
+                    "default": [],
+                    "doc": "Only these page types",
+                    "max": null,
+                    "min": null,
+                    "name": "page_types",
+                    "required": false,
+                    "type": "list"
+                  },
+                  {
+                    "choices": null,
+                    "default": 200,
+                    "doc": "At most this many pages",
+                    "max": 10000,
+                    "min": 1,
+                    "name": "limit",
+                    "required": false,
+                    "type": "integer"
+                  }
+                ],
+                "gates": ["sample"],
+                "heavy": true,
+                "id": "reprint",
+                "name": "Reprint",
+                "publishes": true,
+                "reference": "Bureau §8.13",
+                "steps": [
+                  {
+                    "gate": null,
+                    "id": "select",
+                    "kind": "code",
+                    "seq": 1,
+                    "title": "Select pages"
+                  },
+                  {
+                    "gate": null,
+                    "id": "rerender",
+                    "kind": "code",
+                    "seq": 2,
+                    "title": "Re-render"
+                  },
+                  {
+                    "gate": null,
+                    "id": "check",
+                    "kind": "code",
+                    "seq": 3,
+                    "title": "Checks"
+                  },
+                  {
+                    "gate": "sample",
+                    "id": "review",
+                    "kind": "approval",
+                    "seq": 4,
+                    "title": "Sample approval"
+                  },
+                  {
+                    "gate": null,
+                    "id": "publish",
+                    "kind": "code",
+                    "seq": 5,
+                    "title": "Paced publish"
+                  }
+                ],
+                "writes": ["pages"]
+              }
+            ]
+          },
+          "ok": true,
+          "truncated": false,
+          "warnings": []
+        },
+        "id": "b-1",
+        "v": 1
+      },
+      "request": {
+        "args": {},
+        "cmd": "run.presets",
+        "id": "b-1",
+        "v": 1
+      }
+    }
+  ],
+  "cmd": "run.presets"
+}

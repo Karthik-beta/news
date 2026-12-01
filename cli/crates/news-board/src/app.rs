@@ -1179,7 +1179,7 @@ mod tests {
     fn the_same_actions_from_the_terminal_are_refused_as_gated() {
         let svc = Fake::new();
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         // The server loop admits by peer; here the "Board" is a client that is not `news board`.
@@ -1591,7 +1591,7 @@ mod tests {
         let svc = Fake::new();
         svc.on("run.show", Ok(huddle_detail()));
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         let mut b = board_on(&svc, terminal);
@@ -1691,7 +1691,7 @@ mod tests {
         let svc = Fake::new();
         svc.on("eval.items", Ok(judge_items()));
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         let mut b = board_on(&svc, terminal);

@@ -224,7 +224,7 @@ async fn huddle_answers_go_over_the_hotline_from_board_only_and_questions_to_any
         }
     };
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
 
@@ -448,7 +448,7 @@ async fn to_change_gate(f: &Fixture) -> (Arc<Bureau>, Chief, String, Value) {
         .build();
     let b = bureau(f, ch.clone());
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
 

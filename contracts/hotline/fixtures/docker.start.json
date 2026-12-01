@@ -1,0 +1,154 @@
+{
+  "cmd": "docker.start",
+  "cases": [
+    {
+      "name": "started",
+      "request": {
+        "v": 1,
+        "id": "b-3701",
+        "cmd": "docker.start",
+        "args": {
+          "container": "news-otel"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3701",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "name": "news-otel",
+            "state": "running",
+            "text": "news-otel started."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "not_ours",
+      "request": {
+        "v": 1,
+        "id": "b-3702",
+        "cmd": "docker.start",
+        "args": {
+          "container": "shorts-clickhouse-1"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3702",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "shorts-clickhouse-1 is not a container News manages",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no_such_container",
+      "request": {
+        "v": 1,
+        "id": "b-3703",
+        "cmd": "docker.start",
+        "args": {
+          "container": "news-dynamodb"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3703",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no container news-dynamodb",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-37",
+        "cmd": "docker.start",
+        "args": {
+          "container": "news-otel"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-37",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "docker.start is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3704",
+        "cmd": "docker.start",
+        "args": {
+          "container": "news-otel"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3704",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "name_is_not_a_container_name",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-3705",
+        "cmd": "docker.start",
+        "args": {
+          "container": "news-postgres; rm -rf"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3705",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "docker.start: invalid args: \"news-postgres; rm -rf\" does not match \"^[a-z0-9][a-z0-9_.-]{0,63}$\" at /container",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"news-postgres; rm -rf\" does not match \"^[a-z0-9][a-z0-9_.-]{0,63}$\" at /container"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
