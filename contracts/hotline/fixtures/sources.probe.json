@@ -4,7 +4,14 @@
     {
       "name": "found",
       "note": "One live discovery call with the key from the vault; nothing is written.",
-      "request": { "v": 1, "id": "b-7101", "cmd": "sources.probe", "args": { "source": "fred" } },
+      "request": {
+        "v": 1,
+        "id": "b-7101",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "fred"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7101",
@@ -22,7 +29,9 @@
                 "event_key_hint": null,
                 "published_at": "2026-11-26T00:00:00Z",
                 "title": null,
-                "meta": { "vintage": "2026-11-26" }
+                "meta": {
+                  "vintage": "2026-11-26"
+                }
               }
             ],
             "text": "fred: the probe found 1 reference."
@@ -35,7 +44,14 @@
     {
       "name": "no_request_made",
       "note": "The connector has no tracked ids to ask about yet; the CLI's warning becomes the text.",
-      "request": { "v": 1, "id": "b-7102", "cmd": "sources.probe", "args": { "source": "ons" } },
+      "request": {
+        "v": 1,
+        "id": "b-7102",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "ons"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7102",
@@ -54,7 +70,14 @@
     },
     {
       "name": "no_such_source",
-      "request": { "v": 1, "id": "b-7103", "cmd": "sources.probe", "args": { "source": "nowhere" } },
+      "request": {
+        "v": 1,
+        "id": "b-7103",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "nowhere"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7103",
@@ -71,7 +94,14 @@
     },
     {
       "name": "disabled",
-      "request": { "v": 1, "id": "b-7104", "cmd": "sources.probe", "args": { "source": "openalex" } },
+      "request": {
+        "v": 1,
+        "id": "b-7104",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "openalex"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7104",
@@ -88,7 +118,14 @@
     },
     {
       "name": "key_missing",
-      "request": { "v": 1, "id": "b-7105", "cmd": "sources.probe", "args": { "source": "bls" } },
+      "request": {
+        "v": 1,
+        "id": "b-7105",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "bls"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7105",
@@ -104,7 +141,14 @@
     },
     {
       "name": "rate_limited",
-      "request": { "v": 1, "id": "b-7106", "cmd": "sources.probe", "args": { "source": "sec-edgar" } },
+      "request": {
+        "v": 1,
+        "id": "b-7106",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "sec-edgar"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7106",
@@ -119,8 +163,43 @@
       }
     },
     {
+      "name": "probed_too_soon",
+      "note": "One probe per source per 30 seconds for the whole service; another source is not held.",
+      "request": {
+        "v": 1,
+        "id": "b-7109",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "bea"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-7109",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "rate_limited",
+            "message": "bea was probed less than 30 seconds ago; try again in 22 s",
+            "retryable": true,
+            "details": {
+              "retry_after_seconds": 22
+            },
+            "text": "bea was probed a moment ago. Try again in 22 seconds."
+          }
+        }
+      }
+    },
+    {
       "name": "service_not_up",
-      "request": { "v": 1, "id": "b-7107", "cmd": "sources.probe", "args": { "source": "fred" } },
+      "request": {
+        "v": 1,
+        "id": "b-7107",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "fred"
+        }
+      },
       "reply": {
         "v": 1,
         "id": "b-7107",
@@ -138,7 +217,12 @@
     {
       "name": "source_missing",
       "request_invalid": true,
-      "request": { "v": 1, "id": "b-7108", "cmd": "sources.probe", "args": {} },
+      "request": {
+        "v": 1,
+        "id": "b-7108",
+        "cmd": "sources.probe",
+        "args": {}
+      },
       "reply": {
         "v": 1,
         "id": "b-7108",
@@ -150,6 +234,33 @@
             "retryable": false,
             "details": {
               "schema_error": "\"source\" is a required property at "
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "source_not_an_id",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-7110",
+        "cmd": "sources.probe",
+        "args": {
+          "source": "../fred"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-7110",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "sources.probe: invalid args: \"../fred\" does not match \"^[a-z0-9-]+$\" at /source",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"../fred\" does not match \"^[a-z0-9-]+$\" at /source"
             }
           }
         }

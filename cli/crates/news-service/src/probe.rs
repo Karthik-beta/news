@@ -111,9 +111,51 @@ pub async fn sources_probe(
     Ok((data, warnings))
 }
 
-/// The Hotline's `sources.probe`: the CLI's data plus the source and a `text` (its warning, else the
-/// count), since a Hotline reply has no warnings of its own.
-pub async fn hotline(db: &news_store::PgPool, source: &str) -> Result<Value, NewsError> {
+/// One Hotline probe per source per [`Cooldown::WINDOW`], service-wide: each probe builds its own
+/// Runner, so Wire's shared pacing does not see it, and a client looping on `sources.probe` must not be
+/// able to hammer a source (or burn its key's quota). The same limit as ADR 0019 §9.3's
+/// `credential.test`.
+#[derive(Debug, Default)]
+pub struct Cooldown(std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>);
+
+impl Cooldown {
+    pub const WINDOW: std::time::Duration = std::time::Duration::from_secs(30);
+
+    /// `Ok` and the probe is recorded at `now`, or `Err(seconds left)` while `source` was probed less
+    /// than [`Self::WINDOW`] ago.
+    pub fn take(&self, source: &str, now: std::time::Instant) -> Result<(), u64> {
+        let mut last = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        last.retain(|_, at| now.saturating_duration_since(*at) < Self::WINDOW);
+        if let Some(at) = last.get(source) {
+            let left = Self::WINDOW.saturating_sub(now.saturating_duration_since(*at));
+            return Err(left.as_secs_f64().ceil() as u64);
+        }
+        last.insert(source.to_owned(), now);
+        Ok(())
+    }
+}
+
+/// The Hotline's `sources.probe`: refused with `rate_limited` while `source` is cooling down, else the
+/// CLI's data plus the source and a `text` (its warning, else the count), since a Hotline reply has no
+/// warnings of its own.
+pub async fn hotline(
+    db: &news_store::PgPool,
+    source: &str,
+    cooldown: &Cooldown,
+) -> Result<Value, NewsError> {
+    if let Err(left) = cooldown.take(source, std::time::Instant::now()) {
+        return Err(NewsError::new(
+            ErrorCode::RateLimited,
+            format!("{source} was probed less than 30 seconds ago; try again in {left} s"),
+        )
+        .with_details(json!({"retry_after_seconds": left}))
+        .with_text(format!(
+            "{source} was probed a moment ago. Try again in {left} seconds."
+        )));
+    }
     let (mut data, warnings) = sources_probe(db, source).await?;
     data["text"] = json!(text(source, data["refs"].as_u64().unwrap_or(0), &warnings));
     data["source"] = json!(source);
@@ -130,6 +172,23 @@ fn text(source: &str, refs: u64, warnings: &[String]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::Cooldown;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_source_is_probed_at_most_once_per_30_seconds_and_others_are_not_held() {
+        let c = Cooldown::default();
+        let t0 = Instant::now();
+        assert_eq!(c.take("fred", t0), Ok(()));
+        assert_eq!(c.take("fred", t0 + Duration::from_millis(100)), Err(30));
+        assert_eq!(c.take("fred", t0 + Duration::from_secs(21)), Err(9));
+        // Another source is not held by fred's probe.
+        assert_eq!(c.take("bls", t0 + Duration::from_secs(1)), Ok(()));
+        // The window has passed: allowed again, and that probe starts a new window.
+        assert_eq!(c.take("fred", t0 + Duration::from_secs(30)), Ok(()));
+        assert_eq!(c.take("fred", t0 + Duration::from_secs(31)), Err(29));
+    }
+
     #[test]
     fn the_text_says_the_count_or_the_warning() {
         assert_eq!(

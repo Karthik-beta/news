@@ -74,7 +74,7 @@ A frame is a little-endian `u32` length, then that many bytes of UTF-8 JSON, at 
 | `home.rollback` | H | Board | #20 | — |
 | `home.list` | R | Board, terminal | board-reimagine | — (the published curation versions, newest first, with the run that made each and which is live; from PostgreSQL `home_curations`, not DynamoDB) |
 | `sources.list` | R | Board, terminal | board-reimagine | — (every source with key and contact set or not, never the values; last fetch and redacted last error) |
-| `sources.probe` | R | Board, terminal | board-reimagine | — (one live discovery call for one source, writing nothing: `news sources probe`'s `{refs, sample}` plus `source` and `text`) |
+| `sources.probe` | R | Board, terminal | board-reimagine | — (one live discovery call for one source, writing nothing: `news sources probe`'s `{refs, sample}` plus `source` and `text`; one probe per source per 30 s, service-wide, else `rate_limited`) |
 | `usage.history` | R | Board, terminal | board-reimagine | — (AI calls, tokens and the recorded API-equivalent cost per local day and preset, with the cap; the window's split by preset, model and step) |
 | `docker.status` | R | Board, terminal | #29 | — |
 | `docker.start`, `docker.stop` | H | Board | #29 | — |

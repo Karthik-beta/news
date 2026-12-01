@@ -173,7 +173,7 @@
       "errors": ["usage", "upstream_unavailable"],
       "input": "commands/home.list.schema.json#/$defs/input",
       "output": "commands/home.list.schema.json#/$defs/output",
-      "fixtures": []
+      "fixtures": ["fixtures/home.list.json"]
     },
     {
       "cmd": "home.rollback",

@@ -43,6 +43,8 @@ pub struct Bureau {
     pub refusals: RefusalLimit,
     /// `credential.*`: the admin-only vault (ADR 0019 §9.2); `None` when it could not be opened.
     pub vault: Option<Arc<Vault>>,
+    /// `sources.probe`: one probe per source per 30 seconds, for the whole service.
+    pub probes: crate::probe::Cooldown,
 }
 
 /// At most [`RefusalLimit::PER_MINUTE`] recorded H-tier refusals per client pid per minute (security
@@ -84,6 +86,7 @@ impl Bureau {
             docker: docker::default_runner(),
             refusals: RefusalLimit::default(),
             vault: None,
+            probes: Default::default(),
         }
     }
 
@@ -284,6 +287,10 @@ impl Bureau {
             _ => {}
         }
         let core = self.core()?;
+        if cmd == "sources.probe" {
+            let source = args["source"].as_str().unwrap_or_default();
+            return crate::probe::hotline(&core.db, source, &self.probes).await;
+        }
         let now = core.chief.now();
         let cx = ReadCtx {
             state: self.state.get(),

@@ -15,8 +15,8 @@ fn t(s: &str) -> DateTime<Utc> {
     s.parse().unwrap()
 }
 
-/// The service with an up state and a core on `f`'s database, and a terminal-side call to it.
-async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) -> Value {
+/// The service with an up state and a core on `f`'s database.
+fn bureau(f: &Fixture, clock: &ManualClock) -> Arc<dyn Service> {
     let state = Arc::new(news_service::State::default());
     state.set(news_chief::board::ServiceState::Up);
     let bureau = Arc::new(news_service::handlers::Bureau::new(
@@ -30,11 +30,20 @@ async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) 
         policy: Arc::new(news_chief::AllowAll),
         stopper: Arc::new(news_chief::NoStopper),
     })));
+    bureau
+}
+
+/// A fresh service on `f`'s database, and a terminal-side call to it.
+async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) -> Value {
+    ask(bureau(f, clock), cmd, args).await
+}
+
+/// A terminal-side call to `svc`.
+async fn ask(svc: Arc<dyn Service>, cmd: &'static str, args: Value) -> Value {
     let terminal = Peer {
         client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
-    let svc: Arc<dyn Service> = bureau;
     let (mut client, server) = tokio::io::duplex(1 << 20);
     let h = tokio::spawn(news_hotline::serve_conn(server, terminal, svc));
     let env = news_hotline::call(&mut client, "t-1", cmd, args)
@@ -132,13 +141,24 @@ async fn sources_list_says_what_is_set_but_never_the_value() {
         .check_output("sources.list", &env["data"])
         .unwrap_or_else(|e| panic!("{e}\n{env}"));
     // `sources.probe` is R tier (this peer is a terminal) and runs the CLI's probe: an unknown source
-    // is `not_found` with the CLI's hint, before any request is made.
-    let probe = call(&f, &clock, "sources.probe", json!({"source": "nowhere"})).await;
+    // is `not_found` with the CLI's hint, before any request is made. One service holds one probe per
+    // source per 30 s: a second probe of the same source is `rate_limited` with the seconds left, and
+    // another source is not held.
+    let svc = bureau(&f, &clock);
+    let probe = ask(svc.clone(), "sources.probe", json!({"source": "nowhere"})).await;
     assert_eq!(
         (&probe["error"]["code"], &probe["error"]["hint"]),
         (&json!("not_found"), &json!("news sources list")),
         "{probe}"
     );
+    let again = ask(svc.clone(), "sources.probe", json!({"source": "nowhere"})).await;
+    assert_eq!(again["error"]["code"], "rate_limited", "{again}");
+    let left = again["error"]["details"]["retry_after_seconds"]
+        .as_u64()
+        .unwrap();
+    assert!((1..=30).contains(&left), "{again}");
+    let other = ask(svc, "sources.probe", json!({"source": "elsewhere"})).await;
+    assert_eq!(other["error"]["code"], "not_found", "{other}");
     let text = env.to_string();
     for secret in ["S3CRET-KEY-VALUE", "hunter2", "editor@example.org"] {
         assert!(!text.contains(secret), "{secret} leaked: {text}");
