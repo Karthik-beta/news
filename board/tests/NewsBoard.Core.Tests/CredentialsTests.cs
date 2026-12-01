@@ -17,6 +17,7 @@ public sealed class CredentialsTests
 {
     private const string Sentinel = "sentinel-not-a-real-key";
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+    private static readonly string[] UsageFields = ["last_used_at", "last_ok_at", "last_error_code"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -78,7 +79,7 @@ public sealed class CredentialsTests
                 var node = JsonNode.Parse(reply)!;
                 foreach (var item in node["envelope"]!["data"]!["items"]!.AsArray())
                 {
-                    foreach (var field in new[] { "last_used_at", "last_ok_at", "last_error_code" })
+                    foreach (var field in UsageFields)
                     {
                         item!.AsObject().Remove(field);
                     }
