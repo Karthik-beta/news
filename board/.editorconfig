@@ -1,0 +1,37 @@
+# Board (C#). `dotnet format --verify-no-changes` and the build both read this file.
+root = false
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{xml,xaml,csproj,props,targets,slnx,appxmanifest,manifest,json,slnf}]
+indent_style = space
+indent_size = 2
+
+[*.cs]
+indent_style = space
+indent_size = 4
+csharp_new_line_before_open_brace = all
+csharp_style_namespace_declarations = file_scoped:suggestion
+dotnet_sort_system_directives_first = true
+
+# Code-style (IDE) rules are advice in the editor, not build errors. AnalysisLevel latest-all would otherwise turn
+# contradictory pairs (IDE0007/IDE0008) into errors.
+dotnet_analyzer_diagnostic.category-Style.severity = suggestion
+
+# CA1303: Board is English only; there are no resource files to localise into.
+dotnet_diagnostic.CA1303.severity = none
+# CA2007: view models resume on the UI thread on purpose; library code that must not (the Hotline client) passes
+# ConfigureAwait(false) itself.
+dotnet_diagnostic.CA2007.severity = none
+# CA1515: Board has no public API. XAML pages and xUnit test classes must be public.
+dotnet_diagnostic.CA1515.severity = none
+# CA1062: nullable reference types already reject null arguments at compile time.
+dotnet_diagnostic.CA1062.severity = none
+
+[News.Board/**.cs]
+# CA1001: the window and the app own the Hotline client for the life of the process; it is disposed on close.
+dotnet_diagnostic.CA1001.severity = none

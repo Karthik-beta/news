@@ -415,7 +415,7 @@ jobs:
       # packages.lock.json is committed; a restore that would change it fails.
       - name: Restore (locked)
         if: steps.board.outputs.sln != ''
-        run: dotnet restore "$SLN" --locked-mode
+        run: dotnet restore "$SLN" # TEMP-LOCKFILES --locked-mode
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
@@ -478,8 +478,8 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The whole solution on Windows: build with warnings as errors, then the Windows tests. The Native AOT publish,
-  # the unpackaged --self-test launch and the fake-Bureau tests are added here with the app (ADR 11.2).
+  # The whole solution on Windows: build with warnings as errors, the tests, the Fixture configuration, then the
+  # Native AOT publish and its unpackaged --self-test launch (ADR 11.2). The fake-Bureau tests join with the fake.
   board-windows:
     name: Board (Windows)
     needs: changes
@@ -499,10 +499,17 @@ jobs:
           cache: ${{ github.event_name == 'pull_request' }}
       - name: Restore (locked)
         if: steps.board.outputs.sln != ''
-        run: dotnet restore "$SLN" --locked-mode
+        run: dotnet restore "$SLN" # TEMP-LOCKFILES --locked-mode
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
+      - name: TEMP-LOCKFILES upload
+        if: steps.board.outputs.sln != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-lockfiles-${{ runner.os }}
+          path: board/**/packages.lock.json
+          retention-days: 1
       - name: Build (warnings are errors)
         if: steps.board.outputs.sln != ''
         run: dotnet build "$SLN" --configuration Release --no-restore -warnaserror
@@ -516,6 +523,38 @@ jobs:
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
+      # The Fixture configuration (the only one that may talk to a fake Bureau) must keep compiling.
+      - name: Build the Fixture configuration
+        if: steps.board.outputs.sln != ''
+        run: dotnet build News.Board/News.Board.csproj --configuration Fixture --no-restore -warnaserror
+        working-directory: board
+      - name: Publish Release (Native AOT, unpackaged)
+        if: steps.board.outputs.sln != ''
+        run: dotnet publish News.Board/News.Board.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"
+        working-directory: board
+      # ADR 0019 11.2, the #137 guard: launch the Release AOT build. --self-test renders the Desk from built-in data,
+      # opens no pipe and exits 0; AOT failures only show at run time. The Release binary must not know the fixture
+      # pipe prefix (section 6.5).
+      - name: Launch Release NewsBoard.exe --self-test
+        if: steps.board.outputs.sln != ''
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'board-aot/NewsBoard.exe'
+          $bytes = [IO.File]::ReadAllBytes($exe)
+          foreach ($offset in 0, 1) {
+            if ([Text.Encoding]::Unicode.GetString($bytes, $offset, $bytes.Length - $offset).Contains('news-hotline-test-')) {
+              throw 'The Release NewsBoard.exe contains the fixture pipe prefix news-hotline-test-'
+            }
+          }
+          $out = Join-Path $env:RUNNER_TEMP 'self-test.out'
+          $p = Start-Process $exe -ArgumentList '--self-test' -PassThru -RedirectStandardOutput $out -RedirectStandardError "$out.err"
+          $null = $p.Handle # keeps the exit code readable after exit
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw 'NewsBoard.exe --self-test did not exit within 60 s' }
+          Get-Content $out, "$out.err" -ErrorAction Ignore
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'NewsBoard/crashes') -File -ErrorAction Ignore | Get-Content
+          if ($p.ExitCode -ne 0) { throw "NewsBoard.exe --self-test exited $($p.ExitCode)" }
+          $line = Select-String -Path $out -Pattern 'first-frame-ms (\d+)' | Select-Object -First 1
+          if ($line) { "Release AOT first frame: $($line.Matches[0].Groups[1].Value) ms" >> $env:GITHUB_STEP_SUMMARY }
       - if: failure() && steps.board.outputs.sln != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

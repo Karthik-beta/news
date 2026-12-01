@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The WinUI 3 app (ADR 0019). Settings proven by the spike (spike/board-winui, 1 Dec 2026). Unpackaged unless
+       the release build passes WindowsPackageType=MSIX. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.22000.0</TargetPlatformMinVersion>
+    <SupportedOSPlatformVersion>10.0.22000.0</SupportedOSPlatformVersion>
+    <AssemblyName>NewsBoard</AssemblyName>
+    <UseWinUI>true</UseWinUI>
+    <Platforms>x64</Platforms>
+    <Platform>x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsPackageType Condition="'$(WindowsPackageType)' == ''">None</WindowsPackageType>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Program.Main guards start-up (the #137 lesson), so XAML must not generate its own Main. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <!-- Native AOT. A missing WinRT vtable for a bound collection only crashes at run time, so CsWinRT must say so
+         at build time (CsWinRT1028, CsWinRT1030), and it needs unsafe code to generate the vtables. Bind
+         collections only through project-defined [GeneratedWinRTExposedType] partial types. -->
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CsWinRTAotOptimizerEnabled>true</CsWinRTAotOptimizerEnabled>
+    <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);CsWinRT1028;CsWinRT1030</WarningsAsErrors>
+    <!-- The managed and native PDBs would collide in the MSIX (APPX1101). -->
+    <DebugType>None</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="Assets\*.png" />
+    <Content Include="..\..\cli\crates\news-board\assets\fonts\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\News.Board.Core\News.Board.Core.csproj" />
+    <ProjectReference Include="..\News.Board.Platform\News.Board.Platform.csproj" />
+  </ItemGroup>
+</Project>
