@@ -54,6 +54,8 @@ mod labels;
 mod migrations;
 #[path = "postgres/nose.rs"]
 mod nose;
+#[path = "postgres/overview.rs"]
+mod overview;
 #[path = "postgres/pages.rs"]
 mod pages;
 #[path = "postgres/presets.rs"]

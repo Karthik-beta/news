@@ -100,8 +100,8 @@ impl HttpWriteApi {
     /// Redirects are never followed: a redirect would carry the bearer key to another host.
     pub fn new(base: &str) -> NewsResult<Self> {
         let url = checked_origin(base)?;
-        install_tls_provider();
-        let client = reqwest::Client::builder()
+        // No proxy and only the bundled roots (ADR 0019 §9.5); and no redirects at all.
+        let client = news_wire::runner::keyed_client()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(60))

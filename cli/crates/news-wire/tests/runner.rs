@@ -463,19 +463,76 @@ async fn the_contact_email_goes_to_sec_only_and_keys_never_leak() {
     assert!(!ua(reqs.len() - 1).contains('@'));
 
     // A free key is appended at send time and never kept.
-    let req = Request::json(URL).with_secret("api_key", "FRED_API_KEY");
+    fake.route(FRED, vec![Reply::ok("application/json", "{}")]);
+    let req = Request::json(FRED).with_secret("api_key", "FRED_API_KEY");
     let mut p = policy("fred");
     p.robots_respect = false;
     let Outcome::Fetched(f) = r.fetch(&p, &req, None).await.unwrap() else {
         panic!()
     };
-    assert_eq!(f.url, URL);
-    assert!(fake.urls().last().unwrap().ends_with("?api_key=TESTKEY"));
-    let missing = Request::json(URL).with_secret("registrationkey", "BLS_API_KEY");
+    assert_eq!(f.url, FRED);
+    assert!(fake.urls().last().unwrap().ends_with("&api_key=TESTKEY"));
+    assert!(fake.requests.lock().unwrap().last().unwrap().keyed);
+    let missing = Request::json(BLS).with_secret("registrationkey", "BLS_API_KEY");
     assert_eq!(
         r.fetch(&p, &missing, None).await.unwrap_err().class,
         ErrorClass::Bug
     );
+}
+
+const FRED: &str = "https://api.stlouisfed.org/fred/series?series_id=CPIAUCSL";
+const BLS: &str = "https://api.bls.gov/publicAPI/v2/timeseries/data/CUUR0000SA0";
+
+#[tokio::test]
+async fn a_source_key_goes_only_to_its_compiled_host_and_is_encoded() {
+    let (fake, clock) = setup();
+    fake.route("https://", vec![Reply::ok("application/json", "{}")]);
+    let hostile = RunnerConfig {
+        contact_email: None,
+        secret: Arc::new(|_| Some("x&series_id=OTHER #".to_owned())),
+    };
+    let r = Runner::new(fake.clone(), clock.clone(), hostile);
+    let mut p = policy("fred");
+    p.robots_respect = false;
+    // Another host, http, a look-alike host, userinfo, or another key's host: refused before any
+    // request, and the error names the host, never the key.
+    for url in [
+        URL,
+        "http://api.stlouisfed.org/fred/series",
+        "https://api.stlouisfed.org.h.test/fred/series",
+        "https://api.stlouisfed.org@h.test/fred/series",
+        BLS,
+    ] {
+        let e = r
+            .fetch(
+                &p,
+                &Request::json(url).with_secret("api_key", "FRED_API_KEY"),
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(e.class, ErrorClass::Bug, "{url}");
+        assert!(!e.message.contains("OTHER"), "{}", e.message);
+    }
+    assert!(fake.urls().is_empty());
+    // At its own host the value is percent-encoded, so it cannot add parameters.
+    r.fetch(
+        &p,
+        &Request::json(FRED).with_secret("api_key", "FRED_API_KEY"),
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        fake.urls(),
+        vec![format!("{FRED}&api_key=x%26series_id%3DOTHER%20%23")]
+    );
+    // robots.txt and keyless requests do not use the keyed client.
+    r.fetch(&policy("bls"), &Request::json(BLS), None)
+        .await
+        .unwrap();
+    let reqs = fake.requests.lock().unwrap().clone();
+    assert!(reqs[1..].iter().all(|q| !q.keyed), "{:?}", fake.urls());
 }
 
 #[tokio::test]

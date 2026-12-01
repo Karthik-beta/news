@@ -64,7 +64,7 @@ board/
   nuget.config                   nuget.org only, packageSourceMapping "*" -> nuget.org
   src/
     NewsBoard.App/               net11.0-windows10.0.26100.0, WinUI 3, single-project MSIX (Package.appxmanifest).
-                                 Views (XAML, x:Bind only), shell, toasts, tray, jump list, activation, Themes/Tokens.g.xaml
+                                 Views (XAML, x:Bind only), shell, toasts, tray, jump list, activation, Themes/NewsTokens.g.xaml
     NewsBoard.Core/              net11.0, no WinUI: view models (CommunityToolkit.Mvvm), Format (content-style, IST),
                                  GateSnapshot and GateHash, redaction, Today and inbox rules. Tested on Linux
     NewsBoard.Contracts/         net11.0, GENERATED from contracts/hotline and contracts/cli/envelope (never hand-edited)
@@ -88,10 +88,10 @@ board/
 
 News wins on content; Fluent wins on window chrome and system surfaces. This record fixes the principles; the values (radii per surface, Mica kind, overlay edges, row heights, the type ramp) belong to the Board design spec in `design/` (phase 2, decisions W1–W11) and its rows in the decisions log.
 
-- **Tokens stay the source of truth.** `bun run tokens` gains a XAML target, `board/src/NewsBoard.App/Themes/Tokens.g.xaml` (both palettes, type sizes, spacing, radii, rule widths). CI fails on a stale generated file, and a test fails on a literal colour, font size or corner radius in XAML or C# outside it, as Board's Rust test does today.
+- **Tokens stay the source of truth.** `bun run tokens` gains a XAML target, `board/src/NewsBoard.App/Themes/NewsTokens.g.xaml` (the name the Board design spec, `design/board.md`, uses; both palettes, type sizes, spacing, radii, rule widths). CI fails on a stale generated file, and a test fails on a literal colour, font size or corner radius in XAML or C# outside it, as Board's Rust test does today.
 - **Backdrop.** Mica on the chrome only (title bar, navigation pane). Content is opaque `color.paper`, so ink sits on a known colour and screenshots are deterministic.
 - **No cards, no shadows on content.** Rules and spacing structure everything.
-- **Accent is ink.** The app's accent resources are overridden to ink. Crimson keeps its four jobs only: the wordmark, the current-screen indicator, the 2px Needs-you rule and form errors.
+- **Accent is ink.** The app's accent resources are overridden to ink. Crimson's jobs are a short fixed list owned by the Board design spec (`design/board.md`, R15): one status job, marking what needs Karthik, plus the brand jobs the site already fixes (the wordmark, the current screen, form errors, charts). Never a count, a failure, a button or a toast.
 - **No green or red for good or bad.** InfoBar severities are said in words with a glyph; success has no colour.
 - **Type.** Fira Sans (interface) and Literata (wordmark, headings) from the frozen-`tnum` Latin subsets in `cli/crates/news-board/assets/fonts/`, packaged; Segoe Fluent Icons for glyphs only, always with words where meaning matters.
 - **Motion.** Page transitions off (they cost the 100 ms switch budget); nothing animates on its own; the Windows "Animation effects" setting is respected.
@@ -122,24 +122,29 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 
 **Keys.** One key now: the **Board key** (`CN=News Board Signing`, RSA 3072, SHA-256, EKU code signing only, `basicConstraints CA=false`, valid 3 years). It signs `NewsBoard.exe` (Authenticode, embedded, so the service can check the running image) and then the `.msix`, both with an RFC 3161 timestamp so signatures outlive the certificate. Its certificate goes into `LocalMachine\TrustedPeople` (MSIX sideloading needs a machine store; Trusted People, not Root, so it is never a CA). A separate **service key** is created only when service signing exists (§10.2), never reused from the Board key: a Board signature yields Medium code the service admits for H-tier commands; a service signature would yield elevated code.
 
-**Setup is one elevated command from the admin-only install,** never a repo script: `news service trust-board` (Karthik runs it once, one UAC prompt; `-Rotate` adds a second pin for rotation). It:
-1. generates the key pair and self-signed certificate in memory with Windows CNG; the private key never touches the disk;
-2. imports the public certificate into `LocalMachine\TrustedPeople`;
-3. writes the pin `%ProgramFiles%\News\board-trust.json` (`{"family": "News.Board_<publisher id>", "signers_sha256": ["<hex>"]}`, at most two entries) through `write_admin_private`;
-4. creates the GitHub environment `board-release` (deployment branch `main` only; required reviewer Karthik; "prevent self-review" on) and streams the PFX (base64) and its random password to `gh secret set` **over stdin**, plus the pin as the environment variable `BOARD_SIGNER_SHA256`. `gh` runs from the absolute path recorded at install in `%ProgramFiles%\News\tools`, through `news_win::tool` (restricted Medium token, allow-listed environment), never a PATH lookup;
-5. zeroes its buffers and prints the certificate's SHA-256 and SHA-1 thumbprints and its PEM.
+**Setup is one elevated command from the admin-only install,** never a repo script: `news service trust-board --github-app <client id>` (Karthik runs it once, one UAC prompt; `-Rotate` adds a second pin for rotation and takes the same path). **It runs no `gh` and no other program for the GitHub part:** `gh` reads its configuration from `%APPDATA%` (for example `http_unix_socket`) and its TLS trust from the Windows user store, both writable by any Medium process, and after the identity split the laptop's only `gh` login is the agents' Write account, which cannot create environments or set their secrets. It:
+1. gets a token for **Karthik's own account by the OAuth device flow** of the "News signing setup" GitHub App (K7): it prints a code, and Karthik enters it at `github.com/login/device` **on his phone** (the laptop browser trusts `CurrentUser\Root` and the HKCU proxy, both Medium-writable). The token lives in memory only (`Zeroizing`), is never written to disk, the environment or a log, and expires within 8 hours (GitHub App user tokens). The app has **Environments write, Actions read and Metadata read only** (Contents read too if S6 finds the CODEOWNERS read needs it), never Administration: a user token is limited to what both the app and the user may do, and Administration write on an admin's token would be admin. The device flow is a public client (anyone with the Client ID can start one), so **Karthik approves a device code only for a `trust-board` run he started himself**, and K9 ends by uninstalling the app (reinstalled for `-Rotate`);
+2. **checks the app:** `GET /user/installations` must show exactly this app, installed with `repository_selection: selected` on `news` only, with exactly the permissions above; else it stops;
+3. **checks that the identity split is in force** (amended 1 Dec 2026 by the reviews of #145 and #150), else it stops and names the missing step:
+   - **K4:** `GET /repos/Karthik-beta/news/rules/branches/main` has a pull-request rule with `require_code_owner_review: true`; `.github/CODEOWNERS` on `main` names Karthik for `.github/**` and every signing and trust path listed below; `GET /environments/board-release` exists with Karthik as required reviewer, prevent self-review on, deployment branches `main` only and admins unable to bypass;
+   - **K5, for every GitHub credential it can find on this laptop:** `gh`'s logins (its `hosts.yml` users and keyring entries), every Git Credential Manager entry for github.com (`git:https://github.com` and the per-user `git:https://<user>@github.com`), and `GH_TOKEN`, `GITHUB_TOKEN` and `GH_ENTERPRISE_TOKEN` in its own environment and in `HKCU\Environment`. Each token is used once, from memory, to call `GET /user`; the app token then reads that user's permission on the repository. Any `admin` stops it with "switch the laptop to the agents' account first (K5)". A token that `/user` rejects is ignored (it cannot be used either);
+4. generates the key pair and self-signed certificate in memory with Windows CNG; the private key never touches the disk;
+5. imports the public certificate into `LocalMachine\TrustedPeople`;
+6. writes the pin `%ProgramFiles%\News\board-trust.json` (`{"family": "News.Board_<publisher id>", "signers_sha256": ["<hex>"]}`, at most two entries) through `write_admin_private`;
+7. calls the GitHub REST API **itself, through the §9.5 client** (host allow-list `github.com` and `api.github.com`, `.no_proxy()`, bundled `webpki-roots`, same-host redirects only); it does not create or change the environment (K4's script does, with Karthik's own login): it fetches the environment's public key, encrypts the PFX (base64) and its random password with the environment's public key (a libsodium sealed box, RustCrypto `crypto_box`) and sets them as `BOARD_SIGNING_PFX` and `BOARD_SIGNING_PFX_PASSWORD`, and sets the pin as the environment variable `BOARD_SIGNER_SHA256`;
+8. zeroes its buffers and every token, and prints the certificate's SHA-256 and SHA-1 thumbprints and its PEM.
 
 It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `-Rotate` run; the subject stays, so the package family stays.
 
 **CI signs in three jobs** (`.github/workflows/board-release.yml`, §11.3): `build` has no secrets and no cache and attests the unsigned package; `sign` checks out no code, uses no cache, verifies that attestation with `gh attestation verify`, then signs; `publish` holds no signing secret, smoke-tests the signed package and publishes. So a valid signature implies the provenance was verified at signing time.
 
-**The identity split (K3, K4, K7).** Today every agent acts through Karthik's own GitHub login, which is a repository admin. Branch rules, code owners and environment reviewers cannot stop an admin. So:
+**The identity split (K3, K4, K5).** Today every agent acts through Karthik's own GitHub login, which is a repository admin. Branch rules, code owners and environment reviewers cannot stop an admin. So:
 - a separate free GitHub account for the agents, with the **Write** role (not Maintain, not Admin); every agent session, local or cloud, uses it;
 - Karthik's admin login removed from `gh` and Git Credential Manager on the laptop;
-- `.github/CODEOWNERS` names Karthik for all of `.github/**`, `board/signing/**`, `board/packaging/**`, `cli/crates/news-win/**`, `cli/crates/news-hotline/**`, `scripts/update-bureau.ps1` and the service's trust, vault and install code; the `main` ruleset requires code-owner review;
-- `board-release` requires Karthik's approval with self-review prevented, so each Board release waits for one tap from him (phone-friendly).
+- `.github/CODEOWNERS` names Karthik for all of `.github/**`, `board/signing/**`, `board/packaging/**`, `cli/crates/news-win/**`, `cli/crates/news-hotline/**`, `scripts/update-bureau.ps1` and the service's trust, vault and install code; the `main` ruleset requires code-owner review. `board/**`, `contracts/hotline/**` and `design/tokens/**` are **not** code-owned for now, so Board PRs merge without Karthik;
+- `board-release` requires Karthik's approval with self-review prevented, so each Board release waits for one tap from him (phone-friendly). Because the Board's own source is not code-owned, this tap is the only human look before a merged Board change is signed, and **it stays until `board/**`, `contracts/hotline/**` and `design/tokens/**` are added to `CODEOWNERS`** (open question 2).
 
-**Until Karthik has done K3, K4 and K7, any agent can exfiltrate the Board signing key:** with his admin login it can change the release workflow or the environment's rules, merge, and have the `sign` job send the secret anywhere. With the key, an attacker can build a package of the `News.Board` family that this laptop installs as a Board update with no prompt (App Installer or `Add-AppxPackage`, both unelevated), and that the service then admits for every high-tier action: start any preset (spending the AI allowance), approve gates (publishing pages to the public site), cancel runs, change Standing and Rota, and overwrite stored credentials. It gives no elevation and cannot read the vault, the install folder or a credential's value. The setup orders K3 and K4 before K6 and K7 straight after it, so the secret exists for minutes before the split is complete.
+**Until Karthik has done K3, K4 and K5, any agent can exfiltrate the Board signing key:** with his admin login it can change the release workflow or the environment's rules, merge, and have the `sign` job send the secret anywhere. With the key, an attacker can build a package of the `News.Board` family that this laptop installs as a Board update with no prompt (App Installer or `Add-AppxPackage`, both unelevated), and that the service then admits for every high-tier action: start any preset (spending the AI allowance), approve gates (publishing pages to the public site), cancel runs, change Standing and Rota, and overwrite stored credentials. It gives no elevation and cannot read the vault, the install folder or a credential's value. What is enforced: `trust-board` (the only route that creates `BOARD_SIGNING_PFX`) refuses unless K4's rules and environment are in force and no GitHub credential it can find on this laptop belongs to a repository admin (step 3). What is not: it cannot see the GitHub connector Claude sessions use or the identity of cloud sessions. K5 switches those to the agents' account by hand, and that part rests on Karthik doing it. Its laptop checks also guard against steps done out of order, not against a Medium process hiding a credential.
 
 **Rejected routes and their cost:** an OV certificate is about USD 130–400 a year and needs an HSM or USB token, and a USB token cannot sign on hosted runners; Azure Artifact Signing is USD 9.99 a month on a paid subscription and is not available to individuals in India. Karthik ruled out paid signing; on one machine it would add no protection.
 
@@ -288,12 +293,12 @@ ADR 0008 §8.3's "one binary; a build mismatch means restart Board" is replaced.
 | Database settings and `NEWS_API_ORIGIN` (`database.env`) | the service | `%ProgramFiles%\News\database.env`, admin-only (#126, #142) | `news service install`, elevated, from `.env` | the service's own state (`up` or `waiting_for_database`) |
 | Service log-on password | the SCM | the SCM's LSA secret | `news service install` | service state and last log-on error |
 | SEC and Crossref contact e-mail (`wire.contact_email`) | the Runner | Standing; **not a secret** (it is sent in every SEC User-Agent), so Settings shows it | Board, `standing.set` | SEC `company_tickers.json` with that User-Agent |
-| Board signing key | the `sign` job | GitHub environment `board-release` | `news service trust-board` (K6) | none; Board warns 90 days before its own package certificate expires |
+| Board signing key | the `sign` job | GitHub environment `board-release` | `news service trust-board` (K9) | none; Board warns 90 days before its own package certificate expires |
 | Cloud deploy keys, Worker secrets, DynamoDB keys | CI, Cloudflare | GitHub `production` environment, Worker secrets | not managed; shown as "held by GitHub / Cloudflare" | none from Board |
 | Local `.env` bootstrap (`NEWS_PG_PASSWORD`, `NEWS_CH_PASSWORD`, DynamoDB Local keys) | dev tooling | `.env`, never committed | not managed (a note says so) | `bun run doctor` |
 | Claude login (`.credentials.json`) | Ghost | Claude Code's own | not managed | the service reports the last call's login state |
 
-**Removed: the three credentials with no reader** (`cloudflare-analytics-token`, `aws-access-key-id` with `aws-secret-access-key`, `github-token`). They are in `news_core::secrets::SECRETS` and stored by today's Board, but nothing reads them (the "cloud views", "development views" and Ticker's analytics pull were never built). Keeping them is exposure without use: any Medium process can read them from Credential Manager. They leave the registry; the service's one-time migration (§9.2) deletes their Credential Manager entries and logs their names, and "What's new" tells Karthik to revoke them at Cloudflare, AWS and GitHub (K11). A future reader adds its credential back to the registry as a vault entry. With them gone, **Board itself stores no credential** and does not use Credential Manager.
+**Removed: the three credentials with no reader** (`cloudflare-analytics-token`, `aws-access-key-id` with `aws-secret-access-key`, `github-token`). They are in `news_core::secrets::SECRETS` and stored by today's Board, but nothing reads them (the "cloud views", "development views" and Ticker's analytics pull were never built). Keeping them is exposure without use: any Medium process can read them from Credential Manager. They leave the registry; the service's one-time migration (§9.2) deletes their Credential Manager entries and logs their names, and "What's new" tells Karthik to revoke them at Cloudflare, AWS and GitHub (K12). A future reader adds its credential back to the registry as a vault entry. With them gone, **Board itself stores no credential** and does not use Credential Manager.
 
 #### 9.2 The vault
 
@@ -319,7 +324,7 @@ Rust: the frame buffer and the value are zeroed on drop; serde may make a transi
 #### 9.5 Key-carrying requests (B1)
 
 - **Origins.** The host a key is sent to comes only from a compiled constant per credential (FRED `api.stlouisfed.org`, BLS `api.bls.gov`, BEA `apps.bea.gov`, OpenAlex `api.openalex.org`) or, for the write-API key, from `NEWS_API_ORIGIN` in the admin-only `database.env` (pinned by #142; HTTPS only). Never from the environment, Standing or PostgreSQL (Medium code can write all three).
-- **One client builder** for every HTTP client that carries a key, used by the Runner, Press, Errata, `home.rollback` and `credential.test`: a per-credential host allow-list checked on every request and every redirect (only same-host HTTPS redirects are followed); `.no_proxy()`; TLS roots from the bundled `webpki-roots`, never the Windows user store (a Medium process can add to `CurrentUser\Root`, which a platform verifier would trust).
+- **One client builder** for every HTTP client that carries a key, used by the Runner, Press, Errata, `home.rollback`, `credential.test` and `trust-board`'s GitHub calls (`github.com`, `api.github.com`): a per-credential host allow-list checked on every request and every redirect (only same-host HTTPS redirects are followed); `.no_proxy()`; TLS roots from the bundled `webpki-roots`, never the Windows user store (a Medium process can add to `CurrentUser\Root`, which a platform verifier would trust).
 - **Tests with hostile environment values:** with `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NEWS_API_ORIGIN` pointing at a local listener, and Standing rows pointing elsewhere, no keyed request reaches the listener and the key is sent only to the allowed host.
 
 #### 9.6 Redaction (M5)
@@ -347,7 +352,7 @@ Rust: the frame buffer and the value are zeroed on drop; serde may make a transi
 
 Service self-update is **out of this ADR.** `news.exe` keeps reaching the admin-only folder through `scripts/update-bureau.ps1` and Karthik's UAC prompt, then Update in Board (`service.update`). One change: **`news service install` restarts a running service** (stop, then start), so a fresh build never waits behind an old running image.
 
-Recorded as a future option, to be decided in its own ADR only after the identity split (K3, K4, K7) is done and with a `security-reviewer` sign-off: `release-exe.yml` gains a `sign` job in a `service-release` environment (Karthik as required reviewer, the no-checkout pattern of §11.3) using a separate service key pinned in the service only (in no certificate store); Board downloads a signed `service-v<n>` release and sends `service.stage {path}`; the service copies it with `create_fresh` into the admin-only folder and verifies on the copy exactly one Authenticode signature with a pinned service leaf, a `FileVersion` higher than its own and the x64 machine type; it applies at a safe point through the existing `UpdateGate`, keeps `news.exe.old` for `news service rollback`, and never fetches anything from the network or parses Sigstore bundles itself.
+Recorded as a future option, to be decided in its own ADR only after the identity split (K3, K4, K5) is done and with a `security-reviewer` sign-off: `release-exe.yml` gains a `sign` job in a `service-release` environment (Karthik as required reviewer, the no-checkout pattern of §11.3) using a separate service key pinned in the service only (in no certificate store); Board downloads a signed `service-v<n>` release and sends `service.stage {path}`; the service copies it with `create_fresh` into the admin-only folder and verifies on the copy exactly one Authenticode signature with a pinned service leaf, a `FileVersion` higher than its own and the x64 machine type; it applies at a safe point through the existing `UpdateGate`, keeps `news.exe.old` for `news service rollback`, and never fetches anything from the network or parses Sigstore bundles itself.
 
 ### 11. CI
 
@@ -361,7 +366,7 @@ Recorded as a future option, to be decided in its own ADR only after the identit
 
 | `name:` (stable) | Runner | Does | Cache |
 |---|---|---|---|
-| `Board (Linux)` | ubuntu-latest | `dotnet format --verify-no-changes`; `-warnaserror` build of `Board.Linux.slnf`; ContractGen and `Tokens.g.xaml` drift; hash goldens; Core tests; locked restore; NuGetAudit; nuget-license | NuGet |
+| `Board (Linux)` | ubuntu-latest | `dotnet format --verify-no-changes`; `-warnaserror` build of `Board.Linux.slnf`; ContractGen and `NewsTokens.g.xaml` drift; hash goldens; Core tests; locked restore; NuGetAudit; nuget-license | NuGet |
 | `Board (Windows)` | windows-latest | Release x64 Native AOT build of the whole solution, `-warnaserror` (trim and AOT warnings IL2xxx and IL3xxx are errors); Windows tests (pipe client against `news-fake-bureau`, server-check P/Invoke, the §6.2 probe-client cases); then **launches the unpackaged AOT Release `NewsBoard.exe --self-test`** (opens no pipe), which must render its first screen and exit 0: the #137 guard | NuGet, rust-cache for the fake |
 | `Board screens (Windows)` | windows-latest | `Fixture` configuration against `news-fake-bureau`: every screen at 1100, 1440 and 1920 px, light and dark, in one job (no matrix slots); artifacts kept 7 days; one PR comment with the images (same-repo PRs only); `perf.json` (cold start, screen switch, 5,000-row scroll frame time, idle CPU over 30 s, working set). **CI fails at 2× budget** (start 1 s, switch 100 ms, idle CPU near 0%, 200 MB), a regression guard on shared runners | NuGet, rust-cache |
 | `Board` | ubuntu-latest | **The one required check** (added by the CI PR now open). `needs:` all of the above and `changes`, `if: always()`; fails unless `changes` succeeded and each Board job succeeded or was skipped because the area was false | none |
@@ -403,7 +408,7 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
 | All-users Start shortcut | `news service install` (#139) | renamed during coexistence, removed at switch-over |
 | Per-user manual shortcut | `%APPDATA%` | removed at switch-over if it targets `news.exe board` |
 | Service-read credentials | Credential Manager `news/<name>` | moved to the vault at first start (§9.2) |
-| Credentials with no reader | Credential Manager | deleted at first start; revoke upstream (K11) |
+| Credentials with no reader | Credential Manager | deleted at first start; revoke upstream (K12) |
 
 ### 13. Spikes (phase 3, first, each one PR with measurements, merged before what depends on it)
 
@@ -414,7 +419,7 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
 | S3 | From the elevated service: the token's package family and full name for a Board client; read access to the exe under `WindowsApps`; `WinVerifyTrust` codes for the pinned self-signed signature with the certificate in TrustedPeople only, and `TRUST_E_BAD_DIGEST` for a tampered copy; exactly-one-signature check; look-alike and `Invoke-CommandInDesktopPackage` refused; the pipe owner and `CurrentUserOnly` behaviour | Reading under `WindowsApps` fails: verify through a handle from `OpenProcess` plus `GetMappedFileNameW`. Chain reported before digest: `LocalMachine\Root` plus `ERROR_SUCCESS` only, with Karthik's agreement (§6.2) |
 | S4 | DPAPI user scope from the SCM-started service; the Credential Manager import at first start; `Zeroizing` through `serve_conn` | DPAPI machine scope (the ACL stays the boundary) |
 | S5 | Whether a Low-integrity child can `CredReadW` (sentinel, on the laptop) | None needed: after migration nothing service-read is in Credential Manager; the result is recorded |
-| S6 | `news service trust-board`: CNG key generation in memory, `gh` under the restricted tool token reading Karthik's `gh` login, PFX over stdin | `gh` from the recorded absolute path with the elevated token (still never a PATH lookup) |
+| S6 | `news service trust-board`: CNG key generation in memory; the GitHub App device flow; that Environments write, Actions read and Metadata read cover every call (secrets, variable, public key, environment rules, branch rules, CODEOWNERS, collaborator permission), and whether Contents read is needed; the `/user/installations` check; the sealed box matching libsodium in a real GitHub round trip; finding every credential of step 3 | A fine-grained personal access token (this repository only, the same permissions, never Administration, one-day expiry) typed by Karthik at a no-echo prompt, held in memory only; still no `gh` |
 
 ## Definition of done (ticked before switch-over)
 
@@ -435,19 +440,23 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
 
 ## Karthik's steps (K), each one step, in this order
 
-1. **K1. Turn Developer Mode off:** Settings › System › Advanced › For developers › Developer Mode: Off.
-2. **K2. Set UAC to "Always notify":** Start › type `UAC` › Change User Account Control settings › top notch › OK (or turn on Administrator protection if Windows offers it).
-3. **K3. Create the agents' GitHub account:** sign up a free account, then from your own account invite it to `Karthik-beta/news` with the **Write** role and accept the invitation in it.
-4. **K4. Protect the repository:** run `pwsh scripts/board-ruleset.ps1` (unelevated; it shows the change, then applies it with your login): code-owner review required on `main`, and `Board` added to the required checks. Agents tell you when the PRs adding `CODEOWNERS` and the `Board` job have merged; run it then.
-5. **K5. Update the service** to the release that has `trust-board` and the vault: `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt, as today).
-6. **K6. Create the signing key:** in a terminal, `& "$env:ProgramFiles\News\news.exe" service trust-board` (one UAC prompt). It prints the thumbprint.
-7. **K7. Switch the laptop to the agents' account:** run `pwsh scripts/agent-identity.ps1` (unelevated): it signs your account out of `gh` and Git Credential Manager and starts `gh auth login` for the agents' account.
-8. **K8. Install the new Board:** `pwsh scripts/update-bureau.ps1 -Board`.
-9. **K9. Enter credentials** in Board › Credentials: the FRED, BLS and BEA keys (and OpenAlex if enabled). The write-API key moves by itself.
-10. **K10. Approve each Board release** in GitHub (Actions › the waiting run › Review deployments › Approve; works from the phone).
-11. **K11. Revoke the three removed credentials** at their providers: the Cloudflare analytics token, the AWS read-only key, the GitHub token.
+Amended 1 Dec 2026 after the review of #145: reordered so each step needs only what exists before it. **"Ready now"** means the step works today; **"waits for"** names code that is not built yet, and agents tell Karthik when it has merged or been released.
 
-No purchase. Steps 1–7 are once; 10 is per release.
+1. **K1. Turn Developer Mode off:** Settings › System › Advanced › For developers › Developer Mode: Off. *Ready now.*
+2. **K2. Set UAC to "Always notify":** Start › type `UAC` › Change User Account Control settings › top notch › OK (or turn on Administrator protection if Windows offers it). *Ready now.*
+3. **K3. Create the agents' GitHub account:** sign up a free account, then from your own account invite it to `Karthik-beta/news` with the **Write** role and accept the invitation in it. *Ready now.*
+4. **K4. Protect the repository:** run `pwsh scripts/board-ruleset.ps1` (unelevated; it shows the change, then applies it with your own `gh` login): code-owner review required on `main`, `Board` added to the required checks, and the environment `board-release` created (you as required reviewer, prevent self-review, deployment branches `main` only, admins cannot bypass). *Waits for:* `scripts/board-ruleset.ps1` and `.github/CODEOWNERS` on `main` (the `Board` check is already there, #144). Must come before K5, which removes the login it uses.
+5. **K5. Switch the laptop to the agents' account:** run `pwsh scripts/agent-identity.ps1` (unelevated): it signs your account out of `gh` and Git Credential Manager (every github.com entry), removes `GH_TOKEN` and `GITHUB_TOKEN` from your user environment, and starts `gh auth login` for the agents' account. In the same step, reconnect the GitHub connector that Claude sessions use, and the GitHub access of cloud sessions, with the agents' account (`trust-board` cannot check those). *Waits for:* `scripts/agent-identity.ps1`.
+6. **K6. Enter the source keys in today's Board,** if not done yet: Settings › Secrets, the FRED, BLS and BEA keys (and OpenAlex if enabled). *Ready now* (#142). The vault release (K8) moves them, and the write-API key, out of Credential Manager by itself; nothing is typed again.
+7. **K7. Register the signing-setup GitHub App:** open the prepared link in `docs/karthik-tasks.md` (GitHub's new-app form, filled in: name "News signing setup", no webhook, Environments write, Actions read, Metadata read, nothing else), tick "Enable Device Flow", Create, then Install App › Only select repositories › `news`. Note its Client ID. *Ready now* (the link is added with K9's code).
+8. **K8. Update the service:** `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt, as today). *Waits for:* the `news.exe` release with the vault (§9.2), `trust-board` and the new H-tier rule.
+9. **K9. Create the signing key:** `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (one UAC prompt), then enter the code it prints at `github.com/login/device` **on your phone**. Approve a device code only for a run you started yourself, never one an agent asks you to enter. It refuses unless K4 is in force and no admin credential is on the laptop (K5). Finish by uninstalling the app (GitHub › Settings › Applications › Installed GitHub Apps › News signing setup › Uninstall); reinstall it only for a `-Rotate` run. *Waits for:* K4, K5, K7, K8.
+10. **K10. Approve the first Board release:** GitHub › Actions › the waiting `board-release` run › Review deployments › Approve (works from the phone). *Waits for:* `board-release.yml` and a Board build on `main`.
+11. **K11. Install the new Board:** `pwsh scripts/update-bureau.ps1 -Board`. *Waits for:* the `-Board` switch in `update-bureau.ps1` and K10's release.
+12. **K12. Revoke the three removed credentials** at their providers: the Cloudflare analytics token, the AWS read-only key, the GitHub token. *Ready now* (nothing reads them).
+13. **K13. Approve each later Board release** as in K10.
+
+No purchase. K1–K12 are once; K13 is per release.
 
 ## Consequences
 
@@ -479,6 +488,8 @@ No purchase. Steps 1–7 are once; 10 is per release.
 - *Paid OV certificate* (USD 130–400 a year plus HSM or token, tokens unusable on hosted runners) and *Azure Artifact Signing* (USD 9.99 a month, unavailable to individuals in India): Karthik ruled out paid signing.
 - *One key for Board and service:* gives the Medium-code key elevated reach.
 - *A repo script for signing setup* (both drafts): it would run elevated from a user-writable folder and read a `.cer` from one; replaced by `news service trust-board` from the admin-only install.
+- *`trust-board` calling `gh` for the GitHub part* (this record as first merged): `gh` takes its configuration (`http_unix_socket`) from `%APPDATA%` and its TLS trust from the Windows user store, both Medium-writable, so the PFX could be rerouted; and after the split the laptop's `gh` login cannot set environment secrets. Replaced by the §9.5 client with a device-flow token held in memory.
+- *Administration write on the signing-setup app, and keeping it installed* (#150 as first written): with an admin's user token that is admin, and the public device flow lets anyone holding the Client ID ask Karthik to approve a code. The environment is created by K4's script instead; the app gets Environments write only and is uninstalled after use.
 - *Signing in one job with the build:* a job holding the secret would run repository code; split into build, sign and publish.
 - *Packaging and signing on every PR:* slow, and a signing key near PR code; PRs get the unpackaged `--self-test` launch, the release job gets the packaged one.
 - *`ForceUpdateFromAnyVersion="true"`:* allows downgrade pushes.
@@ -509,7 +520,7 @@ No purchase. Steps 1–7 are once; 10 is per release.
 ## Open questions (decided provisionally; Karthik can overrule)
 
 1. **The rendered page beside an approval.** Phase 1 decides how it is shown (an image Plate renders, or an embedded browser with its own security review). Until then the preview uses data Board already has.
-2. **The approval tap per Board release (K10).** Required by the security review. Once the identity split is done, agents cannot change workflows or the environment without Karthik anyway; he can drop the reviewer later and accept that a merged, code-owner-reviewed change signs without a second look.
+2. **The approval tap per Board release (K10, K13).** Required by the security review, and **it stays until `board/**`, `contracts/hotline/**` and `design/tokens/**` are added to `CODEOWNERS`.** After the split, agents cannot change workflows, the environment or the signing paths without Karthik, but they can still merge changes to Board's own source, the contracts it builds from and its tokens, all of which end up in the signed package; the tap is the only human look at those before signing. Karthik picks one: review every Board PR as code owner and drop the tap, or keep the tap and let Board PRs merge on green.
 3. **Readerless credentials deleted.** If Karthik wants any kept, it returns as a vault entry with a reader.
 4. **Service self-update:** its own ADR after the identity split.
 
@@ -518,7 +529,7 @@ No purchase. Steps 1–7 are once; 10 is per release.
 - WinUI 3 on .NET 11 and Native AOT on WinAppSDK 2.7.0 are unproven (S1); the sub-1-second cold start is unmeasured for WinUI at all.
 - `dotnet`-only MSIX packaging and App Installer following GitHub's redirect are unproven (S2).
 - `WinVerifyTrust`'s error ordering for a tampered file under an untrusted root is unverified (S3); its fallback widens machine trust.
-- Until K3, K4 and K7 are done, agents act as a repository admin and can exfiltrate the signing key (§5).
+- Until K3, K4 and K5 are done, agents act as a repository admin and can exfiltrate the signing key (§5).
 - Medium code acting as Karthik can still drive or inject into Board and write PostgreSQL directly: ADR 0008's accepted risk, unchanged.
 - Strings from `PasswordBox` cannot be zeroed in .NET.
 - The public timestamp server is a dependency of every release; an outage fails the release until retried.

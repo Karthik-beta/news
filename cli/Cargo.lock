@@ -3243,6 +3243,7 @@ dependencies = [
  "news-nose",
  "news-store",
  "news-win",
+ "news-wire",
  "reqwest 0.13.5",
  "rustls",
  "serde",
@@ -3464,6 +3465,8 @@ dependencies = [
 name = "news-win"
 version = "0.0.1"
 dependencies = [
+ "news-core",
+ "news-ghost",
  "tokio",
  "windows-service",
  "windows-sys 0.61.2",
@@ -3489,6 +3492,7 @@ dependencies = [
  "sqlx",
  "thiserror 2.0.21",
  "tokio",
+ "webpki-root-certs",
  "zstd",
 ]
 
