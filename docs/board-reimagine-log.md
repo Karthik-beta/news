@@ -92,7 +92,7 @@ The review of #145 (it merged before the review finished) found three majors, fi
 6. If not done yet, enter the FRED, BLS and BEA keys (and OpenAlex if enabled) in today's Board › Settings › Secrets. *Ready now* (#142); they move to the vault by themselves later.
 7. Register the "News signing setup" GitHub App from the prepared link in `docs/karthik-tasks.md` (Environments write, Actions read, Metadata read; tick "Enable Device Flow", Create, install on `news` only). *Ready now* once the link is added.
 8. Update the service: `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt). *Waits for* the `news.exe` release with the vault and `trust-board`.
-9. Create the signing key: `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (one UAC prompt), then enter the code it shows at `github.com/login/device` on your phone (only ever a code from a run you started yourself), then uninstall the app. *Waits for* steps 4, 5, 7 and 8.
+9. Create the signing key: in an administrator terminal, `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (it refuses when not elevated), then enter the code it shows at `github.com/login/device` on your phone (only ever a code from a run you started yourself), then uninstall the app. *Waits for* steps 4, 5, 7 and 8.
 10. Approve the first Board release in GitHub (Review deployments; works from the phone). *Waits for* the release workflow and a Board build.
 11. Install the new Board: `pwsh scripts/update-bureau.ps1 -Board`. *Waits for* the `-Board` switch and step 10.
 12. Revoke the removed Cloudflare analytics token, AWS read-only key and GitHub token at their providers. *Ready now.*

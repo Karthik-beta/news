@@ -101,7 +101,7 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 
 ### 4. Packaging, identity and Windows integration
 
-- **MSIX**, single-project packaging, x64. Identity `Name="News.Board"`, `Publisher="CN=News Board Signing"` (equal to the certificate subject byte for byte; stable forever, so no "Dev" or personal name in it), `PublisherDisplayName` "News", `DisplayName` "News Board", short name "Board", app id `Board`, executable `NewsBoard.exe`. The package family name `News.Board_<publisher id>` is computed by S2 and recorded in this ADR's amendment.
+- **MSIX**, single-project packaging, x64. Identity `Name="News.Board"`, `Publisher="CN=News Board Signing"` (equal to the certificate subject byte for byte; stable forever, so no "Dev" or personal name in it), `PublisherDisplayName` "News", `DisplayName` "News Board", short name "Board", app id `Board`, executable `NewsBoard.exe`. The package family name is **`News.Board_zm4e8vt6d8a7c`** (computed by `news_service::trust::family_name` and checked against Microsoft's `8wekyb3d8bbwe`; S2 confirms it from the built package).
 - **Version** `1.0.<release run number>.0`: four parts, each ≤ 65535, strictly increasing, which App Installer requires. Major.Minor live in `board/Directory.Build.props`. About shows the version, commit and its date.
 - **Start menu** entry from the manifest. Taskbar pinning is Karthik's own click.
 - **Start at sign-in:** `windows.startupTask` (`TaskId` `BoardAtSignIn`), shipped `Enabled="false"` during coexistence. The switch-over release calls `RequestEnableAsync` once and records that it did, so it never fights a "disabled by user" choice. Board starts minimised to the tray at sign-in.
@@ -122,19 +122,21 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 
 **Keys.** One key now: the **Board key** (`CN=News Board Signing`, RSA 3072, SHA-256, EKU code signing only, `basicConstraints CA=false`, valid 3 years). It signs `NewsBoard.exe` (Authenticode, embedded, so the service can check the running image) and then the `.msix`, both with an RFC 3161 timestamp so signatures outlive the certificate. Its certificate goes into `LocalMachine\TrustedPeople` (MSIX sideloading needs a machine store; Trusted People, not Root, so it is never a CA). A separate **service key** is created only when service signing exists (§10.2), never reused from the Board key: a Board signature yields Medium code the service admits for H-tier commands; a service signature would yield elevated code.
 
-**Setup is one elevated command from the admin-only install,** never a repo script: `news service trust-board --github-app <client id>` (Karthik runs it once, one UAC prompt; `-Rotate` adds a second pin for rotation and takes the same path). **It runs no `gh` and no other program for the GitHub part:** `gh` reads its configuration from `%APPDATA%` (for example `http_unix_socket`) and its TLS trust from the Windows user store, both writable by any Medium process, and after the identity split the laptop's only `gh` login is the agents' Write account, which cannot create environments or set their secrets. It:
+**Setup is one elevated command from the admin-only install,** never a repo script: `news service trust-board --github-app <client id>` (Karthik runs it once, in an administrator terminal; `--rotate` adds a second pin for rotation and takes the same path). **It refuses when it is not elevated** (it does not re-launch itself: an elevated window would close with the thumbprint in it), when it is not the installed `%ProgramFiles%\News\news.exe`, and when a pin exists and `--rotate` is not given. **It runs no `gh` and no other program for the GitHub part:** `gh` reads its configuration from `%APPDATA%` (for example `http_unix_socket`) and its TLS trust from the Windows user store, both writable by any Medium process, and after the identity split the laptop's only `gh` login is the agents' Write account, which cannot create environments or set their secrets. It:
 1. gets a token for **Karthik's own account by the OAuth device flow** of the "News signing setup" GitHub App (K7): it prints a code, and Karthik enters it at `github.com/login/device` **on his phone** (the laptop browser trusts `CurrentUser\Root` and the HKCU proxy, both Medium-writable). The token lives in memory only (`Zeroizing`), is never written to disk, the environment or a log, and expires within 8 hours (GitHub App user tokens). The app has **Environments write, Actions read and Metadata read only** (Contents read too if S6 finds the CODEOWNERS read needs it), never Administration: a user token is limited to what both the app and the user may do, and Administration write on an admin's token would be admin. The device flow is a public client (anyone with the Client ID can start one), so **Karthik approves a device code only for a `trust-board` run he started himself**, and K9 ends by uninstalling the app (reinstalled for `-Rotate`);
 2. **checks the app:** `GET /user/installations` must show exactly this app, installed with `repository_selection: selected` on `news` only, with exactly the permissions above; else it stops;
 3. **checks that the identity split is in force** (amended 1 Dec 2026 by the reviews of #145 and #150), else it stops and names the missing step:
    - **K4:** `GET /repos/Karthik-beta/news/rules/branches/main` has a pull-request rule with `require_code_owner_review: true`; `.github/CODEOWNERS` on `main` names Karthik for `.github/**` and every signing and trust path listed below; `GET /environments/board-release` exists with Karthik as required reviewer, prevent self-review on, deployment branches `main` only and admins unable to bypass;
    - **K5, for every GitHub credential it can find on this laptop:** `gh`'s logins (its `hosts.yml` users and keyring entries), every Git Credential Manager entry for github.com (`git:https://github.com` and the per-user `git:https://<user>@github.com`), and `GH_TOKEN`, `GITHUB_TOKEN` and `GH_ENTERPRISE_TOKEN` in its own environment and in `HKCU\Environment`. Each token is used once, from memory, to call `GET /user`; the app token then reads that user's permission on the repository. Any `admin` stops it with "switch the laptop to the agents' account first (K5)". A token that `/user` rejects is ignored (it cannot be used either);
 4. generates the key pair and self-signed certificate in memory with Windows CNG; the private key never touches the disk;
-5. imports the public certificate into `LocalMachine\TrustedPeople`;
-6. writes the pin `%ProgramFiles%\News\board-trust.json` (`{"family": "News.Board_<publisher id>", "signers_sha256": ["<hex>"]}`, at most two entries) through `write_admin_private`;
-7. calls the GitHub REST API **itself, through the §9.5 client** (host allow-list `github.com` and `api.github.com`, `.no_proxy()`, bundled `webpki-roots`, same-host redirects only); it does not create or change the environment (K4's script does, with Karthik's own login): it fetches the environment's public key, encrypts the PFX (base64) and its random password with the environment's public key (a libsodium sealed box, RustCrypto `crypto_box`) and sets them as `BOARD_SIGNING_PFX` and `BOARD_SIGNING_PFX_PASSWORD`, and sets the pin as the environment variable `BOARD_SIGNER_SHA256`;
+5. calls the GitHub REST API **itself, through the §9.5 client** (host allow-list `github.com` and `api.github.com`, `.no_proxy()`, bundled `webpki-roots`, same-host redirects only); it does not create or change the environment (K4's script does, with Karthik's own login): it fetches the environment's public key, encrypts the PFX (base64) and its random password with the environment's public key (a libsodium sealed box, RustCrypto `crypto_box`) and sets them as `BOARD_SIGNING_PFX` and `BOARD_SIGNING_PFX_PASSWORD`, and sets the pin as the environment variable `BOARD_SIGNER_SHA256`;
+6. imports the public certificate into `LocalMachine\TrustedPeople`;
+7. writes the pin `%ProgramFiles%\News\board-trust.json` (`{"family": "News.Board_zm4e8vt6d8a7c", "signers_sha256": ["<hex>"]}`, at most two entries) through `write_admin_private`;
 8. zeroes its buffers and every token, and prints the certificate's SHA-256 and SHA-1 thumbprints and its PEM.
 
-It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `-Rotate` run; the subject stays, so the package family stays.
+**The order is generate, upload, import, pin:** the upload comes before the import and the pin, so a failed upload leaves no pin for a key nobody holds. **Status (#156, 1 Dec 2026): the GitHub upload (step 5) is not built.** Until it is, the command makes the key in memory, refuses at the upload, changes nothing and drops the key.
+
+It reads no `.cer` or any other file from a user-writable path. An agent exports the public certificate from `Cert:\LocalMachine\TrustedPeople` by thumbprint and commits it to `board/signing/` for reference. Losing the key costs one `--rotate` run; the subject stays, so the package family stays.
 
 **CI signs in three jobs** (`.github/workflows/board-release.yml`, §11.3): `build` has no secrets and no cache and attests the unsigned package; `sign` checks out no code, uses no cache, verifies that attestation with `gh attestation verify`, then signs; `publish` holds no signing secret, smoke-tests the signed package and publishes. So a valid signature implies the provenance was verified at signing time.
 
@@ -200,13 +202,16 @@ pub struct Peer { pub pid: u32, pub same_user: bool, pub integrity: Integrity,
 pub enum Refusal { WrongUser, LowIntegrity, Elevated, InAiJob, NotOurImage, NotBoard,
                    NotInstalledPackage, BadSignature, UnpinnedSigner, BoardNotTrusted }
 pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal>
-// news-win
+// news-service::trust (not news-win: news-win stays the Win32-only crate with no dependency on
+// news-hotline, and the policy is pure Rust behind a `Platform` trait, so Linux tests every refusal)
 pub struct BoardTrust { pub family: String, pub signers_sha256: Vec<[u8; 32]> }
-pub fn board_trust(install_dir: &Path) -> io::Result<Option<BoardTrust>>
-pub fn classify_client(facts: &PeerFacts, trust: Option<&BoardTrust>, installed_exe: &Path) -> Client
+pub fn board_trust(dir: &Path) -> Option<BoardTrust>
+impl<P: Platform> Classifier<P> {
+    pub fn classify(&self, facts: &PeerFacts, trust: Option<&BoardTrust>) -> Client
+}
 ```
 
-`PeerFacts` gains `package_family`, `package_full_name` and the image's file id. `admit` stays a pure function with a table test over every combination; refusal strings in `details.refusal` and `hotline_refusals` are the snake-case names above. The Windows CI job installs a test MSIX signed with a throwaway certificate and runs a probe client from it: packaged and pinned → `ok`; loose-registered look-alike → `not_installed_package`; `Invoke-CommandInDesktopPackage` with another exe → `not_installed_package`; another key → `unpinned_signer`; tampered → `bad_signature`; two signatures → `bad_signature`; elevated → `elevated`; inside a test marker job → `in_ai_job`; no pin → `board_not_trusted`.
+`PeerFacts` (in `news-win`) gains `package_family` and `package_full_name`; the image's file id comes from `open_image`. `admit` stays a pure function with a table test over every combination; refusal strings in `details.refusal` and `hotline_refusals` are the snake-case names above. The Windows CI job installs a test MSIX signed with a throwaway certificate and runs a probe client from it: packaged and pinned → `ok`; loose-registered look-alike → `not_installed_package`; `Invoke-CommandInDesktopPackage` with another exe → `not_installed_package`; another key → `unpinned_signer`; tampered → `bad_signature`; two signatures → `bad_signature`; elevated → `elevated`; inside a test marker job → `in_ai_job`; no pin → `board_not_trusted`.
 
 #### 6.3 Board's check of the service
 
@@ -398,7 +403,7 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
    - the switch-over `news.exe` release's **service** removes, once: the HKCU `Run` value `NewsBoard` (only if its data is the installed `news.exe` with `board`), the all-users shortcut (`News Board.lnk` or "(old)", regular files only, no reparse points) and the per-user `%APPDATA%\…\Programs\News Board.lnk` if it targets `news.exe board`. **The service does this, not Board:** an MSIX app's writes to HKCU and AppData are virtualised into its private store and would not touch the real entries;
    - `news service install` stops creating them, and the egui Board stops writing its `Run` value (`set_logon_entry`), so running it by hand as the fallback does not bring it back;
    - the Board release enables its StartupTask once.
-3. **Removal**, 14 days after switch-over unless Karthik objects: one PR deletes `cli/crates/news-board`, the `board` subcommand, eframe, egui and their delay-load build rules, `set_logon_entry`, `set_start_menu_shortcut`, `Client::LegacyBoard` and its branch in `classify_client`, and moves the fonts to `board/`. After it the H tier admits the package rule only, and the elevated binary carries no GUI code.
+3. **Removal**, 14 days after switch-over unless Karthik objects: one PR deletes `cli/crates/news-board`, the `board` subcommand, eframe, egui and their delay-load build rules, `set_logon_entry`, `set_start_menu_shortcut`, `Client::LegacyBoard` and its branch in `Classifier::classify`, and moves the fonts to `board/`. After it the H tier admits the package rule only, and the elevated binary carries no GUI code.
 
 | Migrated item | Where it is today | Migration |
 |---|---|---|
@@ -420,6 +425,18 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
 | S4 | DPAPI user scope from the SCM-started service; the Credential Manager import at first start; `Zeroizing` through `serve_conn` | DPAPI machine scope (the ACL stays the boundary) |
 | S5 | Whether a Low-integrity child can `CredReadW` (sentinel, on the laptop) | None needed: after migration nothing service-read is in Credential Manager; the result is recorded |
 | S6 | `news service trust-board`: CNG key generation in memory; the GitHub App device flow; that Environments write, Actions read and Metadata read cover every call (secrets, variable, public key, environment rules, branch rules, CODEOWNERS, collaborator permission), and whether Contents read is needed; the `/user/installations` check; the sealed box matching libsodium in a real GitHub round trip; finding every credential of step 3 | A fine-grained personal access token (this repository only, the same permissions, never Administration, one-day expiry) typed by Karthik at a no-echo prompt, held in memory only; still no `gh` |
+
+## Still to verify
+
+Not proven yet. Each needs the CI-built MSIX package (S3); #156's tests cover the same cases without a packaged app.
+
+- The token's package family and full name for a real packaged Board client.
+- That the elevated service can read `NewsBoard.exe` under `WindowsApps`.
+- `CERT_E_UNTRUSTEDROOT` for the pinned self-signed signature when the certificate is only in `TrustedPeople`.
+- `TRUST_E_BAD_DIGEST`, not the chain error, for a tampered copy under an untrusted root.
+- A file with two signatures is refused.
+- A loose-registered look-alike package and `Invoke-CommandInDesktopPackage` with another exe are refused, end to end.
+- Elevated and marker-job packaged clients are refused.
 
 ## Definition of done (ticked before switch-over)
 
@@ -450,7 +467,7 @@ Amended 1 Dec 2026 after the review of #145: reordered so each step needs only w
 6. **K6. Enter the source keys in today's Board,** if not done yet: Settings › Secrets, the FRED, BLS and BEA keys (and OpenAlex if enabled). *Ready now* (#142). The vault release (K8) moves them, and the write-API key, out of Credential Manager by itself; nothing is typed again.
 7. **K7. Register the signing-setup GitHub App:** open the prepared link in `docs/karthik-tasks.md` (GitHub's new-app form, filled in: name "News signing setup", no webhook, Environments write, Actions read, Metadata read, nothing else), tick "Enable Device Flow", Create, then Install App › Only select repositories › `news`. Note its Client ID. *Ready now* (the link is added with K9's code).
 8. **K8. Update the service:** `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt, as today). *Waits for:* the `news.exe` release with the vault (§9.2), `trust-board` and the new H-tier rule.
-9. **K9. Create the signing key:** `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (one UAC prompt), then enter the code it prints at `github.com/login/device` **on your phone**. Approve a device code only for a run you started yourself, never one an agent asks you to enter. It refuses unless K4 is in force and no admin credential is on the laptop (K5). Finish by uninstalling the app (GitHub › Settings › Applications › Installed GitHub Apps › News signing setup › Uninstall); reinstall it only for a `-Rotate` run. *Waits for:* K4, K5, K7, K8.
+9. **K9. Create the signing key:** in an administrator terminal, `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (it refuses when not elevated), then enter the code it prints at `github.com/login/device` **on your phone**. Approve a device code only for a run you started yourself, never one an agent asks you to enter. It refuses unless K4 is in force and no admin credential is on the laptop (K5). Finish by uninstalling the app (GitHub › Settings › Applications › Installed GitHub Apps › News signing setup › Uninstall); reinstall it only for a `--rotate` run. *Waits for:* K4, K5, K7, K8.
 10. **K10. Approve the first Board release:** GitHub › Actions › the waiting `board-release` run › Review deployments › Approve (works from the phone). *Waits for:* `board-release.yml` and a Board build on `main`.
 11. **K11. Install the new Board:** `pwsh scripts/update-bureau.ps1 -Board`. *Waits for:* the `-Board` switch in `update-bureau.ps1` and K10's release.
 12. **K12. Revoke the three removed credentials** at their providers: the Cloudflare analytics token, the AWS read-only key, the GitHub token. *Ready now* (nothing reads them).
