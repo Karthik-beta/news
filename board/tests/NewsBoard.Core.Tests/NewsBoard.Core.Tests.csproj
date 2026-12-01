@@ -20,6 +20,9 @@
     <!-- The frozen Hotline contract (#147): frame bytes and the service.ping replies the shell reads. -->
     <None Include="..\..\..\contracts\hotline\fixtures\framing.json" Link="hotline\framing.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\service.ping.json" Link="hotline\service.ping.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Credentials screen's commands, and the credentialName enum the screen must match. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\credential.*.json" Link="hotline\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\common.schema.json" Link="hotline\common.schema.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Sources and Usage screens' commands and the Standing change that turns a source on or off. -->
     <None Include="..\..\..\contracts\hotline\fixtures\sources.list.json" Link="hotline\sources.list.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\usage.history.json" Link="hotline\usage.history.json" CopyToOutputDirectory="PreserveNewest" />
@@ -27,6 +30,13 @@
     <!-- The Settings screen's commands: Standing (the recorded reply is the one with data) and the service log. -->
     <None Include="..\..\..\contracts\hotline\fixtures\standing.get.json" Link="hotline\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\recorded\standing.get.json" Link="hotline\recorded\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\service.log.json" Link="hotline\service.log.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The replies the Runs screen reads. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\run.list.json" Link="hotline\run.list.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.show.json" Link="hotline\run.show.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.cancel.json" Link="hotline\run.cancel.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\service.log.json" Link="hotline\service.log.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
