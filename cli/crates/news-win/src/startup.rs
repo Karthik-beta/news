@@ -107,7 +107,7 @@ pub fn read_note(root: &Path) -> Option<String> {
 
 /// A regular file's first 4 KiB as text. It is opened without following a link
 /// (`FILE_FLAG_OPEN_REPARSE_POINT`), and anything but a regular file is not read.
-fn read_bounded(path: &Path) -> Option<String> {
+pub fn read_bounded(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut open = std::fs::OpenOptions::new();
     open.read(true);

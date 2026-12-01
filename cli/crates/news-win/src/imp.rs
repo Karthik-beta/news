@@ -272,16 +272,21 @@ pub fn peer_facts(pipe: &NamedPipeServer, marker: Option<&Job>) -> io::Result<(P
     let process = open_process(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;
     let mut tok = null_mut();
     // SAFETY: `tok` receives a token handle we own; failure (another user's process) is not an error.
-    let (sid, integrity_rid) = if unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut tok) } != 0
-    {
-        let tok = Handle(tok);
-        (
-            token_user_sid(tok.0).ok(),
-            token_integrity(tok.0).unwrap_or(0),
-        )
-    } else {
-        (None, 0)
-    };
+    let (sid, integrity_rid, package_family, package_full_name) =
+        if unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut tok) } != 0 {
+            use windows_sys::Win32::Storage::Packaging::Appx::{
+                GetPackageFamilyNameFromToken, GetPackageFullNameFromToken,
+            };
+            let tok = Handle(tok);
+            (
+                token_user_sid(tok.0).ok(),
+                token_integrity(tok.0).unwrap_or(0),
+                token_package(tok.0, GetPackageFamilyNameFromToken),
+                token_package(tok.0, GetPackageFullNameFromToken),
+            )
+        } else {
+            (None, 0, None, None)
+        };
     let in_marker_job = match marker {
         Some(j) => {
             let mut r = 0;
@@ -300,8 +305,28 @@ pub fn peer_facts(pipe: &NamedPipeServer, marker: Option<&Job>) -> io::Result<(P
         image: image_path(process.0).unwrap_or_default(),
         argv: argv(process.0).unwrap_or_default(),
         in_marker_job,
+        package_family,
+        package_full_name,
     };
     Ok((facts, process))
+}
+
+/// A package name from a token (`GetPackageFamilyNameFromToken` or `GetPackageFullNameFromToken`);
+/// `None` when the process has no package identity or the call fails.
+#[allow(unsafe_code)]
+fn token_package(
+    tok: HANDLE,
+    get: unsafe extern "system" fn(HANDLE, *mut u32, *mut u16) -> u32,
+) -> Option<String> {
+    // PACKAGE_FULL_NAME_MAX_LENGTH is 127; the buffer has room for it and the NUL.
+    let mut buf = [0u16; 130];
+    let mut len = buf.len() as u32;
+    // SAFETY: `buf` holds `len` units; `tok` is a token opened with TOKEN_QUERY.
+    if unsafe { get(tok, &mut len, buf.as_mut_ptr()) } != 0 {
+        return None;
+    }
+    let n = (len as usize).saturating_sub(1).min(buf.len());
+    Some(String::from_utf16_lossy(&buf[..n])).filter(|s| !s.is_empty())
 }
 
 /// Open the Hotline as a client (identification-level impersonation only).
@@ -1157,6 +1182,9 @@ mod tests {
             &me.to_string_lossy()
         ));
         assert!(!facts.in_marker_job);
+        // A test binary has no package identity.
+        assert_eq!(facts.package_family, None);
+        assert_eq!(facts.package_full_name, None);
     }
 
     #[tokio::test]

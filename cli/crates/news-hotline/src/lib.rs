@@ -288,18 +288,25 @@ pub enum Integrity {
     System,
 }
 
+/// Who a client is, decided at connect from the kernel's facts (ADR 0019 §6.2): the egui Board
+/// (`news.exe board` from the install folder, kept until its removal), the packaged Board (pinned
+/// package family, installed image, pinned signer), or anything else with the reason it is not Board.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Client {
+    PackagedBoard { full_name: String },
+    LegacyBoard,
+    Other(Refusal),
+}
+
 /// What the server knows about a connected client (read by `news-win` from the kernel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peer {
     pub pid: u32,
     pub same_user: bool,
     pub integrity: Integrity,
-    /// The client's image path is the installed, admin-only `%ProgramFiles%\News\news.exe`.
-    pub image_is_ours: bool,
-    /// argv[1] is `board` (a hint, not a proof).
-    pub argv1_is_board: bool,
     /// The client is in the service's root marker job (spawned for a run).
     pub in_marker_job: bool,
+    pub client: Client,
     pub image: Option<String>,
 }
 
@@ -310,9 +317,8 @@ impl Peer {
             pid: std::process::id(),
             same_user: true,
             integrity: Integrity::Medium,
-            image_is_ours: true,
-            argv1_is_board: true,
             in_marker_job: false,
+            client: Client::LegacyBoard,
             image: None,
         }
     }
@@ -322,9 +328,14 @@ impl Peer {
 pub enum Refusal {
     WrongUser,
     LowIntegrity,
+    Elevated,
     InAiJob,
     NotOurImage,
     NotBoard,
+    NotInstalledPackage,
+    BadSignature,
+    UnpinnedSigner,
+    BoardNotTrusted,
 }
 
 impl Refusal {
@@ -332,15 +343,21 @@ impl Refusal {
         match self {
             Refusal::WrongUser => "wrong_user",
             Refusal::LowIntegrity => "low_integrity",
+            Refusal::Elevated => "elevated",
             Refusal::InAiJob => "in_ai_job",
             Refusal::NotOurImage => "not_our_image",
             Refusal::NotBoard => "not_board",
+            Refusal::NotInstalledPackage => "not_installed_package",
+            Refusal::BadSignature => "bad_signature",
+            Refusal::UnpinnedSigner => "unpinned_signer",
+            Refusal::BoardNotTrusted => "board_not_trusted",
         }
     }
 }
 
-/// The admission rule (ADR 0008 §8.2). R: any same-user peer at Medium or above (spawned processes
-/// included). H: also not in the marker job, our own image, and argv[1] `board`, checked in that order.
+/// The admission rule (ADR 0008 §8.2, ADR 0019 §6.2). R: any same-user peer at Medium or above
+/// (spawned processes included). H: also exactly Medium (an elevated client is refused), not in the
+/// marker job, and a Board client, checked in that order.
 pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
     if !p.same_user {
         return Err(Refusal::WrongUser);
@@ -351,16 +368,16 @@ pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
     if tier == Tier::R {
         return Ok(());
     }
+    if p.integrity > Integrity::Medium {
+        return Err(Refusal::Elevated);
+    }
     if p.in_marker_job {
         return Err(Refusal::InAiJob);
     }
-    if !p.image_is_ours {
-        return Err(Refusal::NotOurImage);
+    match &p.client {
+        Client::PackagedBoard { .. } | Client::LegacyBoard => Ok(()),
+        Client::Other(r) => Err(*r),
     }
-    if !p.argv1_is_board {
-        return Err(Refusal::NotBoard);
-    }
-    Ok(())
 }
 
 // ---- Events ------------------------------------------------------------------------------------
@@ -659,42 +676,51 @@ mod tests {
     #[test]
     fn admission_table() {
         let base = Peer::board();
+        let clients = [
+            Client::LegacyBoard,
+            Client::PackagedBoard {
+                full_name: "News.Board_1.0.7.0_x64__abc".into(),
+            },
+            Client::Other(Refusal::NotOurImage),
+            Client::Other(Refusal::NotBoard),
+            Client::Other(Refusal::NotInstalledPackage),
+            Client::Other(Refusal::BadSignature),
+            Client::Other(Refusal::UnpinnedSigner),
+            Client::Other(Refusal::BoardNotTrusted),
+        ];
         for same_user in [false, true] {
             for integrity in [
                 Integrity::Untrusted,
                 Integrity::Low,
                 Integrity::Medium,
                 Integrity::High,
+                Integrity::System,
             ] {
-                for image in [false, true] {
-                    for board in [false, true] {
-                        for job in [false, true] {
-                            let p = Peer {
-                                same_user,
-                                integrity,
-                                image_is_ours: image,
-                                argv1_is_board: board,
-                                in_marker_job: job,
-                                ..base.clone()
-                            };
-                            let base_ok = same_user && integrity >= Integrity::Medium;
-                            assert_eq!(admit(Tier::R, &p).is_ok(), base_ok, "{p:?}");
-                            let h = admit(Tier::H, &p);
-                            let want = if !same_user {
-                                Err(Refusal::WrongUser)
-                            } else if integrity < Integrity::Medium {
-                                Err(Refusal::LowIntegrity)
-                            } else if job {
-                                Err(Refusal::InAiJob)
-                            } else if !image {
-                                Err(Refusal::NotOurImage)
-                            } else if !board {
-                                Err(Refusal::NotBoard)
-                            } else {
-                                Ok(())
-                            };
-                            assert_eq!(h, want, "{p:?}");
-                        }
+                for client in &clients {
+                    for job in [false, true] {
+                        let p = Peer {
+                            same_user,
+                            integrity,
+                            client: client.clone(),
+                            in_marker_job: job,
+                            ..base.clone()
+                        };
+                        let base_ok = same_user && integrity >= Integrity::Medium;
+                        assert_eq!(admit(Tier::R, &p).is_ok(), base_ok, "{p:?}");
+                        let want = if !same_user {
+                            Err(Refusal::WrongUser)
+                        } else if integrity < Integrity::Medium {
+                            Err(Refusal::LowIntegrity)
+                        } else if integrity > Integrity::Medium {
+                            Err(Refusal::Elevated)
+                        } else if job {
+                            Err(Refusal::InAiJob)
+                        } else if let Client::Other(r) = client {
+                            Err(*r)
+                        } else {
+                            Ok(())
+                        };
+                        assert_eq!(admit(Tier::H, &p), want, "{p:?}");
                     }
                 }
             }
@@ -763,7 +789,7 @@ mod tests {
     #[tokio::test]
     async fn h_tier_commands_from_anything_but_board_are_gated() {
         let cli = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         let env = round_trip(cli.clone(), "lineup.cancel", json!({"run": "r_abcd1234"})).await;
@@ -900,7 +926,7 @@ mod tests {
                           "form_sha": "0".repeat(64),
                           "answer": {"labels": [{"a": 1, "b": 2, "winner": "a"}], "search_console": "fine"}});
         let terminal = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         let env = round_trip(terminal, "form.submit", args.clone()).await;
@@ -924,7 +950,7 @@ mod tests {
         let judge = json!({"kind": "judge", "judge": "tone", "item": "j0123456789", "pass": false});
         let pair = json!({"kind": "pair", "item": "g3-c1-s2", "same": true});
         let terminal = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         for args in [judge.clone(), pair.clone()] {

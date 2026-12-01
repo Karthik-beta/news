@@ -13,6 +13,7 @@ pub mod host;
 pub mod install;
 pub mod log;
 pub mod reads;
+pub mod trust;
 pub mod update;
 
 use news_chief::board::ServiceState;
