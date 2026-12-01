@@ -57,12 +57,30 @@ public sealed partial class UsageBar : ObservableObject
     }
 }
 
-/// <summary>One preset's line in the By preset table.</summary>
-/// <param name="Name">The preset id, or "No run" for calls with none.</param>
-/// <param name="Calls">AI calls.</param>
-/// <param name="Tokens">Tokens counted by the cap.</param>
-/// <param name="Cost">Estimated cost in USD as recorded, never converted.</param>
-public sealed record UsageRow(string Name, string Calls, string Tokens, string Cost);
+/// <summary>One preset's line in the By preset table: finished strings. A class, not a record: the XAML compiler cannot bind init-only properties.</summary>
+public sealed class UsageRow
+{
+    /// <summary>A row.</summary>
+    public UsageRow(string name, string calls, string tokens, string cost)
+    {
+        Name = name;
+        Calls = calls;
+        Tokens = tokens;
+        Cost = cost;
+    }
+
+    /// <summary>The preset id, or "No run" for calls with none.</summary>
+    public string Name { get; }
+
+    /// <summary>AI calls.</summary>
+    public string Calls { get; }
+
+    /// <summary>Tokens counted by the cap.</summary>
+    public string Tokens { get; }
+
+    /// <summary>Estimated cost in USD as recorded, never converted.</summary>
+    public string Cost { get; }
+}
 
 /// <summary>
 /// The Usage screen: the last 7 days of Bureau's own AI tokens against the cap, by preset (<c>usage.history</c>,

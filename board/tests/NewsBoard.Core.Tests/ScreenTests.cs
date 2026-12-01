@@ -175,7 +175,7 @@ public sealed class ScreenTests
         Assert.Equal("Mon 30 Nov,Tue 1 Dec", string.Join(",", vm.Bars.Select(b => b.Day)));
         Assert.All(vm.Bars, b => Assert.False(b.IsHighlight));
         Assert.Equal("edition,salvage,frontpage", string.Join(",", vm.Presets.Select(p => p.Name)));
-        Assert.Equal(new UsageRow("edition", "380", "2,061,000", "$13.10"), vm.Presets[0]);
+        Assert.Equal("380,2,061,000,$13.10", vm.Presets[0].Calls + "," + vm.Presets[0].Tokens + "," + vm.Presets[0].Cost);
     }
 
     [Fact]
