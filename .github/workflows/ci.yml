@@ -273,7 +273,7 @@ jobs:
           persist-credentials: false
       # Licences, bans and sources, from cli/deny.toml: these change only with a commit, so they can gate a merge.
       # Advisories change without one, so they run in validate.yml's non-required "Rust advisories" job instead.
-      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4
         with:
           manifest-path: cli/Cargo.toml
           command: check
