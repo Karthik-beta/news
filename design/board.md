@@ -277,6 +277,7 @@ The Desk is the default screen and opens at start. Top to bottom:
 - **D5** The gate detail has no rendered page stage: ADR 0019 §6.4 rules out WebView2, so the decision column shows the summary and every key and value of the hashed subject as text ("What your answer covers"). P (proofing) waits for the stage.
 - **D6** Group headings are rows of the one inbox list (same 56 epx, disabled so focus and J/K skip them), so the inbox virtualizes as one list.
 - **D7** The first load selects the first Needs you item; after Approve the selection moves to the next gate in the list, else stays.
+- **D8** Below a 640 epx window height (the 720 × 480 minimum) the band drops its fine print (reserve line, cost note) and the Next line its sentence, so the inbox stays in view. Strip labels sit on a paper knockout over bars; an hour label next to Now is left out.
 
 ### Screen layouts at 1100, 1440 and 1920 epx
 

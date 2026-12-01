@@ -29,6 +29,12 @@ public sealed partial class DeskPage
     // design/board.md, "Screen layouts": the strip uses 6-hour labels under this width.
     private const double SixHourLabelsBelow = 700;
 
+    // design/board.md W9: below this window height the Desk drops its fine print (ApplyWidth).
+    private const double CompactBelowHeight = 640;
+
+    // An hour label this close to the Now line is left out, so "Now" stays readable.
+    private const double NowLabelRoom = 36;
+
     // design/board.md, "Screen layouts": the 1440 epx column, where the gutter and the spend column widen.
     private const double WideWindow = 1440;
 
@@ -246,6 +252,13 @@ public sealed partial class DeskPage
         RuleColumn.Width = stacked ? none : GridLength.Auto;
         DetailColumn.Width = stacked && !_detailOpen ? none : star;
         BackButton.Visibility = stacked && _detailOpen ? Visibility.Visible : Visibility.Collapsed;
+
+        // A short window (the 720 x 480 minimum) keeps the inbox in view: the band drops its fine print and the Next
+        // line its sentence (its button stays).
+        var fine = root.Size.Height < CompactBelowHeight ? Visibility.Collapsed : Visibility.Visible;
+        ReserveText.Visibility = fine;
+        CostNoteText.Visibility = fine;
+        NextText.Visibility = fine;
         if (!stacked)
         {
             _detailOpen = false;
@@ -265,6 +278,7 @@ public sealed partial class DeskPage
         canvas.Clip = new RectangleGeometry { Rect = new Rect(0, 0, width, canvas.ActualHeight) };
         var strip = ViewModel.Strip;
         var lanes = 3 * LaneHeight;
+        var now = Math.Round(strip.Now * width);
         foreach (var hour in strip.Hours)
         {
             if (width < SixHourLabelsBelow && !hour.EverySix)
@@ -274,20 +288,29 @@ public sealed partial class DeskPage
 
             var x = Math.Round(hour.At * width);
             canvas.Children.Add(Box(x, 0, 1, lanes, RuleSwatch.Fill));
-            canvas.Children.Add(Words(hour.Label, x + 3, lanes, CaptionSwatch, Ink3Swatch.Fill));
+            if (x > now + NowLabelRoom || x + NowLabelRoom < now)
+            {
+                canvas.Children.Add(Words(hour.Label, x + 3, lanes, CaptionSwatch, Ink3Swatch.Fill));
+            }
         }
 
+        // Bars first, then their words on a paper knockout so a label stays readable over a bar.
+        var labels = new List<FrameworkElement>();
         foreach (var mark in strip.Marks)
         {
-            AddMark(canvas, mark, width);
+            AddMark(canvas, mark, width, labels);
         }
 
-        var now = Math.Round(strip.Now * width);
+        foreach (var label in labels)
+        {
+            canvas.Children.Add(label);
+        }
+
         canvas.Children.Add(Box(now, 0, 2, lanes, InkSwatch.Fill));
         canvas.Children.Add(Words("Now", now + 4, lanes, CaptionSwatch, InkSwatch.Fill));
     }
 
-    private void AddMark(Canvas canvas, StripMark mark, double width)
+    private void AddMark(Canvas canvas, StripMark mark, double width, List<FrameworkElement> labels)
     {
         var laneTop = (int)mark.Lane * LaneHeight;
         var top = laneTop + MarkInset;
@@ -295,6 +318,7 @@ public sealed partial class DeskPage
         var x = Math.Round(mark.From * width);
         var span = Math.Max(Math.Round((mark.To - mark.From) * width), 2);
         var shapes = new List<FrameworkElement>();
+        FrameworkElement? label = null;
         switch (mark.Kind)
         {
             case StripMarkKind.Past:
@@ -302,11 +326,11 @@ public sealed partial class DeskPage
                 break;
             case StripMarkKind.Running:
                 shapes.Add(Box(x, top, span, height, InkSwatch.Fill));
-                shapes.Add(Words(mark.Label, x + span + 4, laneTop, LabelSwatch, InkSwatch.Fill));
+                label = Knockout(Words(mark.Label, 0, 0, LabelSwatch, InkSwatch.Fill), x + span + 2, laneTop);
                 break;
             case StripMarkKind.Failed:
                 shapes.Add(Box(x, top, Math.Max(span, 3), height, NeutralSwatch.Fill));
-                shapes.Add(Words(mark.Label, x + Math.Max(span, 3) + 4, laneTop - 2, StrongSwatch, InkSwatch.Fill));
+                label = Knockout(Words(mark.Label, 0, 0, StrongSwatch, InkSwatch.Fill), x + Math.Max(span, 3) + 2, laneTop);
                 break;
             case StripMarkKind.Scheduled:
                 var outline = new Rectangle { Width = 12, Height = height, Stroke = Ink2Swatch.Fill, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 2 } };
@@ -326,6 +350,11 @@ public sealed partial class DeskPage
                 break;
         }
 
+        if (label is not null)
+        {
+            shapes.Add(label);
+        }
+
         foreach (var shape in shapes)
         {
             ToolTipService.SetToolTip(shape, mark.Label);
@@ -335,7 +364,14 @@ public sealed partial class DeskPage
                 shape.Tapped += (_, _) => ViewModel.SelectKey(key);
             }
 
-            canvas.Children.Add(shape);
+            if (ReferenceEquals(shape, label))
+            {
+                labels.Add(shape);
+            }
+            else
+            {
+                canvas.Children.Add(shape);
+            }
         }
     }
 
@@ -346,6 +382,9 @@ public sealed partial class DeskPage
     // resource lookup returns an untyped object that cannot be cast to Brush.
     private static TextBlock Words(string text, double x, double y, TextBlock look, Brush brush) =>
         Place(new TextBlock { Text = text, Style = look.Style, Foreground = brush, TextWrapping = TextWrapping.NoWrap }, x, y);
+
+    private Border Knockout(TextBlock words, double x, double y) =>
+        Place(new Border { Background = PaperSwatch.Fill, Padding = new Thickness(2, 0, 2, 0), Height = LaneHeight, Child = words }, x, y);
 
     private static T Place<T>(T element, double x, double y)
         where T : UIElement

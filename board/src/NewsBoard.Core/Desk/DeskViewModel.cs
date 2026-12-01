@@ -362,7 +362,7 @@ public sealed partial class DeskViewModel : ObservableObject
             InboxKind.Failure, "failed:" + f.ShortId, preset(f.Preset).Name + " " + f.ShortId, FailureWords(f), NewsFormat.Time(f.FinishedAt, asOf, zone), true, source: f, run: f.ShortId)));
         needs.AddRange(credentials.Where(c => !c.IsSet).Select(c => new InboxRow(
             InboxKind.Credential, "credential:" + c.Name, c.Label, "Not set. Used by " + c.UsedBy, "", true, source: c)));
-        rows.Add(Heading("needs", "Needs you", needs.Count == 0 ? "Nothing needs you now" : NewsFormat.Whole(needs.Count) + " waiting, oldest gate first"));
+        rows.Add(Heading("needs", "Needs you", NeedsYouLine(needs)));
         rows.AddRange(needs);
 
         var running = status.Running.OrderByDescending(r => r.Stalled).Select(r => RunningRow(r, asOf, zone)).ToList();
@@ -389,6 +389,10 @@ public sealed partial class DeskViewModel : ObservableObject
 
         return rows;
     }
+
+    private static string NeedsYouLine(List<InboxRow> needs) =>
+        needs.Count == 0 ? "Nothing needs you now"
+        : NewsFormat.Whole(needs.Count) + " waiting" + (needs.Exists(r => r.Kind == InboxKind.Gate) ? ", oldest gate first" : "");
 
     private static InboxRow Heading(string key, string title, string line) => new(InboxKind.Heading, "heading:" + key, title, line, "", false);
 

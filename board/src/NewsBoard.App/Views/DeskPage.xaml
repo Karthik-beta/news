@@ -21,6 +21,7 @@
     <!-- Swatches: the brushes and styles the time strip draws with in code, resolved here by ThemeResource (so they
          follow the theme, high contrast included) and read through typed properties, which Native AOT can marshal. -->
     <StackPanel Visibility="Collapsed">
+      <Rectangle x:Name="PaperSwatch" Fill="{ThemeResource NewsPaperBrush}" />
       <Rectangle x:Name="RuleSwatch" Fill="{ThemeResource NewsRuleBrush}" />
       <Rectangle x:Name="InkSwatch" Fill="{ThemeResource NewsInkBrush}" />
       <Rectangle x:Name="Ink2Swatch" Fill="{ThemeResource NewsInk2Brush}" />
@@ -70,7 +71,7 @@
         <Canvas x:Name="StripCanvas" Grid.RowSpan="4" Grid.Column="1" SizeChanged="OnStripSizeChanged" />
       </Grid>
 
-      <StackPanel Grid.Column="1" Spacing="2">
+      <StackPanel Grid.Column="1" Spacing="2" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
         <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="AI tokens today" />
         <TextBlock Style="{StaticResource NewsFigureTextStyle}" Text="{x:Bind ViewModel.TokensFigure, Mode=OneWay}" />
         <!-- A 6 epx meter, ink on rule, with a 1 epx ink-2 tick where the gate reserve starts. -->
@@ -99,9 +100,9 @@
           </Grid>
         </Grid>
         <TextBlock Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.SpendLine, Mode=OneWay}" TextWrapping="Wrap" />
-        <TextBlock Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.ReserveLine, Mode=OneWay}" TextWrapping="Wrap" />
+        <TextBlock x:Name="ReserveText" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.ReserveLine, Mode=OneWay}" TextWrapping="Wrap" />
         <TextBlock Margin="0,4,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.CostLine, Mode=OneWay}" />
-        <TextBlock Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.CostNote, Mode=OneWay}" TextWrapping="Wrap" />
+        <TextBlock x:Name="CostNoteText" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.CostNote, Mode=OneWay}" TextWrapping="Wrap" />
       </StackPanel>
     </Grid>
 
@@ -121,6 +122,7 @@
         <StackPanel Padding="0,12,16,8" Spacing="4">
           <TextBlock Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Next" />
           <TextBlock
+            x:Name="NextText"
             MaxLines="2"
             Style="{StaticResource BodyTextBlockStyle}"
             Text="{x:Bind ViewModel.NextLine, Mode=OneWay}"
