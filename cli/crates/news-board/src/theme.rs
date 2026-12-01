@@ -314,7 +314,9 @@ mod tests {
 
         let ctx = egui::Context::default();
         install(&ctx, Preference::Light);
-        let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let sans = FontId::proportional(size::UI);
         ctx.fonts_mut(|f| {
             for font in [sans.clone(), serif(size::UI), sans_semibold(size::UI)] {
