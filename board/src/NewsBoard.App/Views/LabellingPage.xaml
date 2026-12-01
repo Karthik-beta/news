@@ -20,7 +20,7 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,24,24,24" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="8">
       <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Labelling" />
-      <SelectorBar x:Name="SetBar" AutomationProperties.Name="Label sets" />
+      <SelectorBar x:Name="SetBar" AutomationProperties.Name="Label sets" IsEnabled="{x:Bind ViewModel.CanChoose, Mode=OneWay}" />
       <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Progress, Mode=OneWay}" />
       <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Question, Mode=OneWay}" TextWrapping="Wrap" />
       <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" />

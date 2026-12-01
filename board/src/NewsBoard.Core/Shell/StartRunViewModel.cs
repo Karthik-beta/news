@@ -282,8 +282,8 @@ public sealed partial class StartRunViewModel : ObservableObject
     private readonly Func<TimeZoneInfo> _zone;
     private bool _sending;
 
-    // What the Queue button sends: the preset and args of the start the service offered to queue.
-    private (PresetRow Row, byte[] Args)? _offer;
+    // The preset the service offered to queue; Queue sends its fields as they are on screen at the click.
+    private PresetRow? _offer;
 
     // The form shown on screen; Send answers takes everything it sends from this one object.
     private OpenForm? _form;
@@ -375,10 +375,16 @@ public sealed partial class StartRunViewModel : ObservableObject
     public bool CanAct => Guard.IsArmed && !_sending;
 
     /// <summary>Clears the last answer and reads the presets and the status, keeping the selected preset.</summary>
-    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    public Task LoadAsync(CancellationToken cancellationToken = default)
     {
         Answer = "";
         Refusal = "";
+        return ReadAsync(cancellationToken);
+    }
+
+    // Reads the presets and the status again; typed values on the rows are replaced with the defaults.
+    private async Task ReadAsync(CancellationToken cancellationToken)
+    {
         try
         {
             var reply = await _hotline.RequestAsync("run.presets", Commands.NoArgs, cancellationToken);
@@ -447,12 +453,19 @@ public sealed partial class StartRunViewModel : ObservableObject
     /// <summary>Queues the start the service offered to queue (<c>run.start</c> with <c>if_busy: queue</c>, H tier).</summary>
     public async Task QueueAsync()
     {
-        if (!CanAct || _offer is not { } offer)
+        if (!CanAct || _offer is not { } row || !ReferenceEquals(row, Selected))
         {
             return;
         }
 
-        await SendStartAsync(offer.Row, offer.Args, queue: true);
+        var args = Args(row);
+        if (args is null)
+        {
+            Refusal = "Check the fields marked below.";
+            return;
+        }
+
+        await SendStartAsync(row, args, queue: true);
     }
 
     /// <summary>Answers the shown form (<c>form.submit</c>, H tier), bound to its round and <c>form_sha</c>.</summary>
@@ -464,6 +477,7 @@ public sealed partial class StartRunViewModel : ObservableObject
         }
 
         var args = FormArgs(form, SearchConsole.Trim());
+        var done = false;
         Hold();
         try
         {
@@ -472,6 +486,7 @@ public sealed partial class StartRunViewModel : ObservableObject
             {
                 Answer = Text(reply.Data);
                 ClearForm();
+                done = true;
             }
             else
             {
@@ -492,10 +507,17 @@ public sealed partial class StartRunViewModel : ObservableObject
         {
             Release();
         }
+
+        // The markers and any open form changed with the answer.
+        if (done)
+        {
+            await ReadAsync(CancellationToken.None);
+        }
     }
 
     private async Task SendStartAsync(PresetRow row, byte[] args, bool queue)
     {
+        var done = false;
         Hold();
         _offer = null;
         QueueName = "";
@@ -505,6 +527,7 @@ public sealed partial class StartRunViewModel : ObservableObject
             if (reply.Error is not { } error)
             {
                 Answer = Text(reply.Data);
+                done = true;
             }
             else
             {
@@ -513,7 +536,7 @@ public sealed partial class StartRunViewModel : ObservableObject
                     && details.TryGetProperty("reason", out var reason) && reason.GetString() == "queue_offer"
                     && ReferenceEquals(row, Selected))
                 {
-                    _offer = (row, args);
+                    _offer = row;
                     QueueName = "Queue " + row.Name;
                 }
             }
@@ -525,6 +548,11 @@ public sealed partial class StartRunViewModel : ObservableObject
         finally
         {
             Release();
+        }
+
+        if (done)
+        {
+            await ReadAsync(CancellationToken.None);
         }
     }
 

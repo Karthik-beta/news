@@ -135,13 +135,16 @@ public sealed partial class LabellingViewModel : ObservableObject
     /// <summary>Whether the label buttons and keys may act: armed, an item shown, nothing being sent.</summary>
     public bool CanAct => Guard.IsArmed && !_sending && _shown is not null;
 
+    /// <summary>Whether the selector bar may change the set: not while a label is being sent.</summary>
+    public bool CanChoose => !_sending;
+
     /// <summary>Reads the current set from the start.</summary>
     public Task LoadAsync(CancellationToken cancellationToken = default) => ReadAsync(cancellationToken);
 
     /// <summary>Switches to <paramref name="set"/>; the page calls it when the selector bar changes.</summary>
     public Task ChooseAsync(LabelSet set)
     {
-        if (set == Current)
+        if (set == Current || _sending)
         {
             return Task.CompletedTask;
         }
@@ -177,9 +180,16 @@ public sealed partial class LabellingViewModel : ObservableObject
         Answer = "";
         Refusal = "";
         OnPropertyChanged(nameof(CanAct));
+        OnPropertyChanged(nameof(CanChoose));
         try
         {
             var reply = await _hotline.RequestAsync("eval.label", LabelArgs(shown.Set, shown.Item.Item, yes));
+            if (shown.Set != Current)
+            {
+                // The set changed meanwhile: its progress and position are not this reply's.
+                return;
+            }
+
             if (reply.Error is not { } error)
             {
                 var data = reply.Data.Deserialize(StartLabellingJson.Default.EvalLabelData)
@@ -207,6 +217,7 @@ public sealed partial class LabellingViewModel : ObservableObject
         {
             _sending = false;
             OnPropertyChanged(nameof(CanAct));
+            OnPropertyChanged(nameof(CanChoose));
         }
     }
 

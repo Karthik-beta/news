@@ -123,11 +123,13 @@ public sealed class StartLabellingTests
         Assert.StartsWith("Edition r_a7k2 is writing pages", vm.Refusal, StringComparison.Ordinal);
         Assert.Equal("Queue Audit", vm.QueueName);
 
+        // Queue sends the fields as shown at the click, not as they were when the offer came.
+        vm.Selected.Fields[1].Text = "writer-v3";
         time.Fire();
         await vm.QueueAsync();
 
         var starts = hotline.Sent.Where(s => s.Command == "run.start").Select(s => s.Args).ToList();
-        Assert.Equal("{\"preset\":\"audit\",\"args\":{\"suite\":\"writer\",\"prompt_version\":\"writer-v2\"},\"if_busy\":\"queue\"}", starts[1]);
+        Assert.Equal("{\"preset\":\"audit\",\"args\":{\"suite\":\"writer\",\"prompt_version\":\"writer-v3\"},\"if_busy\":\"queue\"}", starts[1]);
         Assert.Equal("Audit r_q8d1 queued, position 1.", vm.Answer);
         Assert.False(vm.HasQueueOffer);
     }
@@ -179,11 +181,16 @@ public sealed class StartLabellingTests
     {
         var time = new ManualTime();
         var hotline = Presets(("form.submit", "calibration_answered"));
-        hotline.Answer = (c, _) => c switch
+        var answered = false;
+        hotline.Answer = (c, _) =>
         {
-            "status" => Task.FromResult(StatusWithAForm()),
-            "run.show" => Task.FromResult(Raw(RunShow(Form))),
-            _ => null,
+            answered |= c == "form.submit";
+            return c switch
+            {
+                "status" when !answered => Task.FromResult(StatusWithAForm()),
+                "run.show" => Task.FromResult(Raw(RunShow(Form))),
+                _ => null,
+            };
         };
         using var guard = Guard(time);
         var vm = new StartRunViewModel(hotline, time, guard, () => TimeZoneInfo.Utc);
@@ -209,6 +216,10 @@ public sealed class StartLabellingTests
             hotline.Sent.Single(s => s.Command == "form.submit").Args);
         Assert.Equal("Form huddle.calibration of r_h5n3 submitted; the run is running.", vm.Answer);
         Assert.False(vm.HasForm);
+
+        // The status is read again after the answer, so the marker goes with the form.
+        Assert.Equal(2, hotline.Sent.Count(s => s.Command == "status"));
+        Assert.Equal("", Row(vm, "huddle").Markers);
     }
 
     [Fact]
@@ -328,6 +339,30 @@ public sealed class StartLabellingTests
         await choosing;
         Assert.Equal("g3:2210", vm.ItemId);
         Assert.False(guard.IsArmed);
+    }
+
+    [Fact]
+    public async Task TheSetCannotChangeWhileALabelIsInFlight()
+    {
+        var time = new ManualTime();
+        var label = new TaskCompletionSource<HotlineReply>();
+        var hotline = new FakeHotline(c => c == "eval.items" ? Task.FromResult(Reply("eval.items", "judge_items")) : label.Task);
+        using var guard = Guard(time);
+        var vm = new LabellingViewModel(hotline, guard);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        time.Fire();
+
+        var labelling = vm.PressAsync('p');
+        Assert.False(vm.CanChoose);
+        await vm.ChooseAsync(LabellingViewModel.Sets[5]);
+        Assert.Equal(LabellingViewModel.Sets[0], vm.Current);
+
+        label.SetResult(Reply("eval.label", "judge_pass"));
+        await labelling;
+
+        Assert.True(vm.CanChoose);
+        Assert.Equal("eval.items,eval.label", string.Join(",", hotline.Sent.Select(s => s.Command)));
+        Assert.Equal("a12:7732", vm.ItemId);
     }
 
     [Fact]
