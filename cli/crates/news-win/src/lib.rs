@@ -274,6 +274,9 @@ mod stub {
         unsupported()
     }
     pub fn detach_console_if_alone() {}
+    pub fn copy_text(_text: &str) -> io::Result<()> {
+        unsupported()
+    }
     /// Nothing to refuse: junctions are a Windows feature.
     pub fn refuse_untrusted_junctions() -> io::Result<()> {
         Ok(())
