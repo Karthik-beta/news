@@ -214,7 +214,7 @@ public sealed class DeskTests
     public async Task AChangedSubjectBehindTheSelectionDisarmsButARefreshOfTheSameOneDoesNot()
     {
         var hotline = new Scripted();
-        var time = new CountingTime();
+        var time = new CountingTime(fire: true);
         var desk = Desk(hotline, time);
         await desk.RefreshAsync(TestContext.Current.CancellationToken);
         var disarms = time.Timers;
