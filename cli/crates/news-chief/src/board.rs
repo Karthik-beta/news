@@ -270,13 +270,25 @@ pub async fn run_list(
     .await
     .map_err(map_err)?;
     let more = runs.len() as i64 > limit;
+    let runs = &runs[..runs.len().min(limit as usize)];
+    // What the cap counts (`ai_calls.tokens`) per run, through the `ai_calls_run` index.
+    let tokens: std::collections::HashMap<Uuid, i64> = sqlx::query_as(
+        "select run_id, coalesce(sum(tokens), 0)::bigint from ai_calls
+          where run_id = any($1) group by run_id",
+    )
+    .bind(runs.iter().map(|r| r.run_id).collect::<Vec<_>>())
+    .fetch_all(db)
+    .await
+    .map_err(map_err)?
+    .into_iter()
+    .collect();
     let items: Vec<Value> = runs
         .iter()
-        .take(limit as usize)
         .map(|r| {
             json!({"run_id": r.run_id, "short_id": r.short_id, "preset": r.preset, "status": r.status,
                    "origin": r.origin, "created_at": r.created_at, "started_at": r.started_at,
-                   "finished_at": r.finished_at, "headline": headline(r, now)})
+                   "finished_at": r.finished_at, "headline": headline(r, now),
+                   "tokens": tokens.get(&r.run_id).copied().unwrap_or(0)})
         })
         .collect();
     let mut out = json!({"items": items});
@@ -284,6 +296,37 @@ pub async fn run_list(
         out["next_cursor"] = json!((offset + limit).to_string());
     }
     Ok(out)
+}
+
+/// How many of a run's AI calls `run.show` lists (newest first); `total` counts them all.
+pub const AI_CALLS_SHOWN: i64 = 100;
+
+/// `run.show`'s `ai_calls`: the run's newest [`AI_CALLS_SHOWN`] calls from `ai_calls`, and how many
+/// there are.
+async fn run_ai_calls(conn: &mut PgConnection, run_id: Uuid) -> Result<Value, NewsError> {
+    let total: i64 = sqlx::query_scalar("select count(*) from ai_calls where run_id = $1")
+        .bind(run_id)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(map_err)?;
+    let rows = sqlx::query(
+        "select at, step, model, tokens_in, tokens_out, subtype from ai_calls
+          where run_id = $1 order by at desc, call_id desc limit $2",
+    )
+    .bind(run_id)
+    .bind(AI_CALLS_SHOWN)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_err)?;
+    let items: Vec<Value> = rows
+        .iter()
+        .map(|r| {
+            json!({"at": r.get::<DateTime<Utc>, _>("at"), "step": r.get::<String, _>("step"),
+                   "model": r.get::<String, _>("model"), "tokens_in": r.get::<i64, _>("tokens_in"),
+                   "tokens_out": r.get::<i64, _>("tokens_out"), "outcome": r.get::<String, _>("subtype")})
+        })
+        .collect();
+    Ok(json!({"total": total, "items": items}))
 }
 
 /// `run.show`: one run with its steps, gates and Wrap.
@@ -373,11 +416,12 @@ pub async fn run_show(
                    "decision": g.get::<Option<String>, _>("decision"), "note": g.get::<Option<String>, _>("note")})
         })
         .collect();
+    let ai_calls = run_ai_calls(&mut conn, id).await?;
     let wrap = run.summary.clone().filter(|_| run.status().is_terminal());
     let text = headline(&run, now);
     Ok(
         json!({"run": summary, "args": run.args, "settings_version": run.settings_version, "budget": run.budget,
-              "steps": steps, "gates": gates, "wrap": wrap, "text": text}),
+              "steps": steps, "gates": gates, "ai_calls": ai_calls, "wrap": wrap, "text": text}),
     )
 }
 

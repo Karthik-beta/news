@@ -629,7 +629,15 @@ impl Runner {
                 keyed: req.secret.is_some(),
             })
             .await
-            .map_err(|e| FetchError::new(ErrorClass::Transient, e.message))?;
+            .map_err(|e| {
+                if let Some(s) = &req.secret {
+                    news_core::secrets::note_use(&s.env, None);
+                }
+                FetchError::new(ErrorClass::Transient, e.message)
+            })?;
+        if let Some(s) = &req.secret {
+            news_core::secrets::note_use(&s.env, news_core::secrets::key_outcome(resp.status));
+        }
         let now = self.clock.now();
         match resp.status {
             304 => return Ok(Outcome::NotModified),

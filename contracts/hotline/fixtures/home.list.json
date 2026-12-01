@@ -1,0 +1,115 @@
+{
+  "cmd": "home.list",
+  "cases": [
+    {
+      "name": "three_newest",
+      "note": "v13 is live; Frontpage r_f4v8's v14 waits at its gate and has no version yet. v11 was saved from a terminal, outside a run.",
+      "request": { "v": 1, "id": "b-7201", "cmd": "home.list", "args": { "limit": 3 } },
+      "reply": {
+        "v": 1,
+        "id": "b-7201",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "version": 13,
+                "draft_id": 41,
+                "live": true,
+                "created_at": "2026-11-28T06:02:11.000000Z",
+                "published_at": "2026-11-28T06:31:40.000000Z",
+                "curator_model": "opus",
+                "run": {
+                  "run_id": "6512bd43-d9ca-4e5a-9c1b-2f8e7d6a5b31",
+                  "short_id": "r_c3m1",
+                  "preset": "frontpage"
+                }
+              },
+              {
+                "version": 12,
+                "draft_id": 38,
+                "live": false,
+                "created_at": "2026-11-25T06:01:52.000000Z",
+                "published_at": "2026-11-25T06:44:05.000000Z",
+                "curator_model": "opus",
+                "run": {
+                  "run_id": "c51ce410-c124-4a10-8d2e-3b9f0e1a7c64",
+                  "short_id": null,
+                  "preset": null
+                }
+              },
+              {
+                "version": 11,
+                "draft_id": 35,
+                "live": false,
+                "created_at": "2026-11-22T09:15:00.000000Z",
+                "published_at": "2026-11-22T09:20:31.000000Z",
+                "curator_model": null,
+                "run": null
+              }
+            ],
+            "total": 13,
+            "text": "13 curation versions; v13 is live."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "none_published",
+      "request": { "v": 1, "id": "b-7202", "cmd": "home.list", "args": {} },
+      "reply": {
+        "v": 1,
+        "id": "b-7202",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [],
+            "total": 0,
+            "text": "No curation has been published."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": { "v": 1, "id": "b-7203", "cmd": "home.list", "args": {} },
+      "reply": {
+        "v": 1,
+        "id": "b-7203",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "limit_out_of_range",
+      "request_invalid": true,
+      "request": { "v": 1, "id": "b-7204", "cmd": "home.list", "args": { "limit": 0 } },
+      "reply": {
+        "v": 1,
+        "id": "b-7204",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "home.list: invalid args: 0 is less than the minimum of 1 at /limit",
+            "retryable": false,
+            "details": {
+              "schema_error": "0 is less than the minimum of 1 at /limit"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

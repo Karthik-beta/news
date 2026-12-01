@@ -24,6 +24,26 @@
             "reserve_daily_tokens": 4000000,
             "items": [
               {
+                "day": "2026-11-30",
+                "calls": 120,
+                "tokens_in": 410000,
+                "tokens_out": 98000,
+                "cache_read": 1200000,
+                "tokens_counted": 508000,
+                "est_cost_usd": 3.4,
+                "by_preset": [
+                  {
+                    "preset": "salvage",
+                    "calls": 120,
+                    "tokens_in": 410000,
+                    "tokens_out": 98000,
+                    "cache_read": 1200000,
+                    "tokens_counted": 508000,
+                    "est_cost_usd": 3.4
+                  }
+                ]
+              },
+              {
                 "day": "2026-12-01",
                 "calls": 412,
                 "tokens_in": 1840000,
@@ -49,26 +69,6 @@
                     "cache_read": 310000,
                     "tokens_counted": 171000,
                     "est_cost_usd": 1.1
-                  }
-                ]
-              },
-              {
-                "day": "2026-11-30",
-                "calls": 120,
-                "tokens_in": 410000,
-                "tokens_out": 98000,
-                "cache_read": 1200000,
-                "tokens_counted": 508000,
-                "est_cost_usd": 3.4,
-                "by_preset": [
-                  {
-                    "preset": "salvage",
-                    "calls": 120,
-                    "tokens_in": 410000,
-                    "tokens_out": 98000,
-                    "cache_read": 1200000,
-                    "tokens_counted": 508000,
-                    "est_cost_usd": 3.4
                   }
                 ]
               }
@@ -109,6 +109,55 @@
                 "tokens_counted": 171000,
                 "est_cost_usd": 1.1
               }
+            ],
+            "by_model": [
+              {
+                "model": "opus",
+                "calls": 500,
+                "tokens_in": 2110000,
+                "tokens_out": 459000,
+                "cache_read": 6100000,
+                "tokens_counted": 2569000,
+                "est_cost_usd": 16.5
+              },
+              {
+                "model": "sonnet",
+                "calls": 32,
+                "tokens_in": 140000,
+                "tokens_out": 31000,
+                "cache_read": 310000,
+                "tokens_counted": 171000,
+                "est_cost_usd": 1.1
+              }
+            ],
+            "by_step": [
+              {
+                "step": "A1",
+                "calls": 32,
+                "tokens_in": 140000,
+                "tokens_out": 31000,
+                "cache_read": 310000,
+                "tokens_counted": 171000,
+                "est_cost_usd": 1.1
+              },
+              {
+                "step": "A3",
+                "calls": 380,
+                "tokens_in": 1700000,
+                "tokens_out": 361000,
+                "cache_read": 4900000,
+                "tokens_counted": 2061000,
+                "est_cost_usd": 13.1
+              },
+              {
+                "step": "A9",
+                "calls": 120,
+                "tokens_in": 410000,
+                "tokens_out": 98000,
+                "cache_read": 1200000,
+                "tokens_counted": 508000,
+                "est_cost_usd": 3.4
+              }
             ]
           },
           "warnings": [],
@@ -144,7 +193,9 @@
               "tokens_counted": 0,
               "est_cost_usd": 0
             },
-            "by_preset": []
+            "by_preset": [],
+            "by_model": [],
+            "by_step": []
           },
           "warnings": [],
           "truncated": false

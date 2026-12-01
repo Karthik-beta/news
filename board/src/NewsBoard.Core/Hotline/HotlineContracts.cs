@@ -18,6 +18,7 @@ public sealed record PingData(
     string StartedAt,
     long? SettingsVersion,
     string TimeZone,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Commands,
     string Text);
 
 /// <summary>Command names the shell sends.</summary>

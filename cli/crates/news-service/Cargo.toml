@@ -19,6 +19,10 @@ news-press = { workspace = true }
 news-rota = { workspace = true }
 news-hotline = { workspace = true }
 news-win = { workspace = true }
+# `sources.probe`: the CLI's probe, moved here so the Hotline and `news sources probe` share it.
+news-connectors = { workspace = true }
+news-contacts = { workspace = true }
+news-wire = { workspace = true }
 chrono = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

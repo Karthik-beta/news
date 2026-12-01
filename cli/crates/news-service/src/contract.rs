@@ -111,6 +111,11 @@ async fn service_ping_answers_the_contract_in_every_state() {
         let data = data.unwrap();
         contracts().check_output("service.ping", &data).unwrap();
         assert_eq!(data["state"], state.as_str());
+        // Every contracted command, sorted, in every state (Board gates features on it).
+        let mut all: Vec<String> = contracts().commands().map(|c| c.name.clone()).collect();
+        all.sort();
+        assert_eq!(data["commands"], json!(all));
+        assert!(all.iter().any(|c| c == "sources.probe"));
     }
 }
 
