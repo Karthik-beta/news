@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NewsBoard.Core.Hotline;
 using NewsBoard.Core.Shell;
 
@@ -16,6 +17,7 @@ public sealed class CredentialsTests
 {
     private const string Sentinel = "sentinel-not-a-real-key";
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+    private static readonly string[] UsageFields = ["last_used_at", "last_ok_at", "last_error_code"];
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -40,6 +42,56 @@ public sealed class CredentialsTests
         Assert.Equal(("Set", "15:30"), (screen.Rows[1].State, screen.Rows[1].Changed));
         Assert.Equal(("Not set", ""), (screen.Rows[2].State, screen.Rows[2].Changed));
         Assert.Equal("Wire's BLS source", screen.Rows[2].UsedBy);
+    }
+
+    [Fact]
+    public async Task TheListShowsWhenEachWasLastUsedAndAcceptedAndTheLastRefusal()
+    {
+        var screen = Make(new FakeService { ListCase = "two_set" });
+        await screen.RefreshAsync(Ct);
+
+        Assert.Equal("Last used, last accepted and the last refusal are recorded only since the service started.", screen.UsageNote);
+        Assert.Equal(("15:10", "02:44", "Last refusal: http_401"), (screen.Rows[0].LastUsed, screen.Rows[0].LastAccepted, screen.Rows[0].LastError));
+        Assert.Equal(("15:35", "15:35", ""), (screen.Rows[1].LastUsed, screen.Rows[1].LastAccepted, screen.Rows[1].LastError));
+
+        // Not set: nothing to say about use.
+        Assert.Equal(("", "", ""), (screen.Rows[2].LastUsed, screen.Rows[2].LastAccepted, screen.Rows[2].LastError));
+
+        // Null on a set credential is "none since the service started", not an empty cell.
+        var unused = Make(new FakeService
+        {
+            ListCase = "two_set",
+            Edit = reply => reply.Replace("\"last_used_at\": \"2026-12-01T10:05:12.000000Z\"", "\"last_used_at\": null", StringComparison.Ordinal)
+                .Replace("\"last_ok_at\": \"2026-12-01T10:05:12.000000Z\"", "\"last_ok_at\": null", StringComparison.Ordinal),
+        });
+        await unused.RefreshAsync(Ct);
+        Assert.Equal(("None yet", "None yet"), (unused.Rows[1].LastUsed, unused.Rows[1].LastAccepted));
+    }
+
+    [Fact]
+    public async Task AServiceThatDoesNotReportUsageSaysSoAndLeavesTheCellsEmpty()
+    {
+        var screen = Make(new FakeService
+        {
+            ListCase = "two_set",
+            Edit = reply =>
+            {
+                var node = JsonNode.Parse(reply)!;
+                foreach (var item in node["envelope"]!["data"]!["items"]!.AsArray())
+                {
+                    foreach (var field in UsageFields)
+                    {
+                        item!.AsObject().Remove(field);
+                    }
+                }
+
+                return node.ToJsonString();
+            },
+        });
+        await screen.RefreshAsync(Ct);
+
+        Assert.Equal("Last used, last accepted and the last refusal are not available from this service.", screen.UsageNote);
+        Assert.All(screen.Rows, r => Assert.Equal(("", "", ""), (r.LastUsed, r.LastAccepted, r.LastError)));
     }
 
     [Fact]

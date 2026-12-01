@@ -45,7 +45,8 @@ public sealed partial class RunsPage
                 () => shell.Zone,
                 new RunRowCollection(),
                 new StepRowCollection(),
-                new LogRowCollection());
+                new LogRowCollection(),
+                new AiCallRowCollection());
             Bindings.Update();
         }
 
@@ -194,3 +195,7 @@ public sealed partial class StepRowCollection : ObservableCollection<StepRow>;
 /// <summary>The open run's log lines, exposed to XAML under Native AOT.</summary>
 [GeneratedWinRTExposedType]
 public sealed partial class LogRowCollection : ObservableCollection<LogRow>;
+
+/// <summary>The open run's AI calls, exposed to XAML under Native AOT.</summary>
+[GeneratedWinRTExposedType]
+public sealed partial class AiCallRowCollection : ObservableCollection<AiCallRow>;

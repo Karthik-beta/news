@@ -5,6 +5,23 @@
   xmlns:s="using:NewsBoard.Core.Shell"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <Page.Resources>
+    <!-- One row of the By preset, By model and By step tables. -->
+    <DataTemplate x:Key="UsageRowTemplate" x:DataType="s:UsageRow">
+      <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="120" />
+          </Grid.ColumnDefinitions>
+          <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Name}" />
+          <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Calls}" />
+          <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens}" />
+          <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Cost}" />
+        </Grid>
+      </Border>
+    </DataTemplate>
     <!-- design/charts.md: title 18 and subtitle 14.5 in Fira Sans, from the token dictionary. -->
     <Style x:Key="UsageChartTitleStyle" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}" />
@@ -93,27 +110,44 @@
           <TextBlock Grid.Column="3" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Est. cost (USD)" />
         </Grid>
       </Border>
-      <ItemsControl ItemsSource="{x:Bind Presets}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="s:UsageRow">
-            <Border MinHeight="{StaticResource NewsBoardRowDense}" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-              <Grid>
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="100" />
-                  <ColumnDefinition Width="140" />
-                  <ColumnDefinition Width="120" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Name}" />
-                <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Calls}" />
-                <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens}" />
-                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Cost}" />
-              </Grid>
-            </Border>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <TextBlock Margin="0,16,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Tokens by model and by step are not shown: the service reports usage by day and by preset only." TextWrapping="Wrap" />
+      <ItemsControl ItemsSource="{x:Bind Presets}" ItemTemplate="{StaticResource UsageRowTemplate}" />
+      <Border Margin="0,32,0,0" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,2,0,0">
+        <TextBlock Margin="0,8,0,8" Style="{StaticResource BodyStrongTextBlockStyle}" Text="By model" />
+      </Border>
+      <Border BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,0,0,1">
+        <Grid Padding="0,0,0,5">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="120" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Model" />
+          <TextBlock Grid.Column="1" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Calls" />
+          <TextBlock Grid.Column="2" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Tokens counted" />
+          <TextBlock Grid.Column="3" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Est. cost (USD)" />
+        </Grid>
+      </Border>
+      <ItemsControl ItemsSource="{x:Bind Models}" ItemTemplate="{StaticResource UsageRowTemplate}" />
+      <Border Margin="0,32,0,0" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,2,0,0">
+        <TextBlock Margin="0,8,0,8" Style="{StaticResource BodyStrongTextBlockStyle}" Text="By step" />
+      </Border>
+      <Border BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,0,0,1">
+        <Grid Padding="0,0,0,5">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="100" />
+            <ColumnDefinition Width="140" />
+            <ColumnDefinition Width="120" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Step" />
+          <TextBlock Grid.Column="1" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Calls" />
+          <TextBlock Grid.Column="2" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Tokens counted" />
+          <TextBlock Grid.Column="3" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Est. cost (USD)" />
+        </Grid>
+      </Border>
+      <ItemsControl ItemsSource="{x:Bind Steps}" ItemTemplate="{StaticResource UsageRowTemplate}" />
+      <TextBlock Margin="0,16,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.BreakdownNote, Mode=OneWay}" TextWrapping="Wrap" />
     </StackPanel>
   </ScrollViewer>
 </Page>

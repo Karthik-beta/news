@@ -22,9 +22,9 @@ public sealed class RunsTests
         Assert.Equal(
             new RunRow[]
             {
-                new RunRow("r_f4v8", "Frontpage r_f4v8", "08:40", "19 min", "Waiting for approval", ""),
-                new RunRow("r_a7k2", "Edition r_a7k2", "06:00", "2 h 59 min", "Running", ""),
-                new RunRow("r_s2p7", "Salvage r_s2p7", "29 Nov 20:02", "29 min", "Succeeded", ""),
+                new RunRow("r_f4v8", "Frontpage r_f4v8", "08:40", "19 min", "171,000", "Waiting for approval", ""),
+                new RunRow("r_a7k2", "Edition r_a7k2", "06:00", "2 h 59 min", "2,061,000", "Running", ""),
+                new RunRow("r_s2p7", "Salvage r_s2p7", "29 Nov 20:02", "29 min", "508,000", "Succeeded", ""),
             },
             vm.Runs);
         Assert.Equal("Times in UTC", vm.ZoneLine);
@@ -86,6 +86,74 @@ public sealed class RunsTests
         Assert.Equal("No Wrap yet: the service writes it when the run ends.", vm.WrapFacts);
         Assert.False(vm.Guard.IsArmed);
         Assert.Equal(("run.show", """{"run":"r_a7k2"}"""), hotline.Sent[0]);
+    }
+
+    [Fact]
+    public async Task ARunWithoutATokenCountLeavesTheColumnEmpty()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.list"] = Edit(Reply("run.list.json", "recent"), reply =>
+        {
+            foreach (var item in reply["envelope"]!["data"]!["items"]!.AsArray())
+            {
+                item!.AsObject().Remove("tokens");
+            }
+        });
+        await vm.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.All(vm.Runs, r => Assert.Equal("", r.Tokens));
+    }
+
+    [Fact]
+    public async Task TheAiCallsTabShowsTheNewestHundredAndSaysHowManyThereAre()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+
+        Assert.Equal(100, vm.AiCalls.Count);
+        Assert.Equal("Showing newest 100 of 380 AI calls.", vm.AiCallsNote);
+        Assert.Equal(new AiCallRow("08:31", "A3", "opus", "4,400 in", "950 out", "Success", ""), vm.AiCalls[0]);
+
+        // A run that made fewer than the cap says how many, and a call that did not succeed is bold words, not colour.
+        hotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
+        await vm.OpenAsync("r_f4v8", TestContext.Current.CancellationToken);
+        Assert.Equal("2 AI calls.", vm.AiCallsNote);
+        Assert.Equal(
+            new AiCallRow[]
+            {
+                new AiCallRow("08:47", "A1", "sonnet", "4,800 in", "1,020 out", "Success", ""),
+                new AiCallRow("08:46", "A1", "sonnet", "4,600 in", "990 out", "", "Error max turns"),
+            },
+            vm.AiCalls);
+
+        hotline.Replies["run.show"] = Reply("run.show.json", "a_gate_answered_with_changes");
+        await vm.OpenAsync("r_h5n3", TestContext.Current.CancellationToken);
+        Assert.Equal("1 AI call.", vm.AiCallsNote);
+    }
+
+    [Fact]
+    public async Task AServiceThatSendsNoAiCallsSaysSoAndAClosedRunClearsThem()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        hotline.Replies["run.show"] = Edit(Reply("run.show.json", "stalled_edition"), reply => reply["envelope"]!["data"]!.AsObject().Remove("ai_calls"));
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.Empty(vm.AiCalls);
+        Assert.Equal("AI calls are not available from this service.", vm.AiCallsNote);
+
+        hotline.Replies["run.show"] = Edit(Reply("run.show.json", "stalled_edition"), reply => reply["envelope"]!["data"]!["ai_calls"] = JsonNode.Parse("""{"total":0,"items":[]}"""));
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.Equal("The run has made no AI calls.", vm.AiCallsNote);
+
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.Equal(100, vm.AiCalls.Count);
+        hotline.Replies["run.show"] = Reply("run.show.json", "no_such_run");
+        await vm.OpenAsync("r_zzzz", TestContext.Current.CancellationToken);
+        Assert.Empty(vm.AiCalls);
+        Assert.Equal("", vm.AiCallsNote);
     }
 
     [Fact]
@@ -213,7 +281,7 @@ public sealed class RunsTests
 #pragma warning restore CA2000
         SynchronizationContext.SetSynchronizationContext(context);
         var hotline = new FakeHotline();
-        var vm = new RunsViewModel(hotline, guard, time, () => TimeZoneInfo.Utc, new ObservableCollection<RunRow>(), new ObservableCollection<StepRow>(), new ObservableCollection<LogRow>());
+        var vm = new RunsViewModel(hotline, guard, time, () => TimeZoneInfo.Utc, new ObservableCollection<RunRow>(), new ObservableCollection<StepRow>(), new ObservableCollection<LogRow>(), new ObservableCollection<AiCallRow>());
         return (vm, hotline, time);
     }
 
@@ -223,6 +291,15 @@ public sealed class RunsTests
         return fixture.RootElement.GetProperty("cases").EnumerateArray()
             .Single(c => c.GetProperty("name").GetString() == name)
             .GetProperty("reply").Clone();
+    }
+
+    // A reply with a change applied to its JSON.
+    private static JsonElement Edit(JsonElement reply, Action<JsonNode> change)
+    {
+        var node = JsonNode.Parse(reply.GetRawText())!;
+        change(node);
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
     }
 
     // A run.show reply with the run's status and Wrap replaced.

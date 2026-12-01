@@ -11,11 +11,14 @@ namespace NewsBoard.Core.Shell;
 /// </summary>
 public sealed class HomeVersionRow
 {
-    internal HomeVersionRow(HomeVersionsViewModel owner, int version, bool isLive)
+    internal HomeVersionRow(HomeVersionsViewModel owner, int version, bool isLive, string published = "", string madeBy = "", string curator = "")
     {
         Owner = owner;
         Version = version;
         IsLive = isLive;
+        Published = published;
+        MadeBy = madeBy;
+        Curator = curator;
         Title = "Curation v" + version.ToString(CultureInfo.InvariantCulture);
         State = isLive ? "Live" : "";
         ActionName = "Roll back to curation v" + version.ToString(CultureInfo.InvariantCulture);
@@ -38,6 +41,15 @@ public sealed class HomeVersionRow
     /// <summary>"Live" or empty.</summary>
     public string State { get; }
 
+    /// <summary>When it was published, in the service's zone (when it was saved if it never was).</summary>
+    public string Published { get; }
+
+    /// <summary>The run that made it ("Frontpage r_c3m1"), or that it was saved outside a run or its run is gone.</summary>
+    public string MadeBy { get; }
+
+    /// <summary>The model that curated it, or "Not recorded".</summary>
+    public string Curator { get; }
+
     /// <summary>The button's accessible name: "Roll back to curation v12".</summary>
     public string ActionName { get; }
 
@@ -50,25 +62,52 @@ public sealed class HomeVersionRow
     /// <summary>Whether the button may act: not the live version, the guard is armed and no rollback is in flight.</summary>
     public bool CanAct(bool armed, bool busy) => armed && !busy && !IsLive;
 
+    /// <summary>The same row with the live marker set or cleared, for after a rollback.</summary>
+    internal HomeVersionRow WithLive(bool live) => new(Owner, Version, live, Published, MadeBy, Curator);
+
     /// <summary>Sends <c>home.rollback</c> for this row's version (H tier).</summary>
     public Task ActAsync() => Owner.RollbackAsync(this);
 }
 
 /// <summary>
-/// The Home versions screen: curations of the home page, which one is live, and roll back (<c>home.rollback</c>, H tier).
-/// The Hotline has no command that lists curations or names the live one, so the list stays empty and says so.
+/// The Home versions screen: curations of the home page from <c>home.list</c> (R tier), which one is live, which run
+/// made each, and roll back (<c>home.rollback</c>, H tier).
 /// </summary>
 public sealed partial class HomeVersionsViewModel : ObservableObject
 {
-    private readonly IHotline _hotline;
+    private const string ListCommand = "home.list";
+    private const string RollbackCommand = "home.rollback";
+    private const int Limit = 100;
 
-    /// <summary>A screen that rolls back through <paramref name="hotline"/>.</summary>
-    public HomeVersionsViewModel(IHotline hotline, HTierGuard guard)
+    private readonly IHotline _hotline;
+    private readonly TimeProvider _time;
+    private readonly Func<TimeZoneInfo> _zone;
+    private readonly ServiceFeatures _features;
+
+    // Whether a list has been asked for, and whether the service had both commands then: a ping that changes the
+    // answer reloads the screen, so a list read before the first ping cannot keep the wrong state.
+    private bool _loaded;
+    private bool _gate;
+
+    /// <summary>A screen that lists and rolls back through <paramref name="hotline"/>, with times in <paramref name="zone"/>'s zone.</summary>
+    public HomeVersionsViewModel(IHotline hotline, HTierGuard guard, TimeProvider time, Func<TimeZoneInfo> zone, ServiceFeatures features)
     {
         _hotline = hotline;
+        _time = time;
+        _zone = zone;
+        _features = features;
+        _features.PropertyChanged += (_, _) =>
+        {
+            if (_loaded && _features.Has(ListCommand, RollbackCommand) != _gate)
+            {
+                _ = LoadAsync();
+            }
+        };
         Guard = guard;
         Rows = [];
         Unavailable = "";
+        EmptyText = "";
+        Summary = "";
         Answer = "";
         Refusal = "";
     }
@@ -80,9 +119,21 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
     [ObservableProperty]
     public partial IReadOnlyList<HomeVersionRow> Rows { get; private set; }
 
-    /// <summary>Why the list is empty: the service has no command for it.</summary>
+    /// <summary>Why there is no list: the service lacks <c>home.list</c> or <c>home.rollback</c>. Empty when it has both.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnavailable))]
     public partial string Unavailable { get; private set; }
+
+    /// <summary>Whether <see cref="Unavailable"/> shows, with the disabled Roll back button that goes with it.</summary>
+    public bool HasUnavailable => Unavailable.Length > 0;
+
+    /// <summary>A sentence when the service lists no curations, else empty.</summary>
+    [ObservableProperty]
+    public partial string EmptyText { get; private set; }
+
+    /// <summary><c>home.list</c>'s own sentence ("13 curation versions; v13 is live."), with how many are shown when it is more than that.</summary>
+    [ObservableProperty]
+    public partial string Summary { get; private set; }
 
     /// <summary>The service's reply to the last rollback.</summary>
     [ObservableProperty]
@@ -96,21 +147,84 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; private set; }
 
-    /// <summary>Shows the list. No Hotline command lists curations yet (it needs a home.list), so it says so.</summary>
-    public Task LoadAsync()
+    /// <summary>Reads the curations. A service without <c>home.list</c> and <c>home.rollback</c> gets the "not available" note instead.</summary>
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
+        // The rows on screen are about to be replaced: nothing can be rolled back to one until the new list is shown.
+        Guard.Disarm();
         Answer = "";
         Refusal = "";
-        Unavailable = "The list of home page curations is not available from this service, so there is nothing to roll back to yet.";
-        Show([], null);
-        return Task.CompletedTask;
+        EmptyText = "";
+        Summary = "";
+        _loaded = true;
+        _gate = _features.Has(ListCommand, RollbackCommand);
+        if (!_gate)
+        {
+            Unavailable = "The list of home page curations is not available from this service, so there is nothing to roll back to.";
+            SetRows([]);
+            return;
+        }
+
+        Unavailable = "";
+
+        // The earlier rows stay on screen while the reply is out, so no Roll back is offered until it arrives.
+        IsBusy = true;
+        try
+        {
+            var args = JsonSerializer.SerializeToUtf8Bytes(new HomeListArgs(Limit), HomeDockerJson.Default.HomeListArgs);
+            var reply = await _hotline.RequestAsync(ListCommand, args, cancellationToken);
+            if (reply.Error is { } error)
+            {
+                Refusal = error.Text ?? error.Message;
+                SetRows([]);
+                return;
+            }
+
+            var data = reply.Data.Deserialize(HomeDockerJson.Default.HomeListData)
+                ?? throw new InvalidDataException("The service sent an empty curation list.");
+            var now = _time.GetUtcNow();
+            var zone = _zone();
+            SetRows(data.Items.Select(item => Row(item, now, zone)).ToList());
+            Summary = data.Text + (data.Total > data.Items.Count ? " Showing the newest " + NewsFormat.Whole(data.Items.Count) + "." : "");
+            EmptyText = data.Items.Count == 0 ? "No curation has been published yet." : "";
+        }
+        catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException or FormatException)
+        {
+            Refusal = e.Message;
+            SetRows([]);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
-    // Where a future listing's versions land; versions are newest first.
-    internal void Show(IReadOnlyList<int> versions, int? live)
+    // Shows versions with no details; versions are newest first.
+    internal void Show(IReadOnlyList<int> versions, int? live) =>
+        SetRows(versions.Select(v => new HomeVersionRow(this, v, v == live)).ToList());
+
+    private void SetRows(IReadOnlyList<HomeVersionRow> rows)
     {
-        Rows = versions.Select(v => new HomeVersionRow(this, v, v == live)).ToList();
+        Rows = rows;
         Guard.Disarm();
+    }
+
+    private HomeVersionRow Row(HomeCuration item, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        var at = item.PublishedAt ?? item.CreatedAt;
+        var made = item.Run switch
+        {
+            null => "Saved outside a run",
+            { ShortId: null } => "A run that is no longer kept",
+            var run => (run.Preset is { Length: > 0 } preset ? char.ToUpperInvariant(preset[0]) + preset[1..] + " " : "") + run.ShortId,
+        };
+        return new HomeVersionRow(
+            this,
+            item.Version,
+            item.Live,
+            NewsFormat.Time(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture), now, zone),
+            made,
+            item.CuratorModel ?? "Not recorded");
     }
 
     internal async Task RollbackAsync(HomeVersionRow row)
@@ -128,7 +242,7 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
         try
         {
             var args = JsonSerializer.SerializeToUtf8Bytes(new RollbackArgs(row.Version), HomeDockerJson.Default.RollbackArgs);
-            var reply = await _hotline.RequestAsync("home.rollback", args);
+            var reply = await _hotline.RequestAsync(RollbackCommand, args);
             if (reply.Error is { } error)
             {
                 Refusal = error.Text ?? error.Message;
@@ -136,7 +250,7 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
             else if (reply.Data.Deserialize(HomeDockerJson.Default.RollbackData) is { } data)
             {
                 Answer = data.Text;
-                Show(Rows.Select(r => r.Version).ToList(), data.LiveVersion);
+                SetRows(Rows.Select(r => r.WithLive(r.Version == data.LiveVersion)).ToList());
             }
         }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException)

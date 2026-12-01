@@ -89,12 +89,14 @@
             <ColumnDefinition Width="5*" />
             <ColumnDefinition Width="4*" />
             <ColumnDefinition Width="3*" />
+            <ColumnDefinition Width="3*" />
             <ColumnDefinition Width="5*" />
           </Grid.ColumnDefinitions>
           <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Run" />
           <TextBlock Grid.Column="1" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Started" />
           <TextBlock Grid.Column="2" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Took" />
-          <TextBlock Grid.Column="3" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Result" />
+          <TextBlock Grid.Column="3" HorizontalAlignment="Right" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Tokens" />
+          <TextBlock Grid.Column="4" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Result" />
         </Grid>
         <Border Grid.Row="1" Height="{StaticResource NewsBorderHairline}" Background="{ThemeResource NewsInkBrush}" />
         <ListView
@@ -116,13 +118,15 @@
                   <ColumnDefinition Width="5*" />
                   <ColumnDefinition Width="4*" />
                   <ColumnDefinition Width="3*" />
+                  <ColumnDefinition Width="3*" />
                   <ColumnDefinition Width="5*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Run, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="4" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>
@@ -202,9 +206,44 @@
         </StackPanel>
 
         <Grid Grid.Row="3" Visibility="{x:Bind ViewModel.IsOpen, Mode=OneWay}">
-          <!-- shortcut: the Hotline has no per-run AI call read yet (run.show and usage.history carry none). Fill this
-               tab when the contract gains one. -->
-          <TextBlock x:Name="AiPanel" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="The service does not report AI calls per run yet." TextWrapping="Wrap" />
+          <!-- run.show's ai_calls: the newest 100, with the run's count above them. -->
+          <Grid x:Name="AiPanel">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.AiCallsNote, Mode=OneWay}" TextWrapping="Wrap" />
+            <ListView
+              Grid.Row="1"
+              ItemContainerStyle="{StaticResource RunsRowStyle}"
+              ItemsSource="{x:Bind ViewModel.AiCalls, Mode=OneWay}"
+              SelectionMode="None">
+              <ListView.ItemContainerTransitions>
+                <TransitionCollection />
+              </ListView.ItemContainerTransitions>
+              <ListView.ItemTemplate>
+                <DataTemplate x:DataType="shell:AiCallRow">
+                  <Grid BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="40" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind Time, Mode=OneTime}" />
+                    <TextBlock Grid.Column="1" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Step, Mode=OneTime}" />
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Model, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind TokensIn, Mode=OneTime}" />
+                    <TextBlock Grid.Column="4" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind TokensOut, Mode=OneTime}" />
+                    <TextBlock Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Outcome, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="5" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind OutcomeStrong, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ListView.ItemTemplate>
+            </ListView>
+          </Grid>
 
           <Grid x:Name="LogPanel">
             <Grid.RowDefinitions>
