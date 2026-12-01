@@ -25,7 +25,7 @@ public sealed partial class MainWindow
 
     // Screens whose data fills a list: each must draw at least one row.
     private static readonly Screen[] ListScreens =
-        [Screen.Desk, Screen.Runs, Screen.StartRun, Screen.Sources, Screen.Usage, Screen.Credentials, Screen.Docker];
+        [Screen.Desk, Screen.Runs, Screen.StartRun, Screen.Sources, Screen.Usage, Screen.HomeVersions, Screen.Credentials, Screen.Docker];
 
     private List<string>? _selfTestFailures;
     private string _selfTestAt = "start-up";

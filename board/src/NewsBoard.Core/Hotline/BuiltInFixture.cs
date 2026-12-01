@@ -11,10 +11,11 @@ namespace NewsBoard.Core.Hotline;
 /// </summary>
 public sealed class BuiltInFixture : IHotline
 {
-    // contracts/hotline service.ping "up", with the zone Board shows in production.
+    // contracts/hotline service.ping "up", with the zone Board shows in production and every command the contract has,
+    // so no screen hides a feature (an absent list means none of the newer commands).
     private static readonly byte[] Ping =
         """
-        {"v":1,"id":"","envelope":{"ok":true,"data":{"service":"bureau","state":"up","reason":null,"version":"0.0.1","build":"0.0.1+self-test","protocol":1,"pid":4812,"started_at":"2026-12-01T05:58:11.410000Z","settings_version":7,"time_zone":"Asia/Kolkata","text":"Bureau service up"},"warnings":[],"truncated":false}}
+        {"v":1,"id":"","envelope":{"ok":true,"data":{"service":"bureau","state":"up","reason":null,"version":"0.0.1","build":"0.0.1+self-test","protocol":1,"pid":4812,"started_at":"2026-12-01T05:58:11.410000Z","settings_version":7,"time_zone":"Asia/Kolkata","text":"Bureau service up","commands":["credential.delete","credential.list","credential.set","docker.start","docker.status","docker.stop","eval.items","eval.label","form.submit","gate.approve","gate.changes","gate.reject","home.list","home.rollback","huddle.answer","huddle.questions","lineup.cancel","lineup.list","run.cancel","run.list","run.pause","run.presets","run.resume","run.show","run.start","run.start_after_pause","service.log","service.ping","service.update","sources.list","sources.probe","standing.get","standing.history","standing.set","status","subscribe","usage.history"]},"warnings":[],"truncated":false}}
         """u8.ToArray();
 
     // Read commands only: the self-test never sends a high-tier command.
