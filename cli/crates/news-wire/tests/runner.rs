@@ -471,7 +471,7 @@ async fn the_contact_email_goes_to_sec_only_and_keys_never_leak() {
         panic!()
     };
     assert_eq!(f.url, FRED);
-    assert!(fake.urls().last().unwrap().ends_with("?api_key=TESTKEY"));
+    assert!(fake.urls().last().unwrap().ends_with("&api_key=TESTKEY"));
     assert!(fake.requests.lock().unwrap().last().unwrap().keyed);
     let missing = Request::json(BLS).with_secret("registrationkey", "BLS_API_KEY");
     assert_eq!(
