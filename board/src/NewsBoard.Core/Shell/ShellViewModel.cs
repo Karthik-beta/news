@@ -22,6 +22,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Desk = new DeskViewModel();
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
         Usage = new UsageViewModel(hotline);
+        StartRun = new StartRunViewModel(hotline, time, Guard, () => Zone);
+        Labelling = new LabellingViewModel(hotline, Guard);
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
         BannerMessage = "";
@@ -37,6 +39,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Usage screen's view model.</summary>
     public UsageViewModel Usage { get; }
+
+    /// <summary>The Start a run screen's view model.</summary>
+    public StartRunViewModel StartRun { get; }
+
+    /// <summary>The Labelling screen's view model.</summary>
+    public LabellingViewModel Labelling { get; }
 
     /// <summary>Holds high-tier controls for a second after activation, navigation and snapshot changes.</summary>
     public HTierGuard Guard { get; }
