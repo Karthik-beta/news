@@ -473,7 +473,7 @@ impl Chief {
             Ok(StepOutcome::Wait) => Next::WaitJobs(seq),
             Ok(StepOutcome::OpenGates(gs)) => {
                 let round = gates::latest_round(&mut tx, run_id, seq).await? + 1;
-                gates::open(&mut tx, run_id, seq, round, &gs, now).await?;
+                let shas = gates::open(&mut tx, run_id, seq, round, &gs, now).await?;
                 if matches!(run.status(), Status::Running | Status::WaitingAi) {
                     state::transition(
                         &mut tx,
@@ -485,11 +485,11 @@ impl Chief {
                     .await?;
                 }
                 tx.commit().await.map_err(map_err)?;
-                for g in &gs {
+                for (g, sha) in gs.iter().zip(&shas) {
                     self.emit_raw(
                         "gate",
                         json!({"run_id": run_id, "short_id": run.short_id, "preset": run.preset, "gate": g.gate,
-                               "round": round, "state": "open", "subject_sha": gates::hex(&gates::gate_sha(g)),
+                               "round": round, "state": "open", "subject_sha": gates::hex(sha),
                                "decision": null, "text": g.summary["text"].as_str().unwrap_or("A gate is open")}),
                     );
                 }
