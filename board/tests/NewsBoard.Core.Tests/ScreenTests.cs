@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using NewsBoard.Core.Hotline;
 using NewsBoard.Core.Shell;
 
@@ -53,6 +54,8 @@ public sealed class ScreenTests
             Assert.NotNull(data);
             Assert.Equal(reply.Data.GetProperty("totals").GetProperty("tokens_counted").GetInt64(), data.Totals.TokensCounted);
             Assert.Equal(reply.Data.GetProperty("items").GetArrayLength(), data.Items.Count);
+            Assert.Equal(reply.Data.GetProperty("by_model").GetArrayLength(), data.ByModel!.Count);
+            Assert.Equal(reply.Data.GetProperty("by_step").GetArrayLength(), data.ByStep!.Count);
         }
 
         Assert.Equal(2, ok);
@@ -68,7 +71,7 @@ public sealed class ScreenTests
             _ => throw new InvalidOperationException(c),
         });
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
 
         await vm.LoadAsync(TestContext.Current.CancellationToken);
 
@@ -108,12 +111,12 @@ public sealed class ScreenTests
     public async Task NoSourcesSaysSoAndAServiceThatIsNotUpIsRefusedInWords()
     {
         using var guard = new HTierGuard(TimeProvider.System);
-        var none = new SourcesViewModel(new FakeHotline(c => c == "service.ping" ? Reply("service.ping", "up") : Reply("sources.list", "none_synced")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var none = new SourcesViewModel(new FakeHotline(c => c == "service.ping" ? Reply("service.ping", "up") : Reply("sources.list", "none_synced")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await none.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Empty(none.Rows);
         Assert.StartsWith("No sources are registered", none.EmptyText, StringComparison.Ordinal);
 
-        var down = new SourcesViewModel(new FakeHotline(_ => Reply("sources.list", "service_not_up")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var down = new SourcesViewModel(new FakeHotline(_ => Reply("sources.list", "service_not_up")), new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await down.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
     }
@@ -129,7 +132,7 @@ public sealed class ScreenTests
             _ => throw new InvalidOperationException(c),
         });
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await vm.LoadAsync(TestContext.Current.CancellationToken);
 
         await vm.SetEnabledAsync(vm.Rows[0]);
@@ -153,7 +156,7 @@ public sealed class ScreenTests
             _ => throw new InvalidOperationException(c),
         });
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await vm.LoadAsync(TestContext.Current.CancellationToken);
 
         await vm.SetEnabledAsync(vm.Rows[2]);
@@ -183,6 +186,159 @@ public sealed class ScreenTests
         Assert.All(vm.Bars, b => Assert.False(b.IsHighlight));
         Assert.Equal("edition,salvage,frontpage", string.Join(",", vm.Presets.Select(p => p.Name)));
         Assert.Equal("380,2,061,000,$13.10", vm.Presets[0].Calls + "," + vm.Presets[0].Tokens + "," + vm.Presets[0].Cost);
+    }
+
+    [Fact]
+    public async Task UsageShowsTokensByModelAndByStepFromTheFixture()
+    {
+        var vm = new UsageViewModel(new FakeHotline(_ => Reply("usage.history", "two_days")));
+
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("", vm.BreakdownNote);
+        Assert.Equal(
+            new[] { ("opus", "500", "2,569,000", "$16.50"), ("sonnet", "32", "171,000", "$1.10") },
+            vm.Models.Select(m => (m.Name, m.Calls, m.Tokens, m.Cost)));
+        Assert.Equal(
+            new[] { ("A3", "380", "2,061,000", "$13.10"), ("A9", "120", "508,000", "$3.40"), ("A1", "32", "171,000", "$1.10") },
+            vm.Steps.Select(t => (t.Name, t.Calls, t.Tokens, t.Cost)));
+    }
+
+    [Fact]
+    public async Task AnEmptyWindowHasNoModelOrStepRowsAndAnOldServiceSaysItCannotSplitThem()
+    {
+        var empty = new UsageViewModel(new FakeHotline(_ => Reply("usage.history", "default_window_with_no_calls")));
+        await empty.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(empty.Models);
+        Assert.Empty(empty.Steps);
+        Assert.Equal("", empty.BreakdownNote);
+
+        // A service from before by_model and by_step sends neither.
+        var old = new UsageViewModel(new FakeHotline(_ => HotlineReply.Parse(Encoding.UTF8.GetBytes(Capped), "b-1")));
+        await old.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(old.Models);
+        Assert.Empty(old.Steps);
+        Assert.Equal("Tokens by model and by step are not available from this service.", old.BreakdownNote);
+    }
+
+    [Fact]
+    public async Task ProbingASourceSendsItsIdAndShowsTheServicesText()
+    {
+        var (vm, hotline) = await LoadedSources("found");
+
+        await vm.ProbeAsync(vm.Rows[0]);
+
+        Assert.True(vm.CanProbe);
+        Assert.Equal("", vm.ProbeNote);
+        Assert.Equal("fred: the probe found 1 reference.", vm.ProbeAnswer);
+        Assert.Equal("", vm.Refusal);
+        Assert.Equal("""{"source":"fred"}""", hotline.Sent.Single(s => s.Command == "sources.probe").Args);
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "standing.set");
+        Assert.Equal("Probe FRED", vm.Rows[0].ProbeName);
+    }
+
+    [Fact]
+    public async Task AProbeTheSourceRefusedShowsTheSecondsLeftOrTheServicesWords()
+    {
+        var (soon, _) = await LoadedSources("probed_too_soon");
+        await soon.ProbeAsync(soon.Rows[0]);
+        Assert.Equal("FRED was probed a moment ago. Try again in 22 seconds.", soon.Refusal);
+        Assert.Equal("", soon.ProbeAnswer);
+
+        // The source's own 429 has no retry_after_seconds: only its words.
+        var (limited, _) = await LoadedSources("rate_limited");
+        await limited.ProbeAsync(limited.Rows[1]);
+        Assert.Equal("HTTP 429 from data.sec.gov", limited.Refusal);
+
+        var (disabled, _) = await LoadedSources("disabled");
+        await disabled.ProbeAsync(disabled.Rows[0]);
+        Assert.Equal("source \"openalex\" is disabled", disabled.Refusal);
+
+        var (down, _) = await LoadedSources("service_not_up");
+        await down.ProbeAsync(down.Rows[0]);
+        Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
+    }
+
+    [Fact]
+    public async Task ASuccessfulProbeThatMadeNoRequestShowsTheWarningInItsText()
+    {
+        var (vm, _) = await LoadedSources("no_request_made");
+        await vm.ProbeAsync(vm.Rows[0]);
+        Assert.Equal("ons: ons has no tracked ids to ask about yet: probe made no request.", vm.ProbeAnswer);
+    }
+
+    [Fact]
+    public async Task ProbeIsOffWithItsNoteWhenTheServiceDoesNotListTheCommand()
+    {
+        var features = new ServiceFeatures();
+        var (vm, hotline) = await LoadedSources("found", features);
+        Assert.True(vm.CanProbe);
+
+        var seen = new List<string?>();
+        vm.PropertyChanged += (_, e) => seen.Add(e.PropertyName);
+        features.Update(["sources.list", "standing.set"]);
+
+        Assert.False(vm.CanProbe);
+        Assert.Equal("Probe is not available from this service.", vm.ProbeNote);
+        Assert.Contains(nameof(SourcesViewModel.CanProbe), seen);
+        await vm.ProbeAsync(vm.Rows[0]);
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "sources.probe");
+
+        features.Update(["sources.list", "sources.probe"]);
+        Assert.True(vm.CanProbe);
+        Assert.Equal("", vm.ProbeNote);
+
+        // An old service lists no commands at all: assumed available.
+        features.Update(null);
+        Assert.True(vm.CanProbe);
+    }
+
+    [Fact]
+    public void EverySourcesProbeReplyIsReadAsTheContractSays()
+    {
+        using var fixture = Fixture("sources.probe");
+        var names = fixture.RootElement.GetProperty("cases").EnumerateArray().Select(c => c.GetProperty("name").GetString()!).ToList();
+        Assert.Equal(10, names.Count);
+        foreach (var name in names)
+        {
+            var reply = Reply("sources.probe", name);
+            if (reply.Error is null)
+            {
+                Assert.False(string.IsNullOrEmpty(reply.Data.GetProperty("text").GetString()), name);
+            }
+            else
+            {
+                Assert.NotNull(reply.Error.Text ?? reply.Error.Message);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task TheShellTellsTheScreensWhichCommandsTheServiceAnswers()
+    {
+        using var shell = new ShellViewModel(new FakeHotline(_ => Reply("service.ping", "up")), TimeProvider.System);
+        Assert.True(shell.Features.Has("home.list"));
+
+        await shell.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(shell.Features.Has("sources.probe", "home.list", "home.rollback"));
+        Assert.False(shell.Features.Has("sources.nothing"));
+
+        using var fewer = new ShellViewModel(new FakeHotline(_ => EditedPing(data => data["commands"] = new JsonArray("status", "home.rollback"))), TimeProvider.System);
+        await fewer.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(fewer.Features.Has("home.list"));
+        Assert.False(fewer.Features.Has("home.list", "home.rollback"));
+        Assert.True(fewer.Features.Has("home.rollback"));
+
+        // A service from before `commands` lists none: every feature is assumed available.
+        using var old = new ShellViewModel(new FakeHotline(_ => EditedPing(data => data.Remove("commands"))), TimeProvider.System);
+        await old.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.True(old.Features.Has("home.list", "sources.probe"));
+
+        // A service that is not up yet has not said what it answers: the last list stands.
+        using var starting = new ShellViewModel(new FakeHotline(_ => Reply("service.ping", "waiting_for_database")), TimeProvider.System);
+        starting.Features.Update(["status"]);
+        await starting.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.False(starting.Features.Has("home.list"));
     }
 
     [Fact]
@@ -227,7 +383,7 @@ public sealed class ScreenTests
         var service = new StandingService { Registry = false, Setting = true };
         var hotline = new FakeHotline(service.Answer);
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await vm.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Off", vm.Rows[0].State);
         Assert.Equal("Standing says on", vm.Rows[0].StateNote);
@@ -250,7 +406,7 @@ public sealed class ScreenTests
         var service = new StandingService { Registry = true };
         var hotline = new FakeHotline(service.Answer);
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), guard, () => TimeZoneInfo.Utc, new ServiceFeatures());
         await vm.LoadAsync(TestContext.Current.CancellationToken);
 
         service.Version = 8; // Standing was changed elsewhere after this screen loaded.
@@ -271,6 +427,29 @@ public sealed class ScreenTests
         """
         {"v":1,"id":"b-1","envelope":{"ok":true,"data":{"days":2,"time_zone":"UTC","cost_note":"n","cap_daily_tokens":3000000,"reserve_daily_tokens":500000,"items":[{"day":"2026-11-30","calls":1,"tokens_in":1,"tokens_out":1,"cache_read":0,"tokens_counted":2800000,"est_cost_usd":1.5,"by_preset":[]},{"day":"2026-12-01","calls":1,"tokens_in":1,"tokens_out":1,"cache_read":0,"tokens_counted":1000000,"est_cost_usd":0.5,"by_preset":[]}],"totals":{"calls":2,"tokens_in":2,"tokens_out":2,"cache_read":0,"tokens_counted":3800000,"est_cost_usd":2},"by_preset":[]},"warnings":[],"truncated":false}}
         """;
+
+    private static async Task<(SourcesViewModel Vm, FakeHotline Hotline)> LoadedSources(string probeCase, ServiceFeatures? features = null)
+    {
+        var hotline = new FakeHotline(c => c switch
+        {
+            "sources.list" => Reply("sources.list", "three_sources"),
+            "service.ping" => Reply("service.ping", "up"),
+            "sources.probe" => Reply("sources.probe", probeCase),
+            _ => throw new InvalidOperationException(c),
+        });
+        var vm = new SourcesViewModel(hotline, new FixedTime(Now), new HTierGuard(TimeProvider.System), () => TimeZoneInfo.Utc, features ?? new ServiceFeatures());
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        return (vm, hotline);
+    }
+
+    // The "up" ping with its data changed, answering request b-1.
+    private static HotlineReply EditedPing(Action<JsonObject> change)
+    {
+        var node = JsonNode.Parse(Reply("service.ping", "up").Body.Span)!;
+        node["id"] = "b-1";
+        change(node["envelope"]!["data"]!.AsObject());
+        return Raw(node.ToJsonString());
+    }
 
     private static JsonDocument Fixture(string name) =>
         JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "hotline", name + ".json")));

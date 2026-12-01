@@ -102,10 +102,16 @@ public sealed class SourceRow
     /// <summary>The high-tier guard the toggle button waits on.</summary>
     public HTierGuard Guard => _owner.Guard;
 
+    /// <summary>The screen's view model, whose <see cref="SourcesViewModel.CanProbe"/> the Probe button waits on.</summary>
+    public SourcesViewModel Owner => _owner;
+
     internal bool TurnOn { get; }
 
     /// <summary>Sends the switch as a Standing change (<c>standing.set</c>, H tier).</summary>
     public void Toggle() => _ = _owner.SetEnabledAsync(this);
+
+    /// <summary>Makes one live discovery call for this source (<c>sources.probe</c>, R tier); it changes nothing.</summary>
+    public void Probe() => _ = _owner.ProbeAsync(this);
 
     private static string HealthWords(string health) => health switch
     {
@@ -122,26 +128,36 @@ public sealed class SourceRow
 /// </summary>
 public sealed partial class SourcesViewModel : ObservableObject
 {
+    private const string ProbeCommand = "sources.probe";
+
     private readonly IHotline _hotline;
     private readonly TimeProvider _time;
     private readonly Func<TimeZoneInfo> _zone;
+    private readonly ServiceFeatures _features;
 
     // Standing's version when the list was loaded: standing.set sends this one, so a change made elsewhere since
     // then is refused as a conflict instead of being overwritten.
     private long? _loadedVersion;
 
     /// <summary>A screen that reads through <paramref name="hotline"/> and shows times in <paramref name="zone"/>'s zone.</summary>
-    public SourcesViewModel(IHotline hotline, TimeProvider time, HTierGuard guard, Func<TimeZoneInfo> zone)
+    public SourcesViewModel(IHotline hotline, TimeProvider time, HTierGuard guard, Func<TimeZoneInfo> zone, ServiceFeatures features)
     {
         _hotline = hotline;
         _time = time;
         _zone = zone;
+        _features = features;
+        _features.PropertyChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(CanProbe));
+            OnPropertyChanged(nameof(ProbeNote));
+        };
         Guard = guard;
         Rows = [];
         ZoneLine = "";
         EmptyText = "";
         Answer = "";
         Refusal = "";
+        ProbeAnswer = "";
     }
 
     /// <summary>The shell's high-tier guard.</summary>
@@ -166,6 +182,21 @@ public sealed partial class SourcesViewModel : ObservableObject
     /// <summary>A refusal or failure in words, shown in bold ink under the table.</summary>
     [ObservableProperty]
     public partial string Refusal { get; private set; }
+
+    /// <summary>The service's reply to the last probe, which names the source; a refusal goes to <see cref="Refusal"/>.</summary>
+    [ObservableProperty]
+    public partial string ProbeAnswer { get; private set; }
+
+    /// <summary>True from a click of Probe until the reply: one probe at a time.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanProbe))]
+    public partial bool IsProbing { get; private set; }
+
+    /// <summary>Whether the service answers <c>sources.probe</c> and no probe is in flight.</summary>
+    public bool CanProbe => !IsProbing && _features.Has(ProbeCommand);
+
+    /// <summary>"Probe is not available from this service." when it lacks the command; empty otherwise.</summary>
+    public string ProbeNote => _features.Has(ProbeCommand) ? "" : "Probe is not available from this service.";
 
     /// <summary>Clears the last answer and reads the list.</summary>
     public Task LoadAsync(CancellationToken cancellationToken = default)
@@ -207,6 +238,53 @@ public sealed partial class SourcesViewModel : ObservableObject
         }
 
         await ReadAsync(CancellationToken.None);
+    }
+
+    internal async Task ProbeAsync(SourceRow row)
+    {
+        if (!CanProbe)
+        {
+            return;
+        }
+
+        // R tier, so no guard: but one probe at a time, since the service allows one per source per 30 seconds.
+        IsProbing = true;
+        ProbeAnswer = "";
+        Refusal = "";
+        try
+        {
+            var args = JsonSerializer.SerializeToUtf8Bytes(new ProbeArgs(row.SourceId), ScreenJson.Default.ProbeArgs);
+            var reply = await _hotline.RequestAsync(ProbeCommand, args);
+            if (reply.Error is { } error)
+            {
+                Refusal = ProbeRefusal(row, error);
+            }
+            else
+            {
+                ProbeAnswer = reply.Data.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "";
+            }
+        }
+        catch (Exception e) when (IsServiceFailure(e))
+        {
+            Refusal = e.Message;
+        }
+        finally
+        {
+            IsProbing = false;
+        }
+    }
+
+    private static string ProbeRefusal(SourceRow row, HotlineError error)
+    {
+        // One probe per source per 30 seconds, service-wide: the service says how long is left.
+        if (error.Code == "rate_limited" && error.Details is { ValueKind: JsonValueKind.Object } details
+            && details.TryGetProperty("retry_after_seconds", out var seconds) && seconds.ValueKind == JsonValueKind.Number)
+        {
+            var left = seconds.GetInt64();
+            return row.Name + " was probed a moment ago. Try again in " + NewsFormat.Whole(left) + (left == 1 ? " second." : " seconds.");
+        }
+
+        return error.Text ?? error.Message;
     }
 
     private async Task ReadAsync(CancellationToken cancellationToken)

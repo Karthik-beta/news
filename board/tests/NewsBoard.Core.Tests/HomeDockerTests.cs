@@ -22,6 +22,7 @@ public sealed class HomeDockerTests
         Assert.Equal(1, CountOk("docker.start", r => Assert.Equal("news-otel", r.Data.Deserialize(HomeDockerJson.Default.ContainerData)!.Name)));
         Assert.Equal(1, CountOk("docker.stop", r => Assert.Equal("exited", r.Data.Deserialize(HomeDockerJson.Default.ContainerData)!.State)));
         Assert.Equal(2, CountOk("home.rollback", r => Assert.NotNull(r.Data.Deserialize(HomeDockerJson.Default.RollbackData))));
+        Assert.Equal(2, CountOk("home.list", r => Assert.Equal(r.Data.GetProperty("items").GetArrayLength(), r.Data.Deserialize(HomeDockerJson.Default.HomeListData)!.Items.Count)));
     }
 
     [Fact]
@@ -199,17 +200,83 @@ public sealed class HomeDockerTests
     }
 
     [Fact]
-    public async Task HomeVersionsSaysTheServiceCannotListThem()
+    public async Task HomeVersionsSaysTheServiceCannotListThemWhenItLacksTheCommands()
     {
-        var hotline = new FakeHotline(_ => throw new InvalidOperationException("no command lists curations"));
+        var hotline = new FakeHotline(_ => throw new InvalidOperationException("nothing is asked of a service without home.list"));
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new HomeVersionsViewModel(hotline, guard);
+        var features = new ServiceFeatures();
+        features.Update(["home.rollback", "status"]);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, features);
 
-        await vm.LoadAsync();
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
 
         Assert.Empty(vm.Rows);
+        Assert.True(vm.HasUnavailable);
         Assert.Contains("not available from this service", vm.Unavailable, StringComparison.Ordinal);
         Assert.Empty(hotline.Sent);
+    }
+
+    [Fact]
+    public async Task HomeVersionsListsTheCurationsWithTheirDateRunAndLiveMarker()
+    {
+        var hotline = new FakeHotline(_ => Reply("home.list", "three_newest"));
+        using var guard = new HTierGuard(TimeProvider.System);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
+
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("""{"limit":100}""", hotline.Sent.Single().Args);
+        Assert.Equal("Curation v13,Curation v12,Curation v11", string.Join(",", vm.Rows.Select(r => r.Title)));
+        Assert.Equal("Live,,", string.Join(",", vm.Rows.Select(r => r.State)));
+        Assert.Equal("28 Nov 06:31,25 Nov 06:44,22 Nov 09:20", string.Join(",", vm.Rows.Select(r => r.Published)));
+        Assert.Equal("Frontpage r_c3m1,A run that is no longer kept,Saved outside a run", string.Join(",", vm.Rows.Select(r => r.MadeBy)));
+        Assert.Equal("opus,opus,Not recorded", string.Join(",", vm.Rows.Select(r => r.Curator)));
+        Assert.Equal("13 curation versions; v13 is live. Showing the newest 3.", vm.Summary);
+
+        // The note and the disabled button go away once there are rows.
+        Assert.False(vm.HasUnavailable);
+        Assert.Equal("", vm.Unavailable);
+        Assert.Equal("", vm.EmptyText);
+
+        // Roll back is as built: never the live row, only while armed and idle.
+        Assert.False(vm.Rows[0].CanAct(true, false));
+        Assert.True(vm.Rows[1].CanAct(true, false));
+        Assert.False(vm.Rows[1].CanAct(false, false));
+    }
+
+    [Fact]
+    public async Task HomeVersionsSaysSoWhenNothingWasPublishedAndWhyWhenTheServiceRefuses()
+    {
+        using var guard = new HTierGuard(TimeProvider.System);
+        var none = new HomeVersionsViewModel(new FakeHotline(_ => Reply("home.list", "none_published")), guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
+        await none.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(none.Rows);
+        Assert.Equal("No curation has been published yet.", none.EmptyText);
+        Assert.Equal("No curation has been published.", none.Summary);
+        Assert.False(none.HasUnavailable);
+
+        var down = new HomeVersionsViewModel(new FakeHotline(_ => Reply("home.list", "service_not_up")), guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
+        await down.LoadAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(down.Rows);
+        Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", down.Refusal);
+        Assert.False(down.HasUnavailable);
+    }
+
+    [Fact]
+    public async Task ARolledBackListedCurationBecomesLiveAndKeepsItsDetails()
+    {
+        var hotline = new FakeHotline(c => c == "home.list" ? Reply("home.list", "three_newest") : Reply("home.rollback", "rolled_back"));
+        using var guard = new HTierGuard(TimeProvider.System);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+
+        await vm.Rows[1].ActAsync();
+
+        Assert.Equal("""{"version":12}""", hotline.Sent[^1].Args);
+        Assert.Equal(",Live,", string.Join(",", vm.Rows.Select(r => r.State)));
+        Assert.Equal("25 Nov 06:44", vm.Rows[1].Published);
+        Assert.Equal("A run that is no longer kept", vm.Rows[1].MadeBy);
+        Assert.True(vm.Rows[0].CanAct(true, false));
     }
 
     [Fact]
@@ -217,7 +284,7 @@ public sealed class HomeDockerTests
     {
         var hotline = new FakeHotline(_ => Reply("home.rollback", "rolled_back"));
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new HomeVersionsViewModel(hotline, guard);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
         vm.Show(Curations, 13);
         Assert.Equal("Live", vm.Rows[1].State);
         Assert.False(vm.Rows[1].CanAct(true, false));
@@ -240,7 +307,7 @@ public sealed class HomeDockerTests
     {
         var hotline = new FakeHotline(_ => Reply("home.rollback", "no_such_version"));
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new HomeVersionsViewModel(hotline, guard);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
         vm.Show(Curations, 13);
 
         await vm.Rows[1].ActAsync();
@@ -253,7 +320,7 @@ public sealed class HomeDockerTests
 
         foreach (var name in OtherRefusals)
         {
-            var again = new HomeVersionsViewModel(new FakeHotline(_ => Reply("home.rollback", name)), guard);
+            var again = new HomeVersionsViewModel(new FakeHotline(_ => Reply("home.rollback", name)), guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
             again.Show(Curations, 13);
             await again.Rows[0].ActAsync();
             Assert.NotEqual("", again.Refusal);
@@ -265,7 +332,7 @@ public sealed class HomeDockerTests
     {
         var hotline = new FakeHotline(_ => Reply("home.rollback", "rolled_back"));
         using var guard = new HTierGuard(TimeProvider.System);
-        var vm = new HomeVersionsViewModel(hotline, guard);
+        var vm = new HomeVersionsViewModel(hotline, guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
         vm.Show(Curations, 13);
         var shown = vm.Rows[2];
 

@@ -14,7 +14,15 @@ public sealed partial class UsageBars : ObservableCollection<UsageBar>;
 [WinRT.GeneratedWinRTExposedType]
 public sealed partial class UsagePresetRows : ObservableCollection<UsageRow>;
 
-/// <summary>The last 7 days of tokens against the cap, and the By preset table.</summary>
+/// <summary>The By model table's rows, likewise.</summary>
+[WinRT.GeneratedWinRTExposedType]
+public sealed partial class UsageModelRows : ObservableCollection<UsageRow>;
+
+/// <summary>The By step table's rows, likewise.</summary>
+[WinRT.GeneratedWinRTExposedType]
+public sealed partial class UsageStepRows : ObservableCollection<UsageRow>;
+
+/// <summary>The last 7 days of tokens against the cap, and the By preset, By model and By step tables.</summary>
 public sealed partial class UsagePage
 {
     // The template's day column (96), value column (104) and the plot's right margin (8).
@@ -31,6 +39,12 @@ public sealed partial class UsagePage
 
     /// <summary>The By preset rows, copied from the view model.</summary>
     public UsagePresetRows Presets { get; } = new();
+
+    /// <summary>The By model rows, copied from the view model.</summary>
+    public UsageModelRows Models { get; } = new();
+
+    /// <summary>The By step rows, copied from the view model.</summary>
+    public UsageStepRows Steps { get; } = new();
 
     /// <inheritdoc/>
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -55,7 +69,7 @@ public sealed partial class UsagePage
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(UsageViewModel.Bars) or nameof(UsageViewModel.Presets))
+        if (e.PropertyName is nameof(UsageViewModel.Bars) or nameof(UsageViewModel.Presets) or nameof(UsageViewModel.Models) or nameof(UsageViewModel.Steps))
         {
             Fill();
         }
@@ -73,6 +87,18 @@ public sealed partial class UsagePage
         foreach (var row in ViewModel.Presets)
         {
             Presets.Add(row);
+        }
+
+        Models.Clear();
+        foreach (var row in ViewModel.Models)
+        {
+            Models.Add(row);
+        }
+
+        Steps.Clear();
+        foreach (var row in ViewModel.Steps)
+        {
+            Steps.Add(row);
         }
     }
 }

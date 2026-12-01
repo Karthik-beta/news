@@ -15,9 +15,10 @@ namespace NewsBoard.Core.Shell;
 /// <param name="Run">"Edition r_a7k2".</param>
 /// <param name="Started">The start time in the service's zone; empty while queued.</param>
 /// <param name="Took">Start to finish, or start to now while it runs.</param>
+/// <param name="Tokens">The run's AI tokens as the daily cap counts them; empty when the service does not say.</param>
 /// <param name="Result">The status in words; empty when it failed.</param>
 /// <param name="ResultStrong">The status in words when it failed (bold ink, never crimson); empty otherwise.</param>
-public sealed record RunRow(string Id, string Run, string Started, string Took, string Result, string ResultStrong)
+public sealed record RunRow(string Id, string Run, string Started, string Took, string Tokens, string Result, string ResultStrong)
 {
     /// <summary>The short run id.</summary>
     public string Id { get; set; } = Id;
@@ -30,6 +31,9 @@ public sealed record RunRow(string Id, string Run, string Started, string Took, 
 
     /// <summary>How long it took, or has taken so far.</summary>
     public string Took { get; set; } = Took;
+
+    /// <summary>AI tokens counted for the run, or empty.</summary>
+    public string Tokens { get; set; } = Tokens;
 
     /// <summary>The status in words; empty when it failed.</summary>
     public string Result { get; set; } = Result;
@@ -64,6 +68,41 @@ public sealed record StepRow(string Name, string Status, string StatusStrong, st
     public override string ToString() => Name + ", " + Status + StatusStrong + (Took.Length > 0 ? ", " + Took : "");
 }
 
+/// <summary>One AI call of the open run, from <c>run.show</c>'s <c>ai_calls</c>.</summary>
+/// <param name="Time">When, in the service's zone.</param>
+/// <param name="Step">The AI step, A1 to A12.</param>
+/// <param name="Model">The model as recorded.</param>
+/// <param name="TokensIn">"4,400 in".</param>
+/// <param name="TokensOut">"950 out".</param>
+/// <param name="Outcome">How the call ended, in words; empty when it failed.</param>
+/// <param name="OutcomeStrong">How the call ended when it did not succeed (bold ink, never crimson); empty otherwise.</param>
+public sealed record AiCallRow(string Time, string Step, string Model, string TokensIn, string TokensOut, string Outcome, string OutcomeStrong)
+{
+    /// <summary>When, in the service's zone.</summary>
+    public string Time { get; set; } = Time;
+
+    /// <summary>The AI step.</summary>
+    public string Step { get; set; } = Step;
+
+    /// <summary>The model as recorded.</summary>
+    public string Model { get; set; } = Model;
+
+    /// <summary>Input tokens, "4,400 in".</summary>
+    public string TokensIn { get; set; } = TokensIn;
+
+    /// <summary>Output tokens, "950 out".</summary>
+    public string TokensOut { get; set; } = TokensOut;
+
+    /// <summary>How the call ended, in words; empty when it did not succeed.</summary>
+    public string Outcome { get; set; } = Outcome;
+
+    /// <summary>How the call ended when it did not succeed; empty otherwise.</summary>
+    public string OutcomeStrong { get; set; } = OutcomeStrong;
+
+    /// <summary>What a screen reader says for the row.</summary>
+    public override string ToString() => Time + ", " + Step + ", " + Model + ", " + TokensIn + ", " + TokensOut + ", " + Outcome + OutcomeStrong;
+}
+
 /// <summary>One service log line about the open run.</summary>
 /// <param name="Time">When, in the service's zone.</param>
 /// <param name="Level">"Warning" or "Error"; empty for information.</param>
@@ -85,7 +124,7 @@ public sealed record LogRow(string Time, string Level, string Message)
 
 /// <summary>
 /// Runs (design/board.md, "Information architecture"): every run newest first from <c>run.list</c>, and one run's
-/// steps and Wrap from <c>run.show</c>, its log from <c>service.log</c>, and Cancel (<c>run.cancel</c>, H tier).
+/// steps, AI calls and Wrap from <c>run.show</c>, its log from <c>service.log</c>, and Cancel (<c>run.cancel</c>, H tier).
 /// The collections are passed in so the app can hand over its <c>GeneratedWinRTExposedType</c> types (AOT).
 /// </summary>
 public sealed partial class RunsViewModel : ObservableObject
@@ -116,7 +155,8 @@ public sealed partial class RunsViewModel : ObservableObject
         Func<TimeZoneInfo> zone,
         ObservableCollection<RunRow> runs,
         ObservableCollection<StepRow> steps,
-        ObservableCollection<LogRow> log)
+        ObservableCollection<LogRow> log,
+        ObservableCollection<AiCallRow> aiCalls)
     {
         _hotline = hotline;
         _time = time;
@@ -125,6 +165,7 @@ public sealed partial class RunsViewModel : ObservableObject
         Runs = runs;
         Steps = steps;
         Log = log;
+        AiCalls = aiCalls;
         ZoneLine = "";
         ListAnswer = "";
         OpenRun = "";
@@ -135,6 +176,7 @@ public sealed partial class RunsViewModel : ObservableObject
         WrapText = "";
         WrapFacts = "";
         LogAnswer = "";
+        AiCallsNote = "";
         Answer = "";
         AnswerStrong = "";
     }
@@ -150,6 +192,9 @@ public sealed partial class RunsViewModel : ObservableObject
 
     /// <summary>The open run's log lines, oldest first.</summary>
     public ObservableCollection<LogRow> Log { get; }
+
+    /// <summary>The open run's newest AI calls, newest first (the service sends at most 100).</summary>
+    public ObservableCollection<AiCallRow> AiCalls { get; }
 
     /// <summary>"Times in IST", named once for the screen.</summary>
     [ObservableProperty]
@@ -209,6 +254,10 @@ public sealed partial class RunsViewModel : ObservableObject
     /// <summary>The Wrap's reason, tokens, counts, approvals and unpublished pages, one per line; or why there is none yet.</summary>
     [ObservableProperty]
     public partial string WrapFacts { get; private set; }
+
+    /// <summary>How many AI calls the run made and whether the list is cut ("Showing newest 100 of 380 AI calls."), or why there are none.</summary>
+    [ObservableProperty]
+    public partial string AiCallsNote { get; private set; }
 
     /// <summary>Why the log is empty or could not be read.</summary>
     [ObservableProperty]
@@ -392,6 +441,7 @@ public sealed partial class RunsViewModel : ObservableObject
                 Title(Text(item, "preset")) + " " + shortId,
                 started is { } startedAt ? NewsFormat.Time(startedAt, now, zone) : "",
                 started is { } start ? NewsFormat.Duration((At(item, "finished_at") ?? now) - start) : "",
+                item.TryGetProperty("tokens", out var tokens) && tokens.ValueKind == JsonValueKind.Number ? NewsFormat.Whole(tokens.GetInt64()) : "",
                 failed ? "" : words,
                 failed ? words : ""));
         }
@@ -425,6 +475,8 @@ public sealed partial class RunsViewModel : ObservableObject
                 started is { } start ? NewsFormat.Duration((At(step, "finished_at") ?? now) - start) : ""));
         }
 
+        ShowAiCalls(data, now);
+
         var wrap = data.GetProperty("wrap");
         HasWrap = wrap.ValueKind == JsonValueKind.Object;
         var reason = HasWrap && wrap.GetProperty("reason").ValueKind == JsonValueKind.String ? Text(wrap, "reason") : "";
@@ -434,6 +486,40 @@ public sealed partial class RunsViewModel : ObservableObject
         WrapFacts = HasWrap ? Facts(wrap, HasFailure ? "" : reason) : "No Wrap yet: the service writes it when the run ends.";
         IsOpen = true;
         return Text(run, "run_id");
+    }
+
+    private void ShowAiCalls(JsonElement data, DateTimeOffset now)
+    {
+        AiCalls.Clear();
+        if (!data.TryGetProperty("ai_calls", out var calls) || calls.ValueKind != JsonValueKind.Object)
+        {
+            // A service from before the Hotline carried them.
+            AiCallsNote = "AI calls are not available from this service.";
+            return;
+        }
+
+        var zone = _zone();
+        foreach (var call in calls.GetProperty("items").EnumerateArray())
+        {
+            var outcome = Text(call, "outcome");
+            var words = outcome.Length == 0 ? outcome : char.ToUpperInvariant(outcome[0]) + outcome[1..].Replace('_', ' ');
+            var succeeded = outcome == "success";
+            AiCalls.Add(new AiCallRow(
+                NewsFormat.Time(call.GetProperty("at").GetDateTimeOffset(), now, zone),
+                Text(call, "step"),
+                Text(call, "model"),
+                Whole(call, "tokens_in") + " in",
+                Whole(call, "tokens_out") + " out",
+                succeeded ? words : "",
+                succeeded ? "" : words));
+        }
+
+        var total = calls.GetProperty("total").GetInt64();
+        AiCallsNote = total == 0
+            ? "The run has made no AI calls."
+            : total > AiCalls.Count
+                ? "Showing newest " + NewsFormat.Whole(AiCalls.Count) + " of " + NewsFormat.Whole(total) + " AI calls."
+                : NewsFormat.Whole(total) + (total == 1 ? " AI call." : " AI calls.");
     }
 
     private void ShowLog(HotlineReply reply, string runId)
@@ -477,8 +563,10 @@ public sealed partial class RunsViewModel : ObservableObject
         WrapText = "";
         WrapFacts = "";
         LogAnswer = "";
+        AiCallsNote = "";
         Steps.Clear();
         Log.Clear();
+        AiCalls.Clear();
     }
 
     private static string Facts(JsonElement wrap, string reason)

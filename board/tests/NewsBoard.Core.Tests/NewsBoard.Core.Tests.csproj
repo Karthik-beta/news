@@ -42,6 +42,9 @@
     <None Include="..\..\..\contracts\hotline\fixtures\docker.start.json" Link="hotline\docker.start.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\docker.stop.json" Link="hotline\docker.stop.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\home.rollback.json" Link="hotline\home.rollback.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The curation list and Probe, which the service added for the Board screens (ADR 0019 7.2). -->
+    <None Include="..\..\..\contracts\hotline\fixtures\home.list.json" Link="hotline\home.list.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\sources.probe.json" Link="hotline\sources.probe.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The replies the Runs screen reads. -->
