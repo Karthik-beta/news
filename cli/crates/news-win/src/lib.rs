@@ -267,6 +267,9 @@ mod stub {
     pub fn logon_entry_exists() -> bool {
         false
     }
+    pub fn set_start_menu_shortcut(_exe: Option<&std::path::Path>) -> io::Result<()> {
+        unsupported()
+    }
     pub fn allow_user_to_control(_service: &str, _sid: &str) -> io::Result<()> {
         unsupported()
     }

@@ -515,22 +515,19 @@ pub fn account_sid(account: &str) -> io::Result<String> {
 
 /// `%ProgramFiles%\News` and its files, from the known-folder API (not the environment, which the
 /// user controls).
-#[allow(unsafe_code)]
 pub fn install_paths() -> io::Result<crate::InstallPaths> {
+    known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_ProgramFiles)
+        .map(|d| crate::InstallPaths::under(&d))
+}
+
+/// A known folder's path, from the known-folder API (not the environment, which the user controls).
+#[allow(unsafe_code)]
+fn known_folder(id: &windows_sys::core::GUID) -> io::Result<PathBuf> {
     use windows_sys::Win32::System::Com::CoTaskMemFree;
-    use windows_sys::Win32::UI::Shell::{
-        FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
-    };
+    use windows_sys::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
     let mut p: *mut u16 = null_mut();
     // SAFETY: a known folder id; `p` receives a CoTaskMemAlloc'd string freed below.
-    let hr = unsafe {
-        SHGetKnownFolderPath(
-            &FOLDERID_ProgramFiles,
-            KF_FLAG_DEFAULT as u32,
-            null_mut(),
-            &mut p,
-        )
-    };
+    let hr = unsafe { SHGetKnownFolderPath(id, KF_FLAG_DEFAULT as u32, null_mut(), &mut p) };
     let dir = if hr >= 0 && !p.is_null() {
         let mut n = 0;
         // SAFETY: `p` is a NUL-terminated string from the call above; we stop at the NUL.
@@ -545,7 +542,75 @@ pub fn install_paths() -> io::Result<crate::InstallPaths> {
     };
     // SAFETY: frees the string (the API asks for this even on failure; null is allowed).
     unsafe { CoTaskMemFree(p.cast()) };
-    dir.map(|d| crate::InstallPaths::under(&d))
+    dir
+}
+
+// ---- Board's Start menu shortcut -------------------------------------------------------------------
+
+/// The shortcut's file name in the all-users Start menu.
+pub const SHORTCUT_NAME: &str = "News Board.lnk";
+
+/// Creates (or with `None`, removes) "News Board" in the all-users Start menu
+/// (`%ProgramData%\Microsoft\Windows\Start Menu\Programs`), which only administrators can write, pointing
+/// at `exe board`. Needs an elevated process. Windows makes a .lnk through COM (IShellLink), which
+/// windows-sys doesn't wrap, so Windows PowerShell does it, found through the known-folder API, with an
+/// empty environment (no user PSModulePath or profile can load code into this elevated child) and only
+/// .NET calls (no cmdlets, so no modules load). The paths reach it as variables, never inside the script.
+pub fn set_start_menu_shortcut(exe: Option<&std::path::Path>) -> io::Result<()> {
+    use windows_sys::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_System};
+    let lnk = known_folder(&FOLDERID_CommonPrograms)?.join(SHORTCUT_NAME);
+    let Some(exe) = exe else {
+        return match std::fs::remove_file(&lnk) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    write_shortcut(&known_folder(&FOLDERID_System)?, &lnk, exe)
+}
+
+/// Writes `lnk` pointing at `exe board`, through Windows PowerShell under `system` (see above).
+fn write_shortcut(
+    system: &std::path::Path,
+    lnk: &std::path::Path,
+    exe: &std::path::Path,
+) -> io::Result<()> {
+    let powershell = system.join(r"WindowsPowerShell\v1.0\powershell.exe");
+    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
+        $w = [Activator]::CreateInstance([Type]::GetTypeFromProgID('WScript.Shell')); \
+        $s = $w.CreateShortcut($env:NEWS_LNK); \
+        $s.TargetPath = $env:NEWS_EXE; \
+        $s.Arguments = 'board'; \
+        $s.WorkingDirectory = [IO.Path]::GetDirectoryName($env:NEWS_EXE); \
+        $s.IconLocation = $env:NEWS_EXE + ',0'; \
+        $s.Description = 'News Board: runs, approvals and settings for the Bureau service'; \
+        $s.Save()";
+    let root = system
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    let out = std::process::Command::new(&powershell)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+        ])
+        .args(["-Command", SCRIPT])
+        .env_clear()
+        .env("SystemRoot", &root)
+        .env("NEWS_LNK", lnk)
+        .env("NEWS_EXE", exe)
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "Windows PowerShell could not write {}: {}",
+            lnk.display(),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
 }
 
 /// Give `path` an access list only administrators can write: owner Administrators and a protected
@@ -991,6 +1056,23 @@ pub fn let_user_identify_this_process(sid: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_board_shortcut_points_at_the_exe_with_board() {
+        use windows_sys::Win32::UI::Shell::FOLDERID_System;
+        let dir = std::env::temp_dir().join(format!("news-lnk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lnk = dir.join(SHORTCUT_NAME);
+        let exe = Path::new(r"C:\Program Files\News\news.exe");
+        write_shortcut(&known_folder(&FOLDERID_System).unwrap(), &lnk, exe).unwrap();
+        let bytes = std::fs::read(&lnk).unwrap();
+        // A shell link starts with its header size, 0x4C, and holds the argument as UTF-16.
+        assert_eq!(bytes[0], 0x4C);
+        // At any byte offset: the string need not start on an even one.
+        let board: Vec<u8> = "board".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(bytes.windows(board.len()).any(|w| w == board));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn this_process_can_be_made_identifiable_by_its_own_user() {
