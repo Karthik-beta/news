@@ -1,2 +1,5 @@
-root = Page([missing])
+root = Page([missing, rose, fell, points])
 missing = KeyFigure("Not published", "dp_edge_null", "dv_edge_change_neg")
+rose = KeyFigure("Total net sales, change on {pd_fy2023}", "dv_aapl_net_sales_growth_fy2024")
+fell = KeyFigure("Greater China net sales, change on {pd_fy2023}", "dv_aapl_sales_china_change_fy2024")
+points = KeyFigure("A fall in percentage points", "dv_edge_change_neg")

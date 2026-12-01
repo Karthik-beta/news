@@ -97,3 +97,11 @@ Signed: Opus 5.5 component tester, 23 November 2026
 ## Screenshot baselines (#71)
 
 Accepted 28 Nov 2026 by an Opus component tester that did not build this component. First baselines for the `ChoroplethMap/default` and `ChoroplethMap/edge-cases` fixture pages (`<main>` after every visible island has hydrated): `site/tests/e2e/components/charts-visual.spec.ts`, PNGs in `site/tests/e2e/__screenshots__/chromium-<screen>/components/charts-visual.spec.ts/`. Made in `mcr.microsoft.com/playwright:v1.65.1-noble` with `bun run test:visual:update`; Chromium, light and dark at 360 and 1440, light at 768 and 980 (site/TESTING.md, "Screenshots", says why not the whole matrix). Reason for accepting: no baseline existed; the images were reviewed against design/charts.md (one highlight, no crimson on a fall, labels whole, nothing past the column) and a second run in the image matched every one pixel for pixel. CI compares the 360 and 1440 ones on every PR (`Site screenshots (smoke, Playwright image)`), nightly all of them. This replaces the "no screenshot baselines" exception above for these screens; Firefox, WebKit and the other widths stay without pixel baselines.
+
+**Baseline update (1 Dec 2026, builder, not a sign-off):** `ChoroplethMap/edge-cases` re-made on every screen with a baseline (360 and 1440 light and dark, 768 and 980 light) because the "sizes" map's subtitle changed from "Synthetic amounts, 2024, US$ m" to "Synthetic amounts, 2024, US$ trn": its legend's bare labels are shown in trillions, so `withScale` now replaces the writer's scale word instead of leaving a subtitle that disagrees with them. Nothing else on the page moved. For the component tester to accept or reject.
+
+**Tester (1 Dec 2026, #131, not the builder):** the six `ChoroplethMap/edge-cases` baselines above are accepted. At 360
+and 1440, light and dark, only the 14 pixel rows of the "sizes" subtitle changed ("US$ trn"). At 768 and 980 the new
+images also carry the byline and "Data as of" lines the FP-6 page head added (#117 had re-made only 360 and 1440), so
+they are correct where the old ones were stale. Reasons and the `withScale` findings: `ChartFigure/SIGNOFF.md`, "Re-test:
+`withScale` replaces a subtitle's other scale word".

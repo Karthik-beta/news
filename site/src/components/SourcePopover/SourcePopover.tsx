@@ -4,9 +4,9 @@
 // source". Paper, a 1px rule border, no shadow, 12px padding, at most 320px wide (the Popover look). It opens
 // from its trigger on click, tap, Enter or Space and closes on Escape or a tap outside: the browser's own popover,
 // so it ships no JavaScript. SourceRef renders every cited figure through it.
-import { formatDate } from "../../format";
+import { formatDate, withSign } from "../../format";
 import type { SourceT } from "../../renderer/bundle/schema";
-import { type CitedSource, formatValue, type ResolvedValue } from "../../renderer/data/resolve";
+import { type CitedSource, formatValue, isChangeValue, type ResolvedValue } from "../../renderer/data/resolve";
 import { Icon } from "../Icon/Icon";
 import { Popover } from "../Popover/Popover";
 
@@ -54,7 +54,9 @@ export function SourceLines({ sources }: { sources: readonly CitedSource[] }) {
 
 /** The popover's content for a cited value. Phrasing content only, so it can sit inside a sentence. */
 export function CitationContent({ value, currencyNamed }: { value: CitedValue; currencyNamed?: boolean }) {
-  const exact = formatValue(value, "as-reported", { currencyNamed });
+  const reported = formatValue(value, "as-reported", { currencyNamed });
+  // A change carries its sign here too ("+2.0%"), as a fall already does ("−7.7%") and as the trigger shows it.
+  const exact = isChangeValue(value) ? withSign(reported, value.value) : reported;
   const where = describeLocator(value.locator);
   return (
     <>

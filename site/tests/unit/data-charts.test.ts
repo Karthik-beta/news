@@ -187,6 +187,24 @@ describe("edge cases render as specified", () => {
     expect(kf.querySelector(".key-figure .key-figure__figure .source-ref")?.textContent).toBe("0%");
   });
 
+  it("a key figure whose value is a change shows its direction as a signed figure, by code, in ink", () => {
+    // content-style.md "Change words": the sign comes from the value; never a colour (no crimson on a fall).
+    const kf = page("KeyFigure/edge-cases").doc;
+    const shown = (label: string) => {
+      const item = [...kf.querySelectorAll(".key-figure")].find((k) => k.textContent?.includes(label));
+      return item?.querySelector(".key-figure__figure .source-ref");
+    };
+    expect(shown("Total net sales")?.textContent).toMatch(/^\+\d+\.\d%$/);
+    expect(shown("Greater China")?.textContent).toMatch(/^−\d+\.\d%$/);
+    expect(shown("percentage points")?.textContent).toMatch(/^−1\.9 points$/);
+    for (const label of ["Total net sales", "Greater China", "percentage points"])
+      expect(shown(label)?.closest(".key-figure")?.outerHTML).not.toMatch(/brand|highlight|crimson|style=/);
+    // A level (dp_) is never signed.
+    const levels = page("KeyFigure/default").doc.querySelectorAll(".key-figure__figure .source-ref");
+    expect(levels.length).toBeGreaterThan(0);
+    for (const l of levels) expect(l.textContent).not.toMatch(/^[+−]/);
+  });
+
   it("negative values extend below or left of zero, with a true minus, in the same colour", () => {
     const col = figure(page("ColumnChart/edge-cases").doc, "negative");
     const props = islandProps(col);
