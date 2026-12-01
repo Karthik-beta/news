@@ -181,6 +181,7 @@ jobs:
                 $c.Response.ContentLength64 = $b.Length
                 if ($c.Request.HttpMethod -ne 'HEAD') { $c.Response.OutputStream.Write($b, 0, $b.Length) }
               } else { $c.Response.StatusCode = 404 }
+              "$($c.Request.HttpMethod) $($c.Request.RawUrl) range=$($c.Request.Headers['Range']) -> $($c.Response.StatusCode)"
               $c.Response.Close()
             }
           }

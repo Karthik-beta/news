@@ -22,6 +22,8 @@
     <LangVersion>latest</LangVersion>
     <!-- AOT: without this, x:Bind ItemsSource = ObservableCollection<string> fails with E_INVALIDARG (no CCW vtable). -->
     <CsWinRTAotOptimizerEnabled>true</CsWinRTAotOptimizerEnabled>
+    <!-- CsWinRT1030: the generated CCW vtables for project collections (ItemList) need unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- CI: -p:SpikeNoList=true builds an AOT variant without the ListView binding that crashes under AOT. -->
     <DefineConstants Condition="'$(SpikeNoList)' == 'true'">$(DefineConstants);NO_LIST</DefineConstants>
   </PropertyGroup>
