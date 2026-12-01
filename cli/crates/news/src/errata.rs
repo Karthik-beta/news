@@ -59,10 +59,7 @@ pub struct HttpReports;
 impl ReportSource for HttpReports {
     fn page<'a>(&'a self, after: Option<&'a str>, limit: u32) -> BoxFut<'a, NewsResult<Value>> {
         Box::pin(async move {
-            let origin = std::env::var(news_press::api::ORIGIN_VAR).map_err(|_| {
-                NewsError::precondition(format!("{} is not set", news_press::api::ORIGIN_VAR))
-                    .with_hint("the write API's origin, for example https://api.example.com")
-            })?;
+            let origin = news_press::api::origin()?;
             let api = news_press::api::ReqwestApi::from_credentials(&origin)?;
             let resp = api.get(&reports_path(after, limit)?).await.map_err(|e| {
                 NewsError::upstream(format!("the report pull got no answer: {}", e.0))

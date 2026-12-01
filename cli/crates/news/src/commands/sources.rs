@@ -178,7 +178,7 @@ async fn health(db: &news_store::PgPool, since: DateTime<Utc>) -> NewsResult<Rep
     .map_err(db_err)?;
     let mut items = Vec::new();
     for r in rows {
-        let key_set = |name: &str| std::env::var(name).is_ok_and(|v| !v.is_empty());
+        let key_set = |name: &str| news_core::secrets::source_key(name).is_some();
         let f = Facts {
             enabled: r.get("enabled"),
             missing_key: r
@@ -259,6 +259,9 @@ async fn probe(db: &news_store::PgPool, source: &str) -> NewsResult<Reply> {
         Arc::new(SystemClock),
         RunnerConfig::from_env(),
     );
+    if policy.requires_contact_email {
+        runner.set_contact_email(news_standing::current(db).await?.text("wire.contact_email"));
+    }
     let mut snaps = Vec::new();
     for req in &requests {
         // No validators: the probe wants the bytes, not a 304, and stores nothing.

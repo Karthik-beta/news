@@ -268,12 +268,13 @@ fn record_root(root: &Path, p: &InstallPaths) -> Result<(), NewsError> {
         .map_err(|e| io(&format!("cannot restrict {}", f.display()), e))
 }
 
-/// The `.env` lines of the database settings the service uses (`DATABASE_URL`, and
-/// `NEWS_DB_SCHEMA` when set), from the repository's `.env` text.
+/// The `.env` lines of the settings the service takes only from its install folder (`DATABASE_URL`,
+/// and `NEWS_DB_SCHEMA` and the write API's `NEWS_API_ORIGIN` when set), from the repository's
+/// `.env` text.
 pub fn db_settings(dotenv: &str) -> Result<String, NewsError> {
     use news_store::{SCHEMA_VAR, URL_VAR, dotenv_value};
     let mut out = String::new();
-    for key in [URL_VAR, SCHEMA_VAR] {
+    for key in [URL_VAR, SCHEMA_VAR, news_press::api::ORIGIN_VAR] {
         let Some(v) = dotenv_value(dotenv, key).filter(|v| !v.is_empty()) else {
             continue;
         };
@@ -764,6 +765,13 @@ mod tests {
         assert_eq!(
             got,
             "DATABASE_URL=\"postgres://news:pw@localhost:5433/news\"\nNEWS_DB_SCHEMA=\"news_dev\"\n"
+        );
+        // The write API's origin is recorded too: the service ignores it in its environment.
+        let with_origin = db_settings(&format!("{env}NEWS_API_ORIGIN=https://api.example.com\n"));
+        assert!(
+            with_origin
+                .unwrap()
+                .ends_with("NEWS_API_ORIGIN=\"https://api.example.com\"\n")
         );
         assert!(db_settings("NEWS_DB_SCHEMA=x\n").is_err(), "no URL");
         assert!(db_settings("DATABASE_URL=\n").is_err(), "an empty URL");

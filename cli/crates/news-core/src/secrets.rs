@@ -21,6 +21,9 @@ pub struct Secret {
     pub label: &'static str,
     /// Who reads it (Technical Design, "Configuration and security").
     pub used_by: &'static str,
+    /// The variable a source connector names for it (`with_secret`), resolved by [`source_key`];
+    /// `None` for secrets no connector may ask for.
+    pub source_env: Option<&'static str>,
 }
 
 /// The secrets Board offers.
@@ -29,26 +32,55 @@ pub const SECRETS: &[Secret] = &[
         name: "write-api-key",
         label: "Write API key",
         used_by: "Press, inside an authorised publish step; and Errata's pull step, inside a live run, for the report listing",
+        source_env: None,
     },
     Secret {
         name: "cloudflare-analytics-token",
         label: "Cloudflare analytics token (read-only)",
         used_by: "Ticker's analytics pull",
+        source_env: None,
     },
     Secret {
         name: "aws-access-key-id",
         label: "AWS access key id (read-only)",
         used_by: "Board's cloud views",
+        source_env: None,
     },
     Secret {
         name: "aws-secret-access-key",
         label: "AWS secret access key (read-only)",
         used_by: "Board's cloud views",
+        source_env: None,
     },
     Secret {
         name: "github-token",
         label: "GitHub fine-grained token",
         used_by: "Board's development views",
+        source_env: None,
+    },
+    Secret {
+        name: "fred-api-key",
+        label: "FRED API key (free)",
+        used_by: "Wire's FRED source",
+        source_env: Some("FRED_API_KEY"),
+    },
+    Secret {
+        name: "bls-api-key",
+        label: "BLS registration key (free)",
+        used_by: "Wire's BLS source",
+        source_env: Some("BLS_API_KEY"),
+    },
+    Secret {
+        name: "bea-api-key",
+        label: "BEA API key (free)",
+        used_by: "Wire's BEA source",
+        source_env: Some("BEA_API_KEY"),
+    },
+    Secret {
+        name: "openalex-api-key",
+        label: "OpenAlex API key (free)",
+        used_by: "Wire's OpenAlex source (shipped disabled)",
+        source_env: Some("OPENALEX_API_KEY"),
     },
 ];
 
@@ -65,6 +97,29 @@ static READER: std::sync::OnceLock<CredentialReader> = std::sync::OnceLock::new(
 
 pub fn set_credential_reader(f: CredentialReader) {
     let _ = READER.set(f);
+}
+
+/// A source's free API key, by the variable its connector names (`FRED_API_KEY`): Credential Manager
+/// `news/<name>` first (where Board puts it, and the only copy the service sees: under the SCM its
+/// environment has no such variables), then the environment (development and tests). Only registry
+/// entries with a `source_env` resolve, so a connector can never ask for the write-API key or any
+/// other variable. Never logged; never put in a child's environment.
+pub fn source_key(var: &str) -> Option<String> {
+    source_key_with(
+        var,
+        |t| READER.get().and_then(|read| read(t)),
+        |v| std::env::var(v).ok(),
+    )
+}
+
+fn source_key_with(
+    var: &str,
+    vault: impl Fn(&str) -> Option<String>,
+    env: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let s = SECRETS.iter().find(|s| s.source_env == Some(var))?;
+    let set = |v: Option<String>| v.filter(|v| !v.trim().is_empty());
+    set(vault(&target(s.name))).or_else(|| set(env(var)))
 }
 
 static FORBIDDEN: AtomicBool = AtomicBool::new(false);
@@ -120,6 +175,37 @@ mod tests {
         names.dedup();
         assert_eq!(names.len(), SECRETS.len());
         assert_eq!(target("write-api-key"), "news/write-api-key");
+    }
+
+    #[test]
+    fn source_keys_come_from_the_vault_first_then_the_environment_and_nothing_else_resolves() {
+        let vault = |t: &str| (t == "news/fred-api-key").then(|| "from-vault".to_owned());
+        let env = |v: &str| Some(format!("env-{v}"));
+        assert_eq!(
+            source_key_with("FRED_API_KEY", vault, env).as_deref(),
+            Some("from-vault")
+        );
+        assert_eq!(
+            source_key_with("BLS_API_KEY", vault, env).as_deref(),
+            Some("env-BLS_API_KEY")
+        );
+        // A blank vault entry falls through to the environment; blank in both is absent.
+        let blank = |_: &str| Some(" ".to_owned());
+        assert_eq!(
+            source_key_with("BEA_API_KEY", blank, env).as_deref(),
+            Some("env-BEA_API_KEY")
+        );
+        assert_eq!(source_key_with("BEA_API_KEY", blank, blank), None);
+        // Only the source keys: never the write-API key or any other variable, wherever it is set.
+        let any = |_: &str| Some("SENTINEL".to_owned());
+        for var in [
+            WRITE_API_KEY_VAR,
+            "DATABASE_URL",
+            "NEWS_CONTACT_EMAIL",
+            "PATH",
+        ] {
+            assert_eq!(source_key_with(var, any, any), None, "{var}");
+        }
     }
 
     // One test owns the process-wide flag, so the order of its steps is fixed.
