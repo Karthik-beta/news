@@ -442,6 +442,15 @@ mod tests {
             "FRED's per-series terms are unclear: link and summarise"
         );
         assert_eq!(fred.auth_env.as_deref(), Some("FRED_API_KEY"));
+        // Every key a source needs is one Board offers, so the service can read it from Credential Manager.
+        for env in sources.iter().filter_map(|s| s.auth_env.as_deref()) {
+            assert!(
+                news_core::secrets::SECRETS
+                    .iter()
+                    .any(|k| k.source_env == Some(env)),
+                "{env} has no news_core::secrets::SECRETS entry"
+            );
+        }
         // The Bank of Canada's terms let anyone use, copy and distribute its content with attribution;
         // the records cite them, and the licence gate lets the Stringers emit candidates.
         for id in ["boc-valet", "cb-boc"] {

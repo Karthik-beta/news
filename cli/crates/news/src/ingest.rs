@@ -294,6 +294,13 @@ impl Ingest {
         let policy = news_wire::store::policy(&self.db, id)
             .await?
             .ok_or_else(|| IngestError::Disabled(id.to_owned()))?;
+        if policy.requires_contact_email {
+            let standing = news_standing::current(&self.db)
+                .await
+                .map_err(|e| JobFailure::new(ErrorClass::Transient, e.message))?;
+            self.runner
+                .set_contact_email(standing.text("wire.contact_email"));
+        }
         let conn = news_connectors::connector(&connector).ok_or_else(|| {
             JobFailure::new(
                 ErrorClass::Bug,

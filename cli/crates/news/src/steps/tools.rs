@@ -91,10 +91,7 @@ impl PagePublisher for HttpPress {
         run: Uuid,
     ) -> BoxFut<'a, NewsResult<Drained>> {
         Box::pin(async move {
-            let origin = std::env::var(news_press::api::ORIGIN_VAR).map_err(|_| {
-                NewsError::precondition(format!("{} is not set", news_press::api::ORIGIN_VAR))
-                    .with_hint("the write API's origin, for example https://api.example.com")
-            })?;
+            let origin = news_press::api::origin()?;
             let api = news_press::api::ReqwestApi::from_credentials(&origin)?;
             let client =
                 news_press::api::Client::new(Arc::new(api), Arc::new(news_wire::pace::SystemClock));

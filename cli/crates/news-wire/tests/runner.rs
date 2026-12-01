@@ -395,6 +395,36 @@ async fn status_codes_map_to_classes() {
     }
 }
 
+#[test]
+fn the_standing_contact_email_goes_ahead_of_the_environment_one() {
+    let (fake, clock) = setup();
+    let mut sec = policy("sec-edgar");
+    sec.requires_contact_email = true;
+    // The service has no NEWS_CONTACT_EMAIL: Standing's alone is enough.
+    let r = runner(&fake, &clock, None);
+    assert_eq!(r.user_agent(&sec).unwrap_err().class, ErrorClass::Bug);
+    r.set_contact_email(Some("standing@example.org".into()));
+    assert!(
+        r.user_agent(&sec)
+            .unwrap()
+            .ends_with(" standing@example.org")
+    );
+    // With both, Standing wins; cleared (null or blank), the environment's is used again.
+    let r = runner(&fake, &clock, Some("env@example.org"));
+    r.set_contact_email(Some("standing@example.org".into()));
+    assert!(
+        r.user_agent(&sec)
+            .unwrap()
+            .ends_with(" standing@example.org")
+    );
+    r.set_contact_email(Some(" ".into()));
+    assert!(r.user_agent(&sec).unwrap().ends_with(" env@example.org"));
+    r.set_contact_email(None);
+    assert!(r.user_agent(&sec).unwrap().ends_with(" env@example.org"));
+    // Never to a source that does not require it.
+    assert!(!r.user_agent(&policy("fred")).unwrap().contains('@'));
+}
+
 #[tokio::test]
 async fn the_contact_email_goes_to_sec_only_and_keys_never_leak() {
     let (fake, clock) = setup();

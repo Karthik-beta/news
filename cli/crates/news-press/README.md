@@ -24,7 +24,9 @@ other ops. The drain stops on a row with no answer (order matters) and carries o
 
 - `news publish` and `news home publish` have no CLI form. Chief calls Press in process as the authorised
   step of a live run. Only `api::ReqwestApi` reads the write-API key (`news_core::secrets`).
-- The origin is `NEWS_API_ORIGIN` (https, or loopback for tests); redirects are never followed.
+- The origin is `NEWS_API_ORIGIN` (https, or loopback for tests); redirects are never followed. The
+  service takes it only from the settings `news service install` recorded (`api::pin_origin`), never
+  from its environment.
 - Entities and their hubs are written by the API from each page's `meta.json`, so only the taxonomy and
   redirects are synced.
 - The index budget runs only as Edition step 11 (never in the background).

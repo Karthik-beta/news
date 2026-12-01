@@ -216,7 +216,8 @@ impl From<FetchError> for JobFailure {
 /// Looks up a secret by env var name.
 pub type SecretLookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
-/// Runner configuration read from the environment. TODO(#10): read from Standing instead.
+/// Runner configuration. The contact e-mail in Standing goes ahead of this one
+/// ([`Runner::set_contact_email`]).
 #[derive(Clone)]
 pub struct RunnerConfig {
     /// `NEWS_CONTACT_EMAIL`: added to the User-Agent only for sources that require it.
@@ -226,12 +227,14 @@ pub struct RunnerConfig {
 }
 
 impl RunnerConfig {
+    /// Keys from Credential Manager, then the environment ([`news_core::secrets::source_key`]); the
+    /// e-mail from the environment (development; the service has it from Standing).
     pub fn from_env() -> Self {
         Self {
             contact_email: std::env::var("NEWS_CONTACT_EMAIL")
                 .ok()
                 .filter(|v| !v.is_empty()),
-            secret: Arc::new(|name| std::env::var(name).ok().filter(|v| !v.is_empty())),
+            secret: Arc::new(news_core::secrets::source_key),
         }
     }
 }
@@ -264,6 +267,8 @@ pub struct Runner {
     transport: Arc<dyn Transport>,
     clock: Arc<dyn Clock>,
     config: RunnerConfig,
+    /// Standing's `wire.contact_email`, ahead of `config.contact_email` ([`Runner::set_contact_email`]).
+    contact_email: Mutex<Option<String>>,
     /// Per source: its token bucket and its `max_concurrency` slots.
     buckets: Mutex<HashMap<String, TokenBucket>>,
     slots: Mutex<HashMap<String, Arc<Semaphore>>>,
@@ -278,6 +283,7 @@ impl Runner {
             transport,
             clock,
             config,
+            contact_email: Mutex::new(None),
             buckets: Mutex::new(HashMap::new()),
             slots: Mutex::new(HashMap::new()),
             robots: Mutex::new(HashMap::new()),
@@ -300,19 +306,30 @@ impl Runner {
         if !policy.requires_contact_email {
             return Ok(base);
         }
-        match self.config.contact_email.as_deref() {
+        let standing = self.contact_email.lock().ok().and_then(|e| e.clone());
+        match standing.as_deref().or(self.config.contact_email.as_deref()) {
             Some(e) if valid_email(e) => Ok(format!("{base} {e}")),
             Some(_) => Err(FetchError::new(
                 ErrorClass::Bug,
-                "NEWS_CONTACT_EMAIL is not a valid e-mail address",
+                "the contact e-mail (wire.contact_email) is not a valid e-mail address",
             )),
             None => Err(FetchError::new(
                 ErrorClass::Bug,
                 format!(
-                    "{} requires a contact e-mail in the User-Agent: set NEWS_CONTACT_EMAIL",
+                    "{} requires a contact e-mail in the User-Agent: set wire.contact_email in \
+                     Board's Settings",
                     policy.source_id
                 ),
             )),
+        }
+    }
+
+    /// Standing's `wire.contact_email`, read by the caller before a fetch for a source that requires
+    /// one; it goes ahead of `RunnerConfig::contact_email` (the environment), and `None` or empty
+    /// falls back to that.
+    pub fn set_contact_email(&self, email: Option<String>) {
+        if let Ok(mut e) = self.contact_email.lock() {
+            *e = email.filter(|v| !v.trim().is_empty());
         }
     }
 
