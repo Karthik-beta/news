@@ -100,6 +100,9 @@ fn feedback(b: &mut Board, ui: &mut Ui) {
         Some(f) => {
             let c = if f.ok { t.ink_2 } else { t.error };
             ui.label(RichText::new(&f.text).color(c));
+            if !f.ok {
+                copy_button(ui, &f.text);
+            }
             if ui.small_button("Dismiss").clicked() {
                 b.feedback = None;
             }
@@ -142,14 +145,33 @@ fn banner(b: &mut Board, ui: &mut Ui) {
                     .color(t.error),
             );
             ui.label(&reason);
-            if let Some(n) = scm {
+            if let Some(n) = &scm {
                 ui.label(RichText::new(n).color(t.ink_2));
             }
+            let all = match &scm {
+                Some(n) => format!(
+                    "{reason}
+{n}"
+                ),
+                None => reason.clone(),
+            };
+            copy_button(ui, &all);
             if ui.button("Start service").clicked() {
                 b.start_service();
             }
             ui.separator();
         }
+    }
+}
+
+/// "Copy": puts the full text of an error on the clipboard, so it can be pasted into a message.
+fn copy_button(ui: &mut Ui, text: &str) {
+    if ui
+        .small_button("Copy")
+        .on_hover_text("Copy the full text")
+        .clicked()
+    {
+        ui.ctx().copy_text(text.to_owned());
     }
 }
 
@@ -499,15 +521,16 @@ fn problems(b: &mut Board, ui: &mut Ui) {
     }
     for r in refused {
         // A refused control attempt is a security signal: shown, never hidden.
-        ui.label(
-            RichText::new(format!(
-                "{}: {} was refused ({})",
-                local_time(s(r, "at")),
-                s(r, "cmd"),
-                s(r, "refusal")
-            ))
-            .color(tones(ui).error),
+        let line = format!(
+            "{}: {} was refused ({})",
+            local_time(s(r, "at")),
+            s(r, "cmd"),
+            s(r, "refusal")
         );
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(&line).color(tones(ui).error));
+            copy_button(ui, &line);
+        });
     }
 }
 
@@ -519,7 +542,18 @@ fn detail(b: &mut Board, ui: &mut Ui) {
     match b.detail.clone() {
         None => weak(ui, "Loading…"),
         Some(d) => {
-            ui.label(s(&d, "text"));
+            ui.horizontal_wrapped(|ui| {
+                ui.label(s(&d, "text"));
+                // The whole run as JSON: every step's status, summary and error, for a bug report.
+                if ui
+                    .small_button("Copy details")
+                    .on_hover_text("Copy this run's steps and errors")
+                    .clicked()
+                {
+                    ui.ctx()
+                        .copy_text(serde_json::to_string_pretty(&d).unwrap_or_default());
+                }
+            });
             for st in arr(&d["steps"]) {
                 ui.horizontal(|ui| {
                     ui.label(format!("{}. {}", st["seq"], s(st, "title")));
@@ -1073,13 +1107,9 @@ fn docker(b: &mut Board, ui: &mut Ui) {
     }
     let d = b.docker.clone();
     if d["engine"]["reachable"] == false {
-        ui.label(
-            RichText::new(format!(
-                "Docker is not reachable: {}",
-                s(&d["engine"], "reason")
-            ))
-            .color(t.error),
-        );
+        let line = format!("Docker is not reachable: {}", s(&d["engine"], "reason"));
+        ui.label(RichText::new(&line).color(t.error));
+        copy_button(ui, &line);
         return;
     }
     for c in arr(&d["containers"]) {
