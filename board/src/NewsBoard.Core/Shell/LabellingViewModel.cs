@@ -25,7 +25,7 @@ public sealed partial class LabellingViewModel : ObservableObject
 
     private readonly IHotline _hotline;
     private readonly HashSet<string> _skipped = new(StringComparer.Ordinal);
-    private IReadOnlyList<EvalItem> _items = [];
+    private List<EvalItem> _items = [];
     private int _index;
     private int _waiting;
     private bool _sending;

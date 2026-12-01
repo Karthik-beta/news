@@ -399,7 +399,7 @@ public sealed partial class StartRunViewModel : ObservableObject
             ZoneLine = "Times in " + NewsFormat.ZoneLabel(zone);
             var keep = Selected?.Id;
             Selected = null;
-            Select(Rows.FirstOrDefault(r => r.Id == keep) ?? Rows.FirstOrDefault());
+            Select(Rows.FirstOrDefault(r => r.Id == keep) ?? (Rows.Count > 0 ? Rows[0] : null));
         }
         catch (Exception e) when (IsServiceFailure(e))
         {
