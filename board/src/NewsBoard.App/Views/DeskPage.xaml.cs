@@ -146,8 +146,14 @@ public sealed partial class DeskPage
     private void OnRequestChanges(object sender, RoutedEventArgs e) => _ = RequestChangesAsync();
 
     // Reject cannot be undone, so it asks; the safe button is the default and the ink one (design/board.md R13).
+    // The dialog names one gate; the view model sends only if that gate, with the same subject, is still the one shown.
     private async void OnReject(object sender, RoutedEventArgs e)
     {
+        if (ViewModel.Target is not { } asked)
+        {
+            return;
+        }
+
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
@@ -160,7 +166,7 @@ public sealed partial class DeskPage
         };
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
-            await ViewModel.RejectAsync();
+            await ViewModel.RejectAsync(asked);
         }
     }
 
@@ -242,7 +248,6 @@ public sealed partial class DeskPage
         var resources = Application.Current.Resources;
         var wide = root.Size.Width >= WideWindow;
         var gutter = (double)resources[wide ? "NewsLayoutGutterDesktop" : "NewsSpace7"];
-        Sheet.Padding = new Thickness(gutter, Sheet.Padding.Top, gutter, 0);
         SpendColumn.Width = new GridLength(wide ? 280 : 240);
 
         var stacked = IsStacked;
@@ -253,12 +258,15 @@ public sealed partial class DeskPage
         DetailColumn.Width = stacked && !_detailOpen ? none : star;
         BackButton.Visibility = stacked && _detailOpen ? Visibility.Visible : Visibility.Collapsed;
 
-        // A short window (the 720 x 480 minimum) keeps the inbox in view: the band drops its fine print and the Next
-        // line its sentence (its button stays).
-        var fine = root.Size.Height < CompactBelowHeight ? Visibility.Collapsed : Visibility.Visible;
-        ReserveText.Visibility = fine;
-        CostNoteText.Visibility = fine;
-        NextText.Visibility = fine;
+        // A short window (the 720 x 480 minimum) keeps three inbox rows and the actions in view: the band folds into one
+        // spend line (the strip goes; the inbox carries its runs) and the Next line keeps only its buttons.
+        var compact = root.Size.Height < CompactBelowHeight;
+        var full = compact ? Visibility.Collapsed : Visibility.Visible;
+        Band.Visibility = full;
+        CompactBand.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        NextCaption.Visibility = full;
+        NextText.Visibility = full;
+        Sheet.Padding = new Thickness(gutter, compact ? 12 : 20, gutter, 0);
         if (!stacked)
         {
             _detailOpen = false;
@@ -294,84 +302,135 @@ public sealed partial class DeskPage
             }
         }
 
-        // Bars first, then their words on a paper knockout so a label stays readable over a bar.
-        var labels = new List<FrameworkElement>();
+        var spans = new List<MarkSpan>();
         foreach (var mark in strip.Marks)
         {
-            AddMark(canvas, mark, width, labels);
+            var from = Math.Round(mark.From * width);
+            spans.Add(new MarkSpan(mark, from, from + Math.Max(Math.Round((mark.To - mark.From) * width), 2)));
         }
 
-        foreach (var label in labels)
+        foreach (var span in spans)
         {
-            canvas.Children.Add(label);
+            AddMark(canvas, span);
+        }
+
+        foreach (var span in spans)
+        {
+            AddLabel(canvas, span, spans, now, width);
         }
 
         canvas.Children.Add(Box(now, 0, 2, lanes, InkSwatch.Fill));
         canvas.Children.Add(Words("Now", now + 4, lanes, CaptionSwatch, InkSwatch.Fill));
     }
 
-    private void AddMark(Canvas canvas, StripMark mark, double width, List<FrameworkElement> labels)
+    private void AddMark(Canvas canvas, MarkSpan span)
     {
+        var (mark, x, end) = span;
         var laneTop = (int)mark.Lane * LaneHeight;
         var top = laneTop + MarkInset;
         var height = LaneHeight - (2 * MarkInset);
-        var x = Math.Round(mark.From * width);
-        var span = Math.Max(Math.Round((mark.To - mark.From) * width), 2);
-        var shapes = new List<FrameworkElement>();
-        FrameworkElement? label = null;
-        switch (mark.Kind)
+        var middle = laneTop + (LaneHeight / 2);
+        FrameworkElement[] shapes = mark.Kind switch
         {
-            case StripMarkKind.Past:
-                shapes.Add(Box(x, top, span, height, ContextSwatch.Fill));
-                break;
-            case StripMarkKind.Running:
-                shapes.Add(Box(x, top, span, height, InkSwatch.Fill));
-                label = Knockout(Words(mark.Label, 0, 0, LabelSwatch, InkSwatch.Fill), x + span + 2, laneTop);
-                break;
-            case StripMarkKind.Failed:
-                shapes.Add(Box(x, top, Math.Max(span, 3), height, NeutralSwatch.Fill));
-                label = Knockout(Words(mark.Label, 0, 0, StrongSwatch, InkSwatch.Fill), x + Math.Max(span, 3) + 2, laneTop);
-                break;
-            case StripMarkKind.Scheduled:
-                var outline = new Rectangle { Width = 12, Height = height, Stroke = Ink2Swatch.Fill, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 2 } };
-                shapes.Add(Place(outline, x, top));
-                break;
-            case StripMarkKind.Gate:
-                // Crimson's one status job: the gate waiting, a tick when it opened and a dotted line to now.
-                var line = new Line { X1 = x, Y1 = laneTop + (LaneHeight / 2), X2 = x + span, Y2 = laneTop + (LaneHeight / 2), Stroke = BrandSwatch.Fill, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 1, 1.5 } };
-                shapes.Add(line);
-                shapes.Add(Box(x, laneTop + 2, 2, LaneHeight - 4, BrandSwatch.Fill));
-                break;
-            case StripMarkKind.Release:
-            case StripMarkKind.KeyRelease:
-                shapes.Add(Box(x, laneTop + 2, mark.Kind == StripMarkKind.KeyRelease ? 2 : 1, LaneHeight - 4, InkSwatch.Fill));
-                break;
-            default:
-                break;
-        }
+            StripMarkKind.Past => [Box(x, top, end - x, height, ContextSwatch.Fill)],
+            StripMarkKind.Running => [Box(x, top, end - x, height, InkSwatch.Fill)],
+            StripMarkKind.Failed => [Box(x, top, Math.Max(end - x, 3), height, NeutralSwatch.Fill)],
+            StripMarkKind.Scheduled =>
+            [
+                Place(new Rectangle { Width = 12, Height = height, Stroke = Ink2Swatch.Fill, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 2, 2 } }, x, top),
+            ],
 
-        if (label is not null)
-        {
-            shapes.Add(label);
-        }
-
+            // Crimson's one status job: the gate waiting, a tick when it opened and a dotted line to now.
+            StripMarkKind.Gate =>
+            [
+                new Line { X1 = x, Y1 = middle, X2 = end, Y2 = middle, Stroke = BrandSwatch.Fill, StrokeThickness = 2, StrokeDashArray = new DoubleCollection { 1, 1.5 } },
+                Box(x, laneTop + 2, 2, LaneHeight - 4, BrandSwatch.Fill),
+            ],
+            StripMarkKind.KeyRelease => [Box(x, laneTop + 2, 2, LaneHeight - 4, InkSwatch.Fill)],
+            StripMarkKind.Release => [Box(x, laneTop + 2, 1, LaneHeight - 4, InkSwatch.Fill)],
+            _ => [],
+        };
         foreach (var shape in shapes)
         {
-            ToolTipService.SetToolTip(shape, mark.Label);
-            AutomationProperties.SetName(shape, mark.Label);
-            if (mark.RowKey is { } key)
+            Describe(shape, mark);
+            canvas.Children.Add(shape);
+        }
+    }
+
+    // Running and failed runs carry words. A label goes only where it fits whole: inside a running bar (paper on ink,
+    // ending before Now), else beside its mark in free space in the lane, on the mark's side of Now and inside the
+    // strip. A label that fits nowhere is left out: the inbox says it in full. Labels never cover a mark.
+    private void AddLabel(Canvas canvas, MarkSpan span, List<MarkSpan> spans, double now, double width)
+    {
+        var (mark, from, to) = span;
+        if (mark.Kind is not (StripMarkKind.Running or StripMarkKind.Failed))
+        {
+            return;
+        }
+
+        var words = Words(mark.Label, 0, 0, mark.Kind == StripMarkKind.Failed ? StrongSwatch : LabelSwatch, InkSwatch.Fill);
+        words.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = words.DesiredSize;
+        double? at = null;
+        if (mark.Kind == StripMarkKind.Running && Math.Min(to, now) - from >= size.Width + 8)
+        {
+            at = Math.Min(to, now) - size.Width - 4;
+            words.Foreground = PaperSwatch.Fill;
+        }
+        else
+        {
+            var left = 0.0;
+            var right = width;
+            foreach (var other in spans)
             {
-                shape.Tapped += (_, _) => ViewModel.SelectKey(key);
+                if (ReferenceEquals(other, span) || other.Mark.Lane != mark.Lane)
+                {
+                    continue;
+                }
+
+                if (other.To <= from)
+                {
+                    left = Math.Max(left, other.To);
+                }
+                else if (other.From >= to)
+                {
+                    right = Math.Min(right, other.From);
+                }
             }
 
-            if (ReferenceEquals(shape, label))
+            if (to <= now)
             {
-                labels.Add(shape);
+                right = Math.Min(right, now);
             }
             else
             {
-                canvas.Children.Add(shape);
+                left = Math.Max(left, now + 2);
             }
+
+            if (to + 4 + size.Width + 2 <= right)
+            {
+                at = to + 4;
+            }
+            else if (from - 4 - size.Width - 2 >= left)
+            {
+                at = from - 4 - size.Width;
+            }
+        }
+
+        if (at is { } x)
+        {
+            Describe(words, mark);
+            canvas.Children.Add(Place(words, x, ((int)mark.Lane * LaneHeight) + ((LaneHeight - size.Height) / 2)));
+        }
+    }
+
+    private void Describe(FrameworkElement element, StripMark mark)
+    {
+        ToolTipService.SetToolTip(element, mark.Label);
+        AutomationProperties.SetName(element, mark.Label);
+        if (mark.RowKey is { } key)
+        {
+            element.Tapped += (_, _) => ViewModel.SelectKey(key);
         }
     }
 
@@ -383,9 +442,6 @@ public sealed partial class DeskPage
     private static TextBlock Words(string text, double x, double y, TextBlock look, Brush brush) =>
         Place(new TextBlock { Text = text, Style = look.Style, Foreground = brush, TextWrapping = TextWrapping.NoWrap }, x, y);
 
-    private Border Knockout(TextBlock words, double x, double y) =>
-        Place(new Border { Background = PaperSwatch.Fill, Padding = new Thickness(2, 0, 2, 0), Height = LaneHeight, Child = words }, x, y);
-
     private static T Place<T>(T element, double x, double y)
         where T : UIElement
     {
@@ -393,4 +449,30 @@ public sealed partial class DeskPage
         Canvas.SetTop(element, y);
         return element;
     }
+
+    /// <summary>How many inbox rows are wholly in view (the screenshot harness checks the minimum window shows three).</summary>
+    internal int RowsInView()
+    {
+        if (Inbox.Visibility != Visibility.Visible || Inbox.ItemsPanelRoot is not { } panel || Inbox.ActualHeight <= 0)
+        {
+            return 0;
+        }
+
+        var count = 0;
+        foreach (var child in panel.Children)
+        {
+            if (child is ListViewItem { Visibility: Visibility.Visible } item && item.ActualHeight > 0)
+            {
+                var box = item.TransformToVisual(Inbox).TransformBounds(new Rect(0, 0, item.ActualWidth, item.ActualHeight));
+                if (box.Top >= -0.5 && box.Bottom <= Inbox.ActualHeight + 0.5)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return count;
+    }
+
+    private sealed record MarkSpan(StripMark Mark, double From, double To);
 }

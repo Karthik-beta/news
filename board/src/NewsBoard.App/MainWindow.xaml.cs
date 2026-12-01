@@ -40,7 +40,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
-        FixtureBar.IsOpen = options.IsFixture;
+        FixtureWords.Visibility = options.IsFixture ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var screen in Screens.All)
         {
@@ -172,6 +172,14 @@ public sealed partial class MainWindow : Window
         {
             Go(screen);
         }
+    }
+
+    // The banner's one button: the state and its reason, as text to paste into a note or an issue.
+    private void OnCopyBanner(object sender, RoutedEventArgs e)
+    {
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(Shell.BannerTitle + ". " + Shell.BannerMessage);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
     }
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)

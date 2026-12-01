@@ -15,7 +15,7 @@ NewsBoard.exe --pipe news-hotline-test-<id>        # the Fixture build only
 | Scenario | What Board sees |
 | --- | --- |
 | `needs-you` (default) | The fixtures' afternoon: a stalled Edition, a Frontpage gate with a preview, two queued runs. Each `subscribe` replays `fixtures/events.json` (one event every 200 ms). |
-| `quiet` | Idle `status`, empty Lineup, sources, usage, Huddle, eval and credential lists, no new log lines; no events. |
+| `quiet` | Idle `status`; empty Lineup, sources, usage, Huddle and eval lists; every credential set (`all_set`), so nothing needs Karthik; no new log lines; no events. |
 | `failures` | Each command answers its first handler error fixture (conflict, not_found, precondition, gated, validation_failed …) where it has one; no events. |
 | `service-down` | `service.ping` says `waiting_for_database`; every other command gets the real loop's `upstream_unavailable`. |
 

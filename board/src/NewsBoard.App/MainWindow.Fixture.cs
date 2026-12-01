@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using NewsBoard.Core.Shell;
+using NewsBoard.Desktop.Views;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -44,6 +45,11 @@ public sealed partial class MainWindow
             Root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
             await NextFrameAsync();
             await NextFrameAsync();
+
+            if (ContentFrame.Content is DeskPage desk)
+            {
+                await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
+            }
 
             var bitmap = new RenderTargetBitmap();
             await bitmap.RenderAsync(Root);

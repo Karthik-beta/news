@@ -36,7 +36,7 @@ public sealed partial class DeskViewModel : ObservableObject
     private TimeZoneInfo _zone = TimeZoneInfo.Local;
     private string? _nextKey;
     private string? _problem;
-    private bool _refreshing;
+    private Task? _refresh;
     private bool _busy;
 
     /// <summary>A Desk that reads through <paramref name="hotline"/>; its gate controls obey <paramref name="guard"/>.</summary>
@@ -62,6 +62,7 @@ public sealed partial class DeskViewModel : ObservableObject
         ReserveLine = "";
         CostLine = "";
         CostNote = "";
+        SpendSummary = "";
         DetailHeading = "";
         DetailMeta = "";
         DetailBody = "";
@@ -138,6 +139,14 @@ public sealed partial class DeskViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasReserve { get; private set; }
 
+    /// <summary>A cap is set and the figure known: the meter shows (an empty meter would read as 0%).</summary>
+    [ObservableProperty]
+    public partial bool HasMeter { get; private set; }
+
+    /// <summary>The band in one line, for a short window: <c>AI tokens today 1,840,000, no daily cap</c>.</summary>
+    [ObservableProperty]
+    public partial string SpendSummary { get; private set; }
+
     /// <summary>The selected row, or null.</summary>
     [ObservableProperty]
     public partial InboxRow? Selected { get; private set; }
@@ -208,17 +217,27 @@ public sealed partial class DeskViewModel : ObservableObject
     /// <summary>The dialog's question for Reject.</summary>
     public string RejectQuestion => Selected?.Source is GateSnapshot g ? "Reject " + Preset(g.Preset).Name + " " + g.Run + " at gate " + g.Gate + "?" : "";
 
-    /// <summary>Reads the status board and what the Desk adds to it. Never throws for a service problem.</summary>
-    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    /// <summary>The selected gate as the controls show it: what a dialog captures and re-checks before it sends.</summary>
+    public GateTarget? Target => Selected?.Source is GateSnapshot g ? new GateTarget(Selected.Key, g.Sha) : null;
+
+    /// <summary>
+    /// Reads the status board and what the Desk adds to it. Never throws for a service problem. A refresh already in
+    /// flight is joined, not doubled.
+    /// </summary>
+    public Task RefreshAsync(CancellationToken cancellationToken = default)
     {
-        if (_refreshing)
+        if (_refresh is { IsCompleted: false } running)
         {
-            return;
+            return running;
         }
 
-        _refreshing = true;
+        _refresh = ReadAllAsync(cancellationToken);
+        return _refresh;
+    }
+
+    private async Task ReadAllAsync(CancellationToken cancellationToken)
+    {
         _problem = null;
-        try
         {
             if (_presets.Count == 0)
             {
@@ -246,10 +265,17 @@ public sealed partial class DeskViewModel : ObservableObject
             var cost = await ReadAsync(UsageCommand, UsageArgs, DeskData.Cost, cancellationToken);
             Apply(status, recent, credentials, cost);
         }
-        finally
+    }
+
+    // After an answer: wait out a poll already in flight (it may predate the answer), then read again.
+    private async Task RefreshAfterAnswerAsync()
+    {
+        if (_refresh is { IsCompleted: false } running)
         {
-            _refreshing = false;
+            await running;
         }
+
+        await RefreshAsync();
     }
 
     /// <summary>Selects <paramref name="row"/> (headings are not selectable). A different subject disarms the gate controls.</summary>
@@ -341,7 +367,9 @@ public sealed partial class DeskViewModel : ObservableObject
     }
 
     /// <summary>Rejects the shown gate. The view asks first (a dialog whose default button is the safe one).</summary>
-    public Task RejectAsync() => DecideAsync(RejectCommand);
+    /// <param name="target">The gate the dialog named (<see cref="Target"/> when it opened). Nothing is sent unless it
+    /// is still the selected gate with the same subject.</param>
+    public Task RejectAsync(GateTarget target) => DecideAsync(RejectCommand, target);
 
     internal static string WaitingKey(WaitingRun wait) =>
         wait.Gate is { } g ? "gate:" + wait.ShortId + ":" + g.Gate + ":" + NewsFormat.Whole(g.Round) : wait.Kind + ":" + wait.ShortId;
@@ -515,11 +543,13 @@ public sealed partial class DeskViewModel : ObservableObject
         MeterFraction = 0;
         ReserveFraction = 0;
         HasReserve = false;
+        HasMeter = false;
         if (!spend.Known || spend.Tokens is not { } tokens)
         {
             TokensFigure = "Not known";
             SpendLine = "Token use could not be read.";
             ReserveLine = "";
+            SpendSummary = "AI tokens today: not known";
         }
         else
         {
@@ -527,6 +557,8 @@ public sealed partial class DeskViewModel : ObservableObject
             if (spend.Cap is { } cap && cap > 0)
             {
                 SpendLine = "of " + NewsFormat.Whole(cap) + " cap, " + NewsFormat.Percent((decimal)tokens * 100 / cap, 1) + " used";
+                SpendSummary = "AI tokens today " + TokensFigure + " " + SpendLine;
+                HasMeter = true;
                 MeterFraction = Math.Min(1, (double)tokens / cap);
                 if (spend.Reserve is { } reserve && reserve > 0 && reserve < cap)
                 {
@@ -537,6 +569,7 @@ public sealed partial class DeskViewModel : ObservableObject
             else
             {
                 SpendLine = "No daily cap is set";
+                SpendSummary = "AI tokens today " + TokensFigure + ", no daily cap";
             }
 
             ReserveLine = (spend.Reserve is { } kept && kept > 0 ? "The last " + NewsFormat.Whole(kept) + " are kept for gates. " : "")
@@ -631,10 +664,20 @@ public sealed partial class DeskViewModel : ObservableObject
         return new DetailText(a.Name + " " + a.ShortId, meta, "", reason);
     }
 
-    private async Task DecideAsync(string command)
+    // One answer, sent once. From the send until the refresh after it and the move to the next gate have finished,
+    // the controls stay busy and the guard held, so a key pressed meanwhile cannot answer the decided gate again.
+    private async Task DecideAsync(string command, GateTarget? target = null)
     {
         if (!CanDecide || Selected?.Source is not GateSnapshot gate)
         {
+            return;
+        }
+
+        if (target is not null && target != Target)
+        {
+            // A dialog asked about another gate, or another version of this one: send nothing.
+            DecisionAnswer = "The gate changed while you were deciding. Nothing was sent; look again.";
+            DecisionIsRefusal = true;
             return;
         }
 
@@ -643,43 +686,53 @@ public sealed partial class DeskViewModel : ObservableObject
         try
         {
             var reply = await _hotline.RequestAsync(command, AnswerArgs(gate, Note));
+            _guard.Disarm();
             if (reply.Error is { } error)
             {
-                DecisionAnswer = error.Text ?? error.Message;
-                DecisionIsRefusal = true;
+                ShowAnswer(gate, error.Text ?? error.Message, refusal: true);
                 return;
             }
 
             var text = DeskData.Text(reply.Data, "text");
             if (command == ApproveCommand)
             {
-                // The button has moved on to the next gate, so the answer goes to the answer line.
+                // The button moves on to the next gate, so the answer goes to the answer line.
                 Answer(text, refusal: false);
                 Note = "";
-                _busy = false;
-                await RefreshAsync();
+                await RefreshAfterAnswerAsync();
                 MoveToNextGate(gate);
             }
             else
             {
-                DecisionAnswer = text;
-                DecisionIsRefusal = false;
-                _busy = false;
-                await RefreshAsync();
+                ShowAnswer(gate, text, refusal: false);
+                await RefreshAfterAnswerAsync();
             }
         }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or KeyNotFoundException
             or InvalidOperationException or UnauthorizedAccessException)
         {
             // Nothing is retried: an H-tier command is never sent twice.
-            DecisionAnswer = "Board could not send the answer: " + e.Message;
-            DecisionIsRefusal = true;
+            ShowAnswer(gate, "Board could not send the answer: " + e.Message, refusal: true);
         }
         finally
         {
             _busy = false;
             _guard.Disarm();
             OnPropertyChanged(nameof(CanDecide));
+        }
+    }
+
+    // An answer stays under the controls only while they still show the gate it answers; otherwise the answer line.
+    private void ShowAnswer(GateSnapshot gate, string text, bool refusal)
+    {
+        if (Equals(Selected?.Source, gate))
+        {
+            DecisionAnswer = text;
+            DecisionIsRefusal = refusal;
+        }
+        else
+        {
+            Answer(text, refusal);
         }
     }
 
@@ -726,3 +779,8 @@ public sealed partial class DeskViewModel : ObservableObject
 
     private sealed record DetailText(string Heading, string Meta, string Body, string Reason);
 }
+
+/// <summary>A gate as the controls showed it: its row and the hash of its subject. A dialog re-checks it before sending.</summary>
+/// <param name="Key">The inbox row's key (run, gate and round).</param>
+/// <param name="Sha">The subject hash shown.</param>
+public sealed record GateTarget(string Key, string Sha);

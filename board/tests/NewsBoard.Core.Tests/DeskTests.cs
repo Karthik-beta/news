@@ -195,6 +195,69 @@ public sealed class DeskTests
     }
 
     [Fact]
+    public async Task AKeyPressedWhileTheRefreshAfterAnAnswerRunsSendsNothing()
+    {
+        var hotline = new Scripted();
+        var desk = Desk(hotline, Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        var hold = new TaskCompletionSource();
+        hotline.Hold = hold;
+
+        var first = desk.ApproveAsync();
+        Assert.False(desk.CanDecide);
+        await desk.ApproveAsync();
+        desk.Note = "again";
+        Assert.False(await desk.RequestChangesAsync());
+        hotline.Hold = null;
+        hold.SetResult();
+        await first;
+
+        Assert.Single(hotline.Sent, s => s.Command.StartsWith("gate.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnAnswerSentDuringAPollWaitsForItAndStaysBusy()
+    {
+        var hotline = new Scripted();
+        var desk = Desk(hotline, Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        var hold = new TaskCompletionSource();
+        hotline.Hold = hold;
+
+        var poll = desk.RefreshAsync(TestContext.Current.CancellationToken);
+        var first = desk.ApproveAsync();
+        await desk.ApproveAsync();
+        hotline.Hold = null;
+        hold.SetResult();
+        await poll;
+        await first;
+
+        Assert.Single(hotline.Sent, s => s.Command == "gate.approve");
+        Assert.Equal(3, hotline.Sent.Count(s => s.Command == "status"));
+    }
+
+    [Fact]
+    public async Task RejectSendsOnlyForTheGateTheDialogNamed()
+    {
+        var hotline = new Scripted();
+        var desk = Desk(hotline, Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        var asked = desk.Target!;
+
+        // While the dialog is open, a poll brings a new version of the subject.
+        hotline.Change("status", data => data["waiting"]![0]!["gate"]!["preview"]!["version"] = 15);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await desk.RejectAsync(asked);
+
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "gate.reject");
+        Assert.True(desk.DecisionIsRefusal);
+        Assert.StartsWith("The gate changed while you were deciding.", desk.DecisionAnswer, StringComparison.Ordinal);
+
+        await desk.RejectAsync(desk.Target!);
+        Assert.Single(hotline.Sent, s => s.Command == "gate.reject");
+    }
+
+    [Fact]
     public async Task NothingIsSentWhileTheGuardHolds()
     {
         var hotline = new Scripted();
@@ -206,7 +269,7 @@ public sealed class DeskTests
         await desk.ApproveAsync();
         desk.Note = "x";
         Assert.False(await desk.RequestChangesAsync());
-        await desk.RejectAsync();
+        await desk.RejectAsync(desk.Target!);
         Assert.DoesNotContain(hotline.Sent, s => s.Command.StartsWith("gate.", StringComparison.Ordinal));
     }
 
@@ -297,6 +360,9 @@ public sealed class DeskTests
 
         public List<(string Command, string Args)> Sent { get; } = [];
 
+        /// <summary>While set, a status read waits for it (a slow refresh).</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
         public void Change(string command, Action<JsonNode> change) => _changes[command] = change;
 
         public void Reply(string command, string caseName) => _cases[command] = caseName;
@@ -304,6 +370,10 @@ public sealed class DeskTests
         public async Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
         {
             Sent.Add((command, Encoding.UTF8.GetString(args.Span)));
+            if (command == "status" && Hold is { } hold)
+            {
+                await hold.Task;
+            }
             if (_cases.TryGetValue(command, out var name) || command.StartsWith("gate.", StringComparison.Ordinal))
             {
                 return FromFile(command, name);

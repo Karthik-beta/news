@@ -39,8 +39,10 @@
       <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.DateLine, Mode=OneWay}" />
     </StackPanel>
 
-    <!-- Today band: the time strip and spend side by side, a hairline under them. -->
+    <!-- Today band: the time strip and spend side by side, a hairline under them. In a short window (below 640 epx
+         high, DeskPage.xaml.cs) it folds into the one line after it so the inbox keeps three rows in view. -->
     <Grid
+      x:Name="Band"
       Grid.Row="1"
       Margin="0,12,0,0"
       Padding="0,0,0,12"
@@ -79,7 +81,8 @@
           Height="6"
           Margin="0,4,0,4"
           AutomationProperties.Name="{x:Bind ViewModel.SpendLine, Mode=OneWay}"
-          Background="{ThemeResource NewsRuleBrush}">
+          Background="{ThemeResource NewsRuleBrush}"
+          Visibility="{x:Bind ViewModel.HasMeter, Mode=OneWay}">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="{x:Bind views:BindFunctions.Star(ViewModel.MeterFraction), Mode=OneWay}" />
@@ -105,6 +108,20 @@
         <TextBlock x:Name="CostNoteText" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.CostNote, Mode=OneWay}" TextWrapping="Wrap" />
       </StackPanel>
     </Grid>
+    <Border
+      x:Name="CompactBand"
+      Grid.Row="1"
+      Margin="0,8,0,0"
+      Padding="0,0,0,8"
+      BorderBrush="{ThemeResource NewsRuleBrush}"
+      BorderThickness="0,0,0,1"
+      Visibility="Collapsed">
+      <TextBlock
+        Foreground="{ThemeResource NewsInk2Brush}"
+        Style="{StaticResource NewsLabelTextStyle}"
+        Text="{x:Bind ViewModel.SpendSummary, Mode=OneWay}"
+        TextTrimming="CharacterEllipsis" />
+    </Border>
 
     <!-- Inbox (left) and detail (right), a hairline between. Below 960 epx they stack (DeskPage.xaml.cs). -->
     <Grid Grid.Row="2">
@@ -119,8 +136,8 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel Padding="0,12,16,8" Spacing="4">
-          <TextBlock Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Next" />
+        <StackPanel Padding="0,12,16,8" Spacing="4" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
+          <TextBlock x:Name="NextCaption" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Next" />
           <TextBlock
             x:Name="NextText"
             MaxLines="2"
@@ -274,6 +291,22 @@
             <Button Grid.Column="1" VerticalAlignment="Top" Click="OnCopyReason" Content="Copy" />
           </Grid>
 
+          <TextBlock
+            Style="{StaticResource NewsReadingTextStyle}"
+            Text="{x:Bind ViewModel.DetailBody, Mode=OneWay}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.DetailBody), Mode=OneWay}" />
+
+          <!-- Everything the hash covers, so nothing hashed is hidden (ADR 0019 section 6.4). -->
+          <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
+            <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
+            <TextBlock
+              IsTextSelectionEnabled="True"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Text="{x:Bind ViewModel.SubjectText, Mode=OneWay}"
+              TextWrapping="Wrap" />
+          </StackPanel>
+
           <!-- The decision block. High-tier controls: never default, never first focus, held for 1 s (HTierGuard). -->
           <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
             <TextBlock
@@ -340,22 +373,6 @@
                 Visibility="{x:Bind ViewModel.DecisionIsRefusal, Mode=OneWay}" />
             </Grid>
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.GateCountLine, Mode=OneWay}" />
-          </StackPanel>
-
-          <TextBlock
-            Style="{StaticResource NewsReadingTextStyle}"
-            Text="{x:Bind ViewModel.DetailBody, Mode=OneWay}"
-            TextWrapping="Wrap"
-            Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.DetailBody), Mode=OneWay}" />
-
-          <!-- Everything the hash covers, so nothing hashed is hidden (ADR 0019 section 6.4). -->
-          <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
-            <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
-            <TextBlock
-              IsTextSelectionEnabled="True"
-              Style="{StaticResource CaptionTextBlockStyle}"
-              Text="{x:Bind ViewModel.SubjectText, Mode=OneWay}"
-              TextWrapping="Wrap" />
           </StackPanel>
 
           <Button Click="OnOpenCredentials" Content="Open its row in Credentials" Visibility="{x:Bind ViewModel.IsCredentialDetail, Mode=OneWay}" />

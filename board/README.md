@@ -60,7 +60,7 @@ styles. Refer to its keys (`NewsPaperBrush`, `NewsLabelTextStyle`, `NewsBoardPan
 | Argument | Configurations | Does |
 |---|---|---|
 | `--self-test` | all | Renders the Desk from built-in data (`BuiltInFixture`), opens **no** pipe, prints `self-test first-frame-ms <n> desk ok` and exits 0. Exit 1 on a start-up failure (with a crash report), 2 if the Desk did not render |
-| `--pipe news-hotline-test-<id>` | `Fixture` only | Talks to the fake Bureau on that pipe, skips the server check and shows "Fixture data: not connected to the Bureau". Any other name is refused. Release has no such code: its pipe is the constant `news-hotline` |
+| `--pipe news-hotline-test-<id>` | `Fixture` only | Talks to the fake Bureau on that pipe, skips the server check and puts "Fixture data, not the Bureau:" before the title-bar status (design/board.md D9). Any other name is refused. Release has no such code: its pipe is the constant `news-hotline` |
 | `--theme light\|dark`, `--size <w>x<h>`, `--screenshot <png>` | `Fixture` only | The screenshot harness (`tools/screens.ps1`): fixed theme and window size; once the Desk has loaded, prints `desk-switch-ms <n>` (a warm switch to the Desk), writes the window as a PNG and exits 0 (3 on a failure) |
 
 Anything else on the command line is ignored. A second launch hands its activation to the first instance, which

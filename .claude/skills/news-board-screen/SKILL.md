@@ -47,6 +47,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 
 - Colours, faces, sizes, radii, rules: keys from `Themes/NewsTokens.g.xaml` (`NewsInkBrush`, `NewsLabelTextStyle`, `NewsBorderSection`, `NewsBoardRowDouble`…), `{ThemeResource}` for brushes. Never `#RRGGBB`, `Colors.`, `Color.FromArgb`, `FontSize=`, `FontFamily=` or `FontWeight=` (bold is `BodyStrongTextBlockStyle`, Fira Sans 600).
 - Shared hand-written styles go in `Themes/NewsStyles.xaml`, referring to token keys with `{ThemeResource}` only.
+- Drawn words never cover a mark and never clip: place a label only where it fits whole (inside its bar, or in free space beside it on its side of Now), else leave it out (`DeskPage.AddLabel`).
 - Shapes drawn in code take their brushes and styles from hidden swatches in the page XAML (`Fill="{ThemeResource …}"`, read as `InkSwatch.Fill`) and redraw on `ActualThemeChanged`. Never cast `Application.Current.Resources[key]` to `Brush`: under Native AOT the lookup returns an untyped object and the cast throws (the Desk's first AOT self-test did).
 - Crimson (`NewsBrandBrush`) has one status job: marking what needs Karthik (the Needs you rule, a waiting gate on the strip). Never for failures, counts, headings, buttons or answers.
 - Rules and spacing, no boxes, no shadows, radius 0 on content. Rows are `board.row-dense` (32) or `board.row-double` (56), fixed, with a hairline under each; selected is wash plus a 2 epx ink rule at the left.
@@ -54,7 +55,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 ## Keyboard and accessibility
 
 - Every list is one `ListView` (virtualizing), empty `ItemContainerTransitions`, fixed row height. Headings inside a list are disabled containers (`ContainerContentChanging`) so focus and J/K skip them.
-- Single-letter keys act only when focus is not in a text field and no Ctrl or Alt is down (`DeskPage.OnPreviewKeyDown`). Put the key hint in the button as a chip (`NewsKeyChipStyle`) and set `AutomationProperties.AcceleratorKey`.
+- Single-letter keys act only when focus is not in a text field and no Ctrl or Alt is down (`DeskPage.OnDeskKeyDown`, wired to the page's `PreviewKeyDown`; do not name a handler `OnPreviewKeyDown`, which is a `Control` override). Put the key hint in the button as a chip (`NewsKeyChipStyle`) and set `AutomationProperties.AcceleratorKey`.
 - Names: every icon-free control already has words; give rows `AutomationProperties.Name` (a `Spoken` property) and override `ToString`; give drawn areas (the strip) a name that says the content in words.
 - Answers: `AutomationProperties.LiveSetting="Polite"` and raise `LiveRegionChanged` from code when the text changes. Headings get `AutomationProperties.HeadingLevel`.
 - Focus starts on the list, never on a high-tier control. Below 960 epx two-pane screens stack and drill in, with "Back to …" and Esc.
@@ -64,9 +65,12 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 - Controls for H commands (Approve, Request changes, Reject, Start, Cancel, Pause, Resume, Save, credential set, delete and test) bind `IsEnabled` to a view-model `Can…` that includes `Guard.IsArmed`, nothing in flight, and a valid subject.
 - Never the default button, never first focus, never triggered by Enter from another control.
 - Call `Guard.Disarm()` whenever the subject behind the controls changes (another row, a new snapshot), and after every answer. A refresh that brings the same subject must not disarm (compare snapshots by hash).
+- **Stay busy and disarmed through the refresh after an answer.** From the send until the refresh after the reply and any move to the next item have finished, `Can…` stays false. A poll already in flight is awaited, then the screen reads again; never skip the refresh because one is running (`DeskViewModel.DecideAsync`, `RefreshAfterAnswerAsync`). Otherwise a key pressed during the refresh answers the decided subject twice. Test it with a read that blocks.
+- An answer is shown under the controls only while they still show the subject it answers; otherwise it goes to the answer line.
 - Approvals send `subject_sha` computed by `GateHash` from the received bytes, never the service's own `subject_sha`. Send each H command once; never retry.
 - Args: omit optional fields that are unset; never send null (the fake Bureau matches fixtures exactly).
 - Anything that cannot be undone asks in a `ContentDialog` (`DefaultContentDialogStyle`) whose default and Close button is the safe one. Approve and Request changes need no dialog.
+- **A dialog re-checks its target.** Capture the subject when the dialog opens (`DeskViewModel.Target`: row key and hash) and pass it to the action; the view model sends nothing unless the same subject is still selected (`RejectAsync(GateTarget)`). A poll can replace the selection while the dialog is open.
 - Answers show under their control in words; a refusal is bold ink with Copy, never crimson. When the control has gone (approve-and-next), the answer goes to the answer line.
 
 ## Fixtures and scenarios
@@ -81,6 +85,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 - `board/tools/screens.ps1` (run by CI's Board (Windows) job) starts the fake per scenario and runs the Fixture `NewsBoard.exe --pipe news-hotline-test-<id> --theme light|dark --size WxH --screenshot <png>`, at 1280×800 and 720×480. The PNGs and `perf.json` are the `board-screens` artifact of the run.
 - To screenshot a screen other than the Desk, extend `MainWindow.CaptureAsync` and `screens.ps1` with a `--screen <slug>` rather than copying them.
 - Budget: a warm screen switch under 100 ms (CI fails at 200). Pages are cached (`NavigationCacheMode="Required"`), navigation has no transitions, and refreshes never rebuild a list.
+- The harness prints `desk-rows-in-view`; at 720×480 a loaded Desk must show at least three whole rows, or the job fails. A new screen with a list gets the same check. Below 640 epx of height, fold bands and fine print away rather than squeezing the list.
 - Look at your screenshots in the artifact before asking for review: both themes, both sizes, every scenario.
 
 ## Review checklist
@@ -90,7 +95,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 3. Every number and time through `NewsFormat`, in the service's zone; text from the service shown verbatim.
 4. No literal colour, font, size or weight; crimson only for Needs you.
 5. AOT: exposed types listed, no `init` on x:DataType types, no reflection; `--self-test` still passes.
-6. H-tier: guard, no default, no first focus, hash from received bytes, one send, dialog for the irreversible.
+6. H-tier: guard, no default, no first focus, hash from received bytes, one send, busy and disarmed through the refresh after it, dialog for the irreversible that re-checks its captured target.
 7. Keyboard map keys work and skip text fields; names, live regions, heading levels set.
 8. Fixtures cover every state the screen shows; the screenshots in all scenarios, themes and sizes look right.
 9. CI green: Board (Linux), Board (Windows) with screenshots, and the `Board` gate.
