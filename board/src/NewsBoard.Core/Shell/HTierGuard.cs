@@ -13,15 +13,20 @@ public sealed partial class HTierGuard : ObservableObject, IDisposable
     /// <summary>How long controls stay disabled after a disarm.</summary>
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(1);
 
-    private readonly ITimer _timer;
+    private readonly TimeProvider _time;
     private readonly SynchronizationContext? _context;
+    private ITimer? _timer;
+
+    // Bumped by every Disarm on the UI thread. Each hold's timer carries its own number, so a hold that has already
+    // fired, or whose arm is still queued on the UI thread, cannot arm the controls after a later disarm.
+    private int _generation;
 
     /// <summary>Starts disarmed: a screen that has just appeared holds its controls for one second.</summary>
     public HTierGuard(TimeProvider time)
     {
         // Property changes must reach XAML on the UI thread that created the guard.
         _context = SynchronizationContext.Current;
-        _timer = time.CreateTimer(_ => Post(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _time = time;
         Disarm();
     }
 
@@ -33,25 +38,35 @@ public sealed partial class HTierGuard : ObservableObject, IDisposable
     public void Disarm()
     {
         IsArmed = false;
-        _timer.Change(Hold, Timeout.InfiniteTimeSpan);
+        var generation = ++_generation;
+        _timer?.Dispose();
+        _timer = _time.CreateTimer(_ => Post(generation), null, Hold, Timeout.InfiniteTimeSpan);
     }
 
     /// <inheritdoc/>
     public void Dispose()
     {
-        _timer.Dispose();
+        _timer?.Dispose();
         GC.SuppressFinalize(this);
     }
 
-    private void Post()
+    private void Post(int generation)
     {
         if (_context is null)
         {
-            IsArmed = true;
+            Arm(generation);
         }
         else
         {
-            _context.Post(_ => IsArmed = true, null);
+            _context.Post(_ => Arm(generation), null);
+        }
+    }
+
+    private void Arm(int generation)
+    {
+        if (generation == _generation)
+        {
+            IsArmed = true;
         }
     }
 }

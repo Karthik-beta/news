@@ -3,8 +3,8 @@ using System.Text.Json.Serialization;
 namespace NewsBoard.Core.Hotline;
 
 // TODO(ContractGen, ADR 0019 section 8): these hand-written types cover only the commands the shell uses. They are
-// replaced by a generated contracts project, generated from contracts/hotline/ by board/tools/ContractGen, once the contract
-// freeze (#147) has merged; screens should not add more here.
+// replaced by a generated contracts project, generated from the frozen contracts/hotline/ (#147) by board/tools/ContractGen;
+// screens should not add more here. Until then HotlineTests checks PingData against the service.ping fixture.
 
 /// <summary><c>service.ping</c> output (contracts/hotline/commands/service.ping.schema.json).</summary>
 public sealed record PingData(

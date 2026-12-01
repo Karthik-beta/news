@@ -14,6 +14,7 @@ CommunityToolkit.Mvvm. Decisions: [ADR 0019](../docs/adr/0019-board-reimagined.m
 | `src/NewsBoard.Core/` | No WinUI, no Win32: view models (`Shell/`), `NewsFormat`, `GateHash` and `CanonicalJson`, `Redact`, the Hotline frame codec and client (`Hotline/`) | Linux, Windows |
 | `src/NewsBoard.Platform/` | The only Win32 code: the verified Hotline pipe (ADR 6.3) and the package check | Windows |
 | `tests/NewsBoard.Core.Tests/` | xUnit v3: approval-hash goldens, frame bytes, formatting, links, the high-tier guard, redaction, the shell view model | Linux, Windows |
+| `tests/NewsBoard.Windows.Tests/` | xUnit v3: `NewsBoard.Platform` on Windows, starting with the Hotline server check (ADR 6.3) against a `news-hotline-test-*` pipe the test serves | Windows |
 | `Directory.Build.props`, `Directory.Packages.props`, `global.json`, `nuget.config`, `.editorconfig` | Warnings as errors, `AnalysisLevel latest-all`, NuGet audit, central versions, SDK 11.0.100, nuget.org only | |
 | `*/packages.lock.json` | Locked restore; CI restores with `--locked-mode` | |
 | `licences.json` | The licence allow-list CI enforces | |
@@ -71,8 +72,8 @@ In `.github/workflows/ci.yml`, gated on the `board` area; the required check is 
 
 - **Board (Linux):** locked restore, `dotnet format --verify-no-changes`, build of `Board.Linux.slnf` with warnings
   as errors, tests, vulnerable packages, licences (`nuget-license` against `licences.json`).
-- **Board (Windows):** locked restore, Release build of the whole solution, tests, the `Fixture` configuration
-  build, the Native AOT publish, then a launch of the unpackaged Release `NewsBoard.exe --self-test`; the first-frame
+- **Board (Windows):** locked restore, Release build of the whole solution, tests (with `NewsBoard.Windows.Tests`),
+  the `Fixture` configuration build and a check that a `Fixture` publish is refused, the Native AOT publish, then a launch of the unpackaged Release `NewsBoard.exe --self-test`; the first-frame
   time goes to the job summary. The step also fails if the Release exe contains the fixture pipe prefix.
 
 To update a package, change `Directory.Packages.props`; the lock files must be regenerated in CI (there is no SDK

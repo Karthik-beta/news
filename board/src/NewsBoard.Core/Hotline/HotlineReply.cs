@@ -6,8 +6,8 @@ namespace NewsBoard.Core.Hotline;
 public sealed record HotlineError(string Code, string Message, bool Retryable, string? Text, JsonElement? Details);
 
 /// <summary>
-/// One reply. <see cref="Body"/> keeps the received bytes, so a gate's subject is hashed from what was received
-/// and never from a re-serialised copy.
+/// One reply. <see cref="Body"/> keeps the received bytes, so a gate's subject is canonicalised from exactly what
+/// was received: <see cref="CanonicalJson"/> parses it and writes it again by serde_json's rules (ADR 0019 section 8).
 /// </summary>
 public sealed class HotlineReply
 {

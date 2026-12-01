@@ -34,9 +34,14 @@ public partial class App : Application
 #pragma warning disable CA2000 // The Hotline client and the shell live as long as the process.
         try
         {
-            IHotline hotline = _options.SelfTest
-                ? new BuiltInFixture()
-                : new HotlineClient(ct => HotlinePipe.ConnectAsync(_options.PipeName, verifyServer: !_options.IsFixture, ct));
+#if FIXTURE
+            Func<CancellationToken, Task<Stream>> connect = _options.IsFixture
+                ? ct => HotlinePipe.ConnectUncheckedAsync(_options.PipeName, ct)
+                : ct => HotlinePipe.ConnectAsync(_options.PipeName, ct);
+#else
+            Func<CancellationToken, Task<Stream>> connect = ct => HotlinePipe.ConnectAsync(_options.PipeName, ct);
+#endif
+            IHotline hotline = _options.SelfTest ? new BuiltInFixture() : new HotlineClient(connect);
             _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System), _options);
             _window.Activate();
             if (!_options.SelfTest)

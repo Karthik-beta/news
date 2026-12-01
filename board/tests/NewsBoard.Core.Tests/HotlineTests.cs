@@ -7,35 +7,68 @@ namespace NewsBoard.Core.Tests;
 
 #pragma warning disable CA2000, CA2025 // HotlineClient owns and disposes the streams it is given.
 
-/// <summary>Frames byte for byte, and the client against an in-memory service.</summary>
+/// <summary>
+/// Frames byte for byte against the frozen contract (contracts/hotline/fixtures, #147), and the client against an
+/// in-memory service.
+/// </summary>
 public sealed class HotlineTests
 {
-    // contracts/hotline/fixtures/framing.json (#147), "ping_request": the bytes the Rust service reads and writes.
-    // TODO(#147): read framing.json once it is on main instead of copying its first frame here.
-    private const string PingBody = "{\"args\":{},\"cmd\":\"service.ping\",\"id\":\"b-ping\",\"v\":1}";
-    private const string PingFrameHex = "340000007b2261726773223a7b7d2c22636d64223a22736572766963652e70696e67222c226964223a22622d70696e67222c2276223a317d";
-
-    [Fact]
-    public void AFrameIsALittleEndianLengthThenTheBody()
+    [Theory]
+    [InlineData("ping_request")]
+    [InlineData("ping_reply")]
+    public void AFrameIsALittleEndianLengthThenTheBody(string name)
     {
-        Assert.Equal(PingFrameHex, Convert.ToHexStringLower(HotlineFrame.Encode(Encoding.UTF8.GetBytes(PingBody))));
-    }
-
-    [Fact]
-    public async Task AFrameReadsBackToItsBody()
-    {
-        using var stream = new MemoryStream(Convert.FromHexString(PingFrameHex));
-        var body = await HotlineFrame.ReadAsync(stream, TestContext.Current.CancellationToken);
-        Assert.Equal(PingBody, Encoding.UTF8.GetString(body));
+        using var framing = Fixture("framing.json");
+        var frame = Frame(framing, name);
+        var body = Encoding.UTF8.GetBytes(frame.GetProperty("body").GetString()!);
+        Assert.Equal(frame.GetProperty("frame_hex").GetString(), Convert.ToHexStringLower(HotlineFrame.Encode(body)));
     }
 
     [Theory]
-    [InlineData("00000000")]
-    [InlineData("01001000")]
-    public async Task ZeroAndOversizedLengthsAreRefused(string head)
+    [InlineData("ping_request")]
+    [InlineData("ping_reply")]
+    public async Task AFrameReadsBackToItsBody(string name)
     {
-        using var stream = new MemoryStream(Convert.FromHexString(head));
-        await Assert.ThrowsAsync<InvalidDataException>(() => HotlineFrame.ReadAsync(stream, TestContext.Current.CancellationToken));
+        using var framing = Fixture("framing.json");
+        var frame = Frame(framing, name);
+        using var stream = new MemoryStream(Convert.FromHexString(frame.GetProperty("frame_hex").GetString()!));
+        var body = await HotlineFrame.ReadAsync(stream, TestContext.Current.CancellationToken);
+        Assert.Equal(frame.GetProperty("body").GetString(), Encoding.UTF8.GetString(body));
+    }
+
+    [Fact]
+    public async Task EveryBadFrameIsRefused()
+    {
+        using var framing = Fixture("framing.json");
+        var bad = framing.RootElement.GetProperty("bad_frames").EnumerateArray().ToList();
+        Assert.NotEmpty(bad);
+        foreach (var frame in bad)
+        {
+            using var stream = new MemoryStream(Convert.FromHexString(frame.GetProperty("bytes_hex").GetString()!));
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+                _ = HotlineReply.Parse(await HotlineFrame.ReadAsync(stream, TestContext.Current.CancellationToken), "b-ping"));
+        }
+    }
+
+    [Fact]
+    public void EveryServicePingReplyReadsIntoPingData()
+    {
+        using var ping = Fixture("service.ping.json");
+        var cases = ping.RootElement.GetProperty("cases").EnumerateArray().ToList();
+        Assert.NotEmpty(cases);
+        foreach (var c in cases)
+        {
+            var sent = c.GetProperty("reply");
+            var reply = HotlineReply.Parse(Encoding.UTF8.GetBytes(sent.GetRawText()), c.GetProperty("request").GetProperty("id").GetString()!);
+            Assert.True(reply.Ok);
+            var data = reply.Data.Deserialize(HotlineJson.Default.PingData);
+            Assert.NotNull(data);
+            Assert.DoesNotContain(null, new string?[] { data.Service, data.State, data.Version, data.Build, data.StartedAt, data.TimeZone, data.Text });
+
+            // Written back, PingData must give the contract's data exactly: a field renamed, added or dropped fails.
+            using var back = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(data, HotlineJson.Default.PingData));
+            Assert.True(JsonElement.DeepEquals(sent.GetProperty("envelope").GetProperty("data"), back.RootElement), c.GetProperty("name").GetString());
+        }
     }
 
     [Fact]
@@ -50,8 +83,8 @@ public sealed class HotlineTests
     {
         var body = HotlineFrame.Request("b-ping", "service.ping", "{}"u8);
         using var sent = JsonDocument.Parse(body);
-        using var golden = JsonDocument.Parse(PingBody);
-        Assert.True(JsonElement.DeepEquals(golden.RootElement, sent.RootElement));
+        using var framing = Fixture("framing.json");
+        Assert.True(JsonElement.DeepEquals(Frame(framing, "ping_request").GetProperty("json"), sent.RootElement));
         Assert.Throws<ArgumentException>(() => HotlineFrame.Request("b-1", "status", "[]"u8));
     }
 
@@ -124,6 +157,12 @@ public sealed class HotlineTests
         Assert.True(shell.IsBannerOpen);
         Assert.Contains("did not trust", shell.BannerMessage, StringComparison.Ordinal);
     }
+
+    private static JsonDocument Fixture(string name) =>
+        JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "hotline", name)));
+
+    private static JsonElement Frame(JsonDocument framing, string name) =>
+        framing.RootElement.GetProperty("frames").EnumerateArray().Single(f => f.GetProperty("name").GetString() == name);
 
     /// <summary>Reads back a scripted reply and records what was written.</summary>
     private sealed class ScriptedStream(byte[] replies) : MemoryStream(replies)

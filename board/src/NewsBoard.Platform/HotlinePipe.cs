@@ -19,18 +19,24 @@ public static class HotlinePipe
 
     private const string ServiceName = "NewsBureau";
 
-    /// <summary>
-    /// Connects to <paramref name="pipeName"/>. With <paramref name="verifyServer"/> false (the Fixture configuration
-    /// only) the server check is skipped.
-    /// </summary>
-    public static async Task<Stream> ConnectAsync(string pipeName, bool verifyServer, CancellationToken cancellationToken)
+    /// <summary>Connects to <paramref name="pipeName"/> and refuses it, with nothing written, unless the server checks out.</summary>
+    public static Task<Stream> ConnectAsync(string pipeName, CancellationToken cancellationToken) =>
+        OpenAsync(pipeName, Verify, cancellationToken);
+
+#if FIXTURE
+    /// <summary>The Fixture configuration only (ADR 0019 section 6.5): connects to a fake Bureau with no server check.</summary>
+    public static Task<Stream> ConnectUncheckedAsync(string pipeName, CancellationToken cancellationToken) =>
+        OpenAsync(pipeName, _ => null, cancellationToken);
+#endif
+
+    private static async Task<Stream> OpenAsync(string pipeName, Func<SafePipeHandle, SafeProcessHandle?> check, CancellationToken cancellationToken)
     {
 #pragma warning disable CA2000 // The pipe and the server handle move into the returned HeldPipe, or are disposed here.
         var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
         try
         {
             await pipe.ConnectAsync(2000, cancellationToken).ConfigureAwait(false);
-            return new HeldPipe(pipe, verifyServer ? Verify(pipe.SafePipeHandle) : null);
+            return new HeldPipe(pipe, check(pipe.SafePipeHandle));
         }
         catch
         {

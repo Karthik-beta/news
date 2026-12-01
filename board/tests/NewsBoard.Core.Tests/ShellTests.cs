@@ -73,6 +73,27 @@ public sealed class ShellTests
         Assert.True(guard.IsArmed);
     }
 
+    [Fact]
+    public void AnArmStillQueuedOnTheUiThreadDoesNotSurviveADisarm()
+    {
+        var context = SynchronizationContext.Current;
+        var ui = new QueuedContext();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        var time = new ManualTime();
+        using var guard = new HTierGuard(time);
+        SynchronizationContext.SetSynchronizationContext(context);
+
+        // The hold ends while the UI thread is busy, then the UI thread disarms before it reaches the queued arm.
+        time.Advance(TimeSpan.FromSeconds(1));
+        guard.Disarm();
+        ui.Drain();
+        Assert.False(guard.IsArmed);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        ui.Drain();
+        Assert.True(guard.IsArmed);
+    }
+
     [Theory]
     [InlineData("cannot reach postgres://news:hunter2@localhost:5433/news (refused)", "cannot reach postgres://news:***@localhost:5433/news (refused)")]
     [InlineData("see https://example.com/a@b", "see https://***@b")]
@@ -100,6 +121,22 @@ public sealed class ShellTests
         var text = Redact.Text("GET " + address.Replace("{0}", "SENTINEL-9b1", StringComparison.Ordinal) + " failed");
         Assert.DoesNotContain("SENTINEL-9b1", text, StringComparison.Ordinal);
         Assert.Contains(kept, text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A UI thread that runs its posts only when the test says so.</summary>
+    private sealed class QueuedContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _posts = new();
+
+        public override void Post(SendOrPostCallback d, object? state) => _posts.Enqueue((d, state));
+
+        public void Drain()
+        {
+            while (_posts.TryDequeue(out var post))
+            {
+                post.Callback(post.State);
+            }
+        }
     }
 
     /// <summary>A clock tests move by hand.</summary>

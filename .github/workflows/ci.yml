@@ -480,7 +480,8 @@ jobs:
           if-no-files-found: ignore
 
   # The whole solution on Windows: build with warnings as errors, the tests, the Fixture configuration, then the
-  # Native AOT publish and its unpackaged --self-test launch (ADR 11.2). The fake-Bureau tests join with the fake.
+  # Native AOT publish and its unpackaged --self-test launch (ADR 11.2). The tests include NewsBoard.Windows.Tests (the
+  # Hotline server check, ADR 6.3), which only this job runs. The fake-Bureau tests join with the fake.
   board-windows:
     name: Board (Windows)
     needs: changes
@@ -522,6 +523,15 @@ jobs:
         if: steps.board.outputs.sln != ''
         run: dotnet build src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -warnaserror
         working-directory: board
+      # ...and must never publish (ADR 6.5; the NewsRefuseFixturePublish target in Directory.Build.props).
+      - name: A Fixture publish is refused
+        if: steps.board.outputs.sln != ''
+        working-directory: board
+        run: |
+          if dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -o "$RUNNER_TEMP/fixture-publish" > "$RUNNER_TEMP/fixture-publish.log" 2>&1; then
+            cat "$RUNNER_TEMP/fixture-publish.log"; echo "::error::dotnet publish of the Fixture configuration succeeded"; exit 1
+          fi
+          grep -q "The Fixture configuration is never published" "$RUNNER_TEMP/fixture-publish.log" || { cat "$RUNNER_TEMP/fixture-publish.log"; exit 1; }
       - name: Publish Release (Native AOT, unpackaged)
         if: steps.board.outputs.sln != ''
         run: dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"

@@ -24,4 +24,11 @@
     <DefineConstants>$(DefineConstants);FIXTURE</DefineConstants>
     <Optimize>true</Optimize>
   </PropertyGroup>
+  <!-- ADR 0019 section 6.5: a Fixture build skips the server check, so it is never published or packaged. -->
+  <Target Name="NewsRefuseFixturePublish" BeforeTargets="PrepareForPublish" Condition="'$(Configuration)' == 'Fixture'">
+    <Error Text="The Fixture configuration is never published (ADR 0019 section 6.5). Publish Release." />
+  </Target>
+  <Target Name="NewsRefuseFixturePackage" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Fixture' and '$(WindowsPackageType)' == 'MSIX'">
+    <Error Text="The Fixture configuration is never packaged (ADR 0019 section 6.5). Package Release." />
+  </Target>
 </Project>

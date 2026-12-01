@@ -12,5 +12,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NewsBoard.Core.Tests/NewsBoard.Core.Tests.csproj" />
+    <Project Path="tests/NewsBoard.Windows.Tests/NewsBoard.Windows.Tests.csproj" />
   </Folder>
 </Solution>
