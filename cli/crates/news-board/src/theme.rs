@@ -132,6 +132,9 @@ pub fn visuals(theme: Theme) -> egui::Visuals {
         w.expansion = 0.0;
     }
     v.widgets.hovered.fg_stroke = Stroke::new(hair, ink);
+    // egui draws a focused (or pressed) control with the `active` visuals: its outline is the focus
+    // ring, 2 px `color.focus` (design/accessibility.md), on buttons, nav items, pickers and checkboxes.
+    v.widgets.active.bg_stroke = v.selection.stroke;
     v.weak_text_color = Some(ink_2);
     v
 }

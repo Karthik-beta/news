@@ -105,7 +105,7 @@ impl Banner {
             ),
             Self::NotInstalled => (
                 "The Bureau service is not installed",
-                vec!["Run `news service install` in an administrator terminal.".to_owned()],
+                vec!["Run news service install in an administrator terminal.".to_owned()],
             ),
             Self::Stopped { last_error } => (
                 "The Bureau service is stopped",

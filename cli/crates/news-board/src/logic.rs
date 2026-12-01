@@ -352,6 +352,9 @@ fn is_plain(v: &Value) -> bool {
     !v.is_object() && !v.is_array()
 }
 
+/// Keys come in serde_json's order, which is sorted: the workspace builds serde_json without
+/// `preserve_order`, and the gate hash (`news_core::tier::gate_sha`) is defined over sorted keys, so the
+/// service's own key order is not available here.
 pub fn preview_rows(preview: &Value) -> Vec<PreviewRow> {
     let mut out = Vec::new();
     if !preview.is_null() {
@@ -410,14 +413,10 @@ fn rows_of(v: &Value, depth: usize, label: Option<String>, out: &mut Vec<Preview
         }
         Value::Array(items) => {
             let d = heading(out, label);
+            // A list of plain values is a list; a list with any nested item numbers every item.
+            let numbered = items.iter().any(|x| !is_plain(x));
             for (i, x) in items.iter().enumerate() {
-                // A list of plain values is a list; a list of mixed items numbers its items.
-                let l = if is_plain(x) {
-                    None
-                } else {
-                    Some((i + 1).to_string())
-                };
-                rows_of(x, d, l, out);
+                rows_of(x, d, numbered.then(|| (i + 1).to_string()), out);
             }
         }
         plain_value => out.push(PreviewRow::Field {
@@ -833,7 +832,7 @@ mod tests {
                     label: "Deep".into()
                 },
                 field("X", "1", 3),
-                field("", "7", 1),
+                field("2", "7", 1),
                 field("None", "none", 0),
                 field("Ok", "yes", 0),
                 field("Reader kind", "figure", 0),

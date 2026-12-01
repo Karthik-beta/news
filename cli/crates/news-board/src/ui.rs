@@ -26,43 +26,54 @@ fn tones(ui: &Ui) -> Tones {
 
 /// The state of the whole window for one frame.
 pub fn show(b: &mut Board, ui: &mut Ui) {
-    egui::Panel::top("nav").show(ui, |ui| nav(b, ui));
+    // Every bar and pane keeps the same 16 px gutter at its sides.
+    let bar = egui::Frame::side_top_panel(ui.style())
+        .inner_margin(egui::Margin::symmetric(space::S5 as i8, 0));
+    egui::Panel::top("nav").frame(bar).show(ui, |ui| nav(b, ui));
     if let Some(banner) = Banner::of(&b.conn) {
-        egui::Panel::top("banner").show(ui, |ui| banner_ui(b, ui, &banner));
+        egui::Panel::top("banner")
+            .frame(bar)
+            .show(ui, |ui| banner_ui(b, ui, &banner));
     }
     egui::Panel::bottom("feedback")
+        .frame(bar)
         .show_separator_line(true)
         .show(ui, |ui| feedback(b, ui));
+    let pane = egui::Frame::central_panel(ui.style())
+        .inner_margin(egui::Margin::symmetric(space::S5 as i8, space::S3 as i8));
     if b.screen == Screen::Runs {
-        let frame = egui::Frame::side_top_panel(ui.style())
+        let side = egui::Frame::side_top_panel(ui.style())
             .inner_margin(egui::Margin::symmetric(space::S5 as i8, space::S3 as i8));
-        let width = (ui.available_width() * 0.38).max(layout::RAIL);
+        // 38% of the window, at least the rail's width, and never more than half of it.
+        let w = ui.available_width();
+        let width = (w * 0.38).max(layout::RAIL).min(w * 0.5);
         egui::Panel::left("inbox")
             .resizable(false)
             .exact_size(width)
-            .frame(frame)
+            .frame(side)
             .show(ui, |ui| {
                 ScrollArea::vertical()
                     .id_salt("inbox")
                     .auto_shrink([false, false])
                     .show(ui, |ui| inbox(b, ui));
             });
-        egui::CentralPanel::default().show(ui, |ui| {
+        egui::CentralPanel::default().frame(pane).show(ui, |ui| {
             ScrollArea::vertical()
                 .id_salt("pane")
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
-                    ui.set_max_width(layout::ARTICLE);
-                    pane(b, ui);
+                    // At most the article measure, never wider than the pane.
+                    ui.set_max_width(layout::ARTICLE.min(ui.available_width()));
+                    pane_ui(b, ui);
                 });
         });
         return;
     }
-    egui::CentralPanel::default().show(ui, |ui| {
+    egui::CentralPanel::default().frame(pane).show(ui, |ui| {
         ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_max_width(layout::CONTAINER);
+                ui.set_max_width(layout::CONTAINER.min(ui.available_width()));
                 match b.screen {
                     Screen::Settings => settings(b, ui),
                     Screen::Docker => docker(b, ui),
@@ -76,63 +87,121 @@ pub fn show(b: &mut Board, ui: &mut Ui) {
 fn nav(b: &mut Board, ui: &mut Ui) {
     let t = tones(ui);
     ui.add_space(space::S3);
-    ui.horizontal(|ui| {
-        // The wordmark is Board's one use of crimson as the brand.
-        ui.label(
-            RichText::new("News Board")
-                .font(theme::serif(size::HEADLINE_S))
-                .strong()
-                .color(t.brand),
-        );
-        ui.add_space(space::S7);
-        for (screen, label) in [
-            (Screen::Runs, "Runs"),
-            (Screen::Settings, "Settings"),
-            (Screen::Docker, "Docker"),
-            (Screen::Labels, "Labelling"),
-        ] {
-            let on = b.screen == screen;
-            // The current screen is underlined in crimson (design/components.md, "current nav").
-            let r = ui.selectable_label(on, label);
-            if on {
-                let y = r.rect.bottom() + 1.0;
-                ui.painter().hline(
-                    r.rect.x_range(),
-                    y,
-                    egui::Stroke::new(border::FOCUS, t.brand),
-                );
-            }
-            if r.clicked() {
-                b.screen = screen;
-                if screen == Screen::Docker && b.online() {
-                    b.refresh_docker();
-                }
-                if screen == Screen::Labels {
-                    b.refresh_labels();
-                }
-            }
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+    let (picker_here, status_here) = ui
+        .horizontal(|ui| {
+            // The wordmark is Board's one use of crimson as the brand.
             ui.label(
-                RichText::new(status_line(&b.conn, &b.docker))
-                    .size(size::LABEL)
-                    .color(t.ink_2),
+                RichText::new("News Board")
+                    .font(theme::serif(size::HEADLINE_S))
+                    .color(t.brand),
             );
-            ui.add_space(space::S5);
-            let before = b.pref;
-            egui::ComboBox::from_id_salt("theme")
-                .selected_text(b.pref.label())
-                .show_ui(ui, |ui| {
-                    for p in [Preference::System, Preference::Light, Preference::Dark] {
-                        ui.selectable_value(&mut b.pref, p, p.label());
+            ui.add_space(space::S7);
+            for (screen, label) in [
+                (Screen::Runs, "Runs"),
+                (Screen::Settings, "Settings"),
+                (Screen::Docker, "Docker"),
+                (Screen::Labels, "Labelling"),
+            ] {
+                // The current screen is underlined in crimson (design/components.md, "current nav").
+                let r = tab(ui, b.screen == screen, label, t.brand);
+                if r.clicked() {
+                    b.screen = screen;
+                    if screen == Screen::Docker && b.online() {
+                        b.refresh_docker();
                     }
-                });
-            if b.pref != before {
-                theme::install(ui.ctx(), b.pref);
+                    if screen == Screen::Labels {
+                        b.refresh_labels();
+                    }
+                }
+            }
+            // The theme picker and the status take only the width the nav leaves; what does not fit
+            // goes to a second line rather than over the nav.
+            let room = ui.available_width();
+            let (picker, status) = (picker_width(ui), text_width(ui, status_text(b, &t)));
+            let gap = space::S5;
+            let picker_here = room >= picker + gap;
+            let status_here = room >= picker + status + 2.0 * gap;
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if status_here {
+                    ui.label(status_text(b, &t));
+                    ui.add_space(gap);
+                }
+                if picker_here {
+                    theme_picker(b, ui, picker);
+                }
+            });
+            (picker_here, status_here)
+        })
+        .inner;
+    if !picker_here || !status_here {
+        ui.horizontal_wrapped(|ui| {
+            if !picker_here {
+                let w = picker_width(ui);
+                theme_picker(b, ui, w);
+            }
+            if !status_here {
+                ui.label(status_text(b, &t));
             }
         });
-    });
+    }
     ui.add_space(space::S2);
+}
+
+fn status_text(b: &Board, t: &Tones) -> RichText {
+    RichText::new(status_line(&b.conn, &b.docker))
+        .size(size::LABEL)
+        .color(t.ink_2)
+}
+
+/// The width `text` takes on one line.
+fn text_width(ui: &Ui, text: RichText) -> f32 {
+    egui::WidgetText::from(text)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Body,
+        )
+        .size()
+        .x
+}
+
+/// The theme picker's width: its longest choice, the arrow and the button's padding.
+fn picker_width(ui: &Ui) -> f32 {
+    text_width(ui, RichText::new(Preference::System.label()))
+        + ui.spacing().icon_width
+        + ui.spacing().icon_spacing
+        + 2.0 * ui.spacing().button_padding.x
+}
+
+fn theme_picker(b: &mut Board, ui: &mut Ui, width: f32) {
+    let before = b.pref;
+    egui::ComboBox::from_id_salt("theme")
+        .width(width)
+        .selected_text(b.pref.label())
+        .show_ui(ui, |ui| {
+            for p in [Preference::System, Preference::Light, Preference::Dark] {
+                ui.selectable_value(&mut b.pref, p, p.label());
+            }
+        });
+    if b.pref != before {
+        theme::install(ui.ctx(), b.pref);
+    }
+}
+
+/// One of a row of choices (the screens, label modes, Huddle answers): plain text, the chosen one
+/// underlined 2 px in `mark`, never a filled box; the frame shows only on hover and as the focus ring.
+fn tab(ui: &mut Ui, on: bool, label: &str, mark: egui::Color32) -> egui::Response {
+    let r = ui.selectable_label(false, label);
+    if on {
+        ui.painter().hline(
+            r.rect.x_range(),
+            r.rect.bottom() + 1.0,
+            egui::Stroke::new(border::FOCUS, mark),
+        );
+    }
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
+    r
 }
 
 /// Whether `f` is drawn next to what it is about on the screen as it is now; then the bottom bar does
@@ -207,7 +276,7 @@ fn banner_ui(b: &mut Board, ui: &mut Ui, banner: &Banner) {
     let (head, lines) = banner.lines();
     ui.add_space(space::S3);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(&head).size(size::BODY_S).strong());
+        ui.label(strong(&head).size(size::BODY_S));
         if banner.offers_start() && ui.button("Start service").clicked() {
             b.start_service();
         }
@@ -237,18 +306,14 @@ fn copy_button(ui: &mut Ui, text: &str) {
 fn section(ui: &mut Ui, title: &str) {
     ui.add_space(space::S5);
     rule(ui, border::SECTION);
-    ui.label(
-        RichText::new(title)
-            .font(theme::serif(size::HEADLINE_S))
-            .strong(),
-    );
+    ui.label(RichText::new(title).font(theme::serif(size::HEADLINE_S)));
 }
 
 /// A smaller section inside a pane: the same 2 px ink rule, an interface-size heading.
 fn sub_section(ui: &mut Ui, title: &str) {
     ui.add_space(space::S5);
     rule(ui, border::SECTION);
-    ui.label(RichText::new(title).strong());
+    ui.label(strong(title));
 }
 
 fn rule(ui: &mut Ui, weight: f32) {
@@ -263,17 +328,19 @@ fn rule(ui: &mut Ui, weight: f32) {
     ui.painter().rect_filled(rect, 0.0, colour);
 }
 
+/// Bold ink: Fira Sans 600 at the interface size (egui's `strong()` only recolours, and Board's
+/// strong colour is the body ink). Chain `.size()` for another size.
+pub fn strong(text: impl Into<String>) -> RichText {
+    RichText::new(text).font(theme::sans_semibold(size::UI))
+}
+
 fn weak(ui: &mut Ui, text: &str) {
     let t = tones(ui);
     ui.label(RichText::new(text).color(t.ink_3).size(size::SOURCE));
 }
 
 fn heading(ui: &mut Ui, text: &str) {
-    ui.label(
-        RichText::new(text)
-            .font(theme::serif(size::HEADLINE_S))
-            .strong(),
-    );
+    ui.label(RichText::new(text).font(theme::serif(size::HEADLINE_S)));
 }
 
 /// A preset's name from `run.presets`, or its id.
@@ -451,7 +518,7 @@ fn inbox_row(
             egui::TextStyle::Body,
         )
     };
-    let title_g = galley(RichText::new(title).strong().color(t.ink));
+    let title_g = galley(strong(title).color(t.ink));
     let line_g = galley(RichText::new(line).size(size::LABEL).color(t.ink_2));
     let (title_h, line_h) = (title_g.size().y, line_g.size().y);
     let h = pad + title_h + space::S1 + line_h + pad;
@@ -519,7 +586,7 @@ fn problems(b: &mut Board, ui: &mut Ui) {
             s(r, "refusal")
         );
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(&line).strong());
+            ui.label(strong(&line));
             copy_button(ui, &line);
         });
     }
@@ -527,7 +594,7 @@ fn problems(b: &mut Board, ui: &mut Ui) {
 
 // ---- Runs: the right pane --------------------------------------------------------------------------
 
-fn pane(b: &mut Board, ui: &mut Ui) {
+fn pane_ui(b: &mut Board, ui: &mut Ui) {
     if b.start_open {
         return start_pane(b, ui);
     }
@@ -577,12 +644,9 @@ fn run_pane(b: &mut Board, ui: &mut Ui, run: &str) {
             progress_rule(ui, (done / total) as f32);
         }
         if r["stalled"] == true {
-            ui.label(
-                RichText::new(
-                    "Stalled: nothing has moved for longer than the stall limit in Settings.",
-                )
-                .strong(),
-            );
+            ui.label(strong(
+                "Stalled: nothing has moved for longer than the stall limit in Settings.",
+            ));
         }
         ui.horizontal(|ui| {
             if ui.add_enabled(can, Button::new("Pause")).clicked() {
@@ -720,7 +784,7 @@ fn preview_ui(ui: &mut Ui, rows: &[PreviewRow]) {
             PreviewRow::Heading { depth, label } => {
                 ui.horizontal(|ui| {
                     ui.add_space(indent(depth));
-                    ui.label(RichText::new(label).strong());
+                    ui.label(strong(label));
                 });
             }
             PreviewRow::Table {
@@ -730,19 +794,24 @@ fn preview_ui(ui: &mut Ui, rows: &[PreviewRow]) {
             } => {
                 ui.horizontal(|ui| {
                     ui.add_space(indent(depth));
-                    egui::Grid::new(("preview-table", i))
-                        .spacing(egui::vec2(space::S5, space::S2))
+                    // A table wider than the pane scrolls sideways inside its own area.
+                    ScrollArea::horizontal()
+                        .id_salt(("preview-table", i))
                         .show(ui, |ui| {
-                            for c in columns {
-                                ui.label(RichText::new(c).size(size::LABEL).color(t.ink_2));
-                            }
-                            ui.end_row();
-                            for row in rows {
-                                for cell in row {
-                                    ui.label(cell);
-                                }
-                                ui.end_row();
-                            }
+                            egui::Grid::new(("preview-grid", i))
+                                .spacing(egui::vec2(space::S5, space::S2))
+                                .show(ui, |ui| {
+                                    for c in columns {
+                                        ui.label(RichText::new(c).size(size::LABEL).color(t.ink_2));
+                                    }
+                                    ui.end_row();
+                                    for row in rows {
+                                        for cell in row {
+                                            ui.add(egui::Label::new(cell).extend());
+                                        }
+                                        ui.end_row();
+                                    }
+                                });
                         });
                 });
             }
@@ -756,7 +825,7 @@ fn confirm(b: &mut Board, ui: &mut Ui, run: &str) {
         return;
     };
     ui.horizontal(|ui| {
-        ui.label(RichText::new(&c.label).strong());
+        ui.label(strong(&c.label));
         if ui.button("Yes").clicked() {
             b.confirmed();
         }
@@ -795,11 +864,11 @@ fn steps(b: &mut Board, ui: &mut Ui, failed: Option<&Value>) {
         ui.add_space(space::S2);
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{}. {}", st["seq"], s(st, "title")));
-            let shown = RichText::new(status.replace('_', " ")).color(tones(ui).ink_2);
+            let words = status.replace('_', " ");
             ui.label(if status == "failed" {
-                shown.strong()
+                strong(words)
             } else {
-                shown
+                RichText::new(words).color(tones(ui).ink_2)
             });
             if let Some(p) = progress_text(&st["progress"]) {
                 weak(ui, &format!("{p} done"));
@@ -811,7 +880,7 @@ fn steps(b: &mut Board, ui: &mut Ui, failed: Option<&Value>) {
         if status == "failed" && !reason.is_empty() {
             let line = format!("Failed: {reason}");
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(&line).strong());
+                ui.label(strong(&line));
                 copy_button(ui, &line);
             });
         }
@@ -870,7 +939,7 @@ fn start_pane(b: &mut Board, ui: &mut Ui) {
     });
     if let Some(o) = b.offer.clone() {
         ui.add_space(space::S3);
-        ui.label(RichText::new(&o.text).strong());
+        ui.label(strong(&o.text));
         ui.horizontal_wrapped(|ui| {
             if ui.button("Queue it").clicked() {
                 b.queue_offered();
@@ -944,30 +1013,39 @@ fn huddle_form(b: &mut Board, ui: &mut Ui, open: &FormOpen) {
     weak(
         ui,
         &format!(
-            "{} Round {}, shows hash {}.",
-            open.text,
+            "{}. Round {}, shows hash {}.",
+            open.text.trim_end_matches('.'),
             open.round,
             short_sha(&open.sha)
         ),
     );
     ui.add_space(space::S3);
     if !open.questions.is_empty() {
-        ui.label(RichText::new("Which story deserved a page first?").strong());
+        ui.label(strong("Which story deserved a page first?"));
     }
     for (i, q) in open.questions.iter().enumerate() {
         ui.add_space(space::S2);
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{}.", i + 1));
+            let ink = tones(ui).ink;
             if let Some(pick) = b.forms.huddle.picks.get_mut(i) {
-                ui.selectable_value(pick, Pick::A, s(&q["a"], "title"));
-                ui.label("or");
-                ui.selectable_value(pick, Pick::B, s(&q["b"], "title"));
-                ui.selectable_value(pick, Pick::Skip, "Skip");
+                for (value, label) in [
+                    (Pick::A, s(&q["a"], "title")),
+                    (Pick::B, s(&q["b"], "title")),
+                    (Pick::Skip, "Skip"),
+                ] {
+                    if value == Pick::B {
+                        ui.label("or");
+                    }
+                    if tab(ui, *pick == value, label, ink).clicked() {
+                        *pick = value;
+                    }
+                }
             }
         });
     }
     ui.add_space(space::S3);
-    let l = ui.label(RichText::new("Search Console status").strong());
+    let l = ui.label(strong("Search Console status"));
     ui.add(
         TextEdit::multiline(&mut b.forms.huddle.search_console)
             .hint_text("What the Coverage and Performance reports say this week")
@@ -976,7 +1054,7 @@ fn huddle_form(b: &mut Board, ui: &mut Ui, open: &FormOpen) {
     )
     .labelled_by(l.id);
     ui.add_space(space::S3);
-    ui.label(RichText::new("Pages you read").strong());
+    ui.label(strong("Pages you read"));
     for (page, note) in &mut b.forms.huddle.reading {
         ui.horizontal(|ui| {
             ui.add(
@@ -1033,7 +1111,10 @@ fn labelling(b: &mut Board, ui: &mut Ui) {
     );
     if b.labelling.data.is_null() {
         ui.add_space(space::S3);
-        weak(ui, "Loading… (items come from `news eval draft`)");
+        weak(
+            ui,
+            "Loading… Items are stored by the news eval draft command.",
+        );
         return;
     }
     let judges = arr(&b.labelling.data["judges"]).to_vec();
@@ -1044,13 +1125,13 @@ fn labelling(b: &mut Board, ui: &mut Ui) {
             let mode = LabelMode::Judge(s(j, "id").to_owned());
             let on = b.labelling.mode == mode;
             let label = format!("{} {} of {}", s(j, "name"), j["labelled"], j["target"]);
-            if ui.selectable_label(on, label).clicked() {
+            if tab(ui, on, &label, tones(ui).ink).clicked() {
                 b.choose_labels(mode);
             }
         }
         let on = b.labelling.mode == LabelMode::Pairs;
         let label = format!("Story pairs {} of {}", pairs["labelled"], pairs["target"]);
-        if ui.selectable_label(on, label).clicked() {
+        if tab(ui, on, &label, tones(ui).ink).clicked() {
             b.choose_labels(LabelMode::Pairs);
         }
     });
@@ -1071,7 +1152,7 @@ fn labelling(b: &mut Board, ui: &mut Ui) {
             let Some(item) = b.front_label().cloned() else {
                 weak(
                     ui,
-                    "Nothing waits for this judge. `news eval draft` stores more.",
+                    "Nothing waits for this judge. The news eval draft command stores more.",
                 );
                 return;
             };
@@ -1092,16 +1173,19 @@ fn labelling(b: &mut Board, ui: &mut Ui) {
             ui.label("Do these two describe the same story, so they belong on one page?");
             weak(ui, &format!("{} waiting.", pairs["waiting"]));
             let Some(item) = b.front_label().cloned() else {
-                weak(ui, "No pair waits. `news eval draft` stores more.");
+                weak(
+                    ui,
+                    "No pair waits. The news eval draft command stores more.",
+                );
                 return;
             };
             ui.add_space(space::S3);
             ui.columns(2, |cols| {
                 let (a, st) = (&item["a"], &item["b"]);
-                cols[0].label(RichText::new(s(a, "title")).strong());
+                cols[0].label(strong(s(a, "title")));
                 weak(&mut cols[0], &format!("An item from {}", s(a, "source")));
                 cols[0].label(s(a, "text"));
-                cols[1].label(RichText::new(s(st, "title")).strong());
+                cols[1].label(strong(s(st, "title")));
                 weak(&mut cols[1], "A story, with some of its items:");
                 for m in arr(&st["members"]) {
                     cols[1].label(m.as_str().unwrap_or_default());
@@ -1182,7 +1266,7 @@ fn settings(b: &mut Board, ui: &mut Ui) {
         ui,
         "A switch here overrides the source's Contacts file; a source you have not switched follows the file.",
     );
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Source id");
         ui.add(TextEdit::singleline(&mut b.forms.new_source).desired_width(160.0));
         for (label, on) in [("On", "true"), ("Off", "false")] {
@@ -1220,15 +1304,30 @@ fn settings(b: &mut Board, ui: &mut Ui) {
         .filter(|i| s(i, "key").starts_with("schedules."))
     {
         let key = s(it, "key").to_owned();
-        ui.label(RichText::new(&key).strong());
+        ui.label(strong(&key));
         let current = serde_json::to_string_pretty(&it["value"]).unwrap_or_default();
-        let text = b.forms.edits.entry(key.clone()).or_insert(current);
-        ui.add(
-            TextEdit::multiline(text)
-                .desired_rows(4)
-                .desired_width(f32::INFINITY),
-        );
-        ui.horizontal(|ui| {
+        // Only an edit that differs from the stored value counts as a change.
+        let mut text = b
+            .forms
+            .edits
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| current.clone());
+        if ui
+            .add(
+                TextEdit::multiline(&mut text)
+                    .desired_rows(4)
+                    .desired_width(f32::INFINITY),
+            )
+            .changed()
+        {
+            if text == current {
+                b.forms.edits.remove(&key);
+            } else {
+                b.forms.edits.insert(key.clone(), text);
+            }
+        }
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Revert").clicked() {
                 b.forms.edits.remove(&key);
             }
@@ -1237,7 +1336,7 @@ fn settings(b: &mut Board, ui: &mut Ui) {
             }
         });
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("New schedule id");
         ui.add(TextEdit::singleline(&mut b.forms.new_schedule).desired_width(160.0));
         if ui.button("Add").clicked() {
@@ -1261,7 +1360,7 @@ fn settings(b: &mut Board, ui: &mut Ui) {
         .cloned()
         .collect();
     for k in drafts {
-        ui.label(RichText::new(format!("{k} (new)")).strong());
+        ui.label(strong(format!("{k} (new)")));
         if let Some(text) = b.forms.edits.get_mut(&k) {
             ui.add(
                 TextEdit::multiline(text)
@@ -1273,7 +1372,7 @@ fn settings(b: &mut Board, ui: &mut Ui) {
 
     ui.add_space(space::S5);
     let n = b.forms.edits.len();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.add(
             TextEdit::singleline(&mut b.forms.note)
                 .hint_text("Note for this version (optional)")
@@ -1299,8 +1398,8 @@ fn settings(b: &mut Board, ui: &mut Ui) {
 }
 
 fn setting_row(b: &mut Board, ui: &mut Ui, it: &Value, key: &str) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(key).strong());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(strong(key));
         let edited = b.forms.edits.contains_key(key);
         let shown = value_text(&it["value"]);
         let ty = s(it, "type").to_owned();
@@ -1383,19 +1482,16 @@ fn history(b: &mut Board, ui: &mut Ui) {
         b.show_history(None);
     }
     for v in arr(&b.history["items"]) {
-        ui.label(
-            RichText::new(format!(
-                "Version {} by {}, {}{}",
-                v["version"],
-                s(v, "who"),
-                local_time(s(v, "created_at")),
-                v["note"]
-                    .as_str()
-                    .map(|n| format!(": {n}"))
-                    .unwrap_or_default()
-            ))
-            .strong(),
-        );
+        ui.label(strong(format!(
+            "Version {} by {}, {}{}",
+            v["version"],
+            s(v, "who"),
+            local_time(s(v, "created_at")),
+            v["note"]
+                .as_str()
+                .map(|n| format!(": {n}"))
+                .unwrap_or_default()
+        )));
         for c in arr(&v["changes"]) {
             weak(
                 ui,
@@ -1412,8 +1508,8 @@ fn secrets(b: &mut Board, ui: &mut Ui) {
         "Stored in Windows Credential Manager under your account. They never go over the Hotline, into PostgreSQL or a file.",
     );
     for (secret, set) in b.secrets_set() {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(secret.label).strong());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(strong(secret.label));
             weak(ui, if set { "set" } else { "not set" });
             let entry = b.forms.secrets.entry(secret.name).or_default();
             ui.add(
@@ -1445,7 +1541,7 @@ fn service(b: &mut Board, ui: &mut Ui) {
             ),
         );
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.add_enabled(b.can_act(), Button::new("Update the service")).clicked() {
             b.update_service();
         }
@@ -1464,14 +1560,14 @@ fn docker(b: &mut Board, ui: &mut Ui) {
     let d = b.docker.clone();
     if d["engine"]["reachable"] == false {
         let line = format!("Docker is not reachable: {}", s(&d["engine"], "reason"));
-        ui.label(RichText::new(&line).strong());
+        ui.label(strong(&line));
         copy_button(ui, &line);
         return;
     }
     for c in arr(&d["containers"]) {
         let name = s(c, "name").to_owned();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(&name).strong());
+            ui.label(strong(&name));
             let health = match s(c, "health") {
                 "none" => String::new(),
                 h => format!(" ({h})"),
