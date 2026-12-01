@@ -21,4 +21,11 @@
     <None Include="..\..\..\contracts\hotline\fixtures\framing.json" Link="hotline\framing.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\service.ping.json" Link="hotline\service.ping.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The replies the Runs screen reads. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\run.list.json" Link="hotline\run.list.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.show.json" Link="hotline\run.show.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\run.cancel.json" Link="hotline\run.cancel.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\service.log.json" Link="hotline\service.log.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

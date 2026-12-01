@@ -1,0 +1,231 @@
+using System.Collections.ObjectModel;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using NewsBoard.Core.Hotline;
+using NewsBoard.Core.Shell;
+
+namespace NewsBoard.Core.Tests;
+
+/// <summary>The Runs view model against the frozen contract's run.list, run.show, run.cancel and service.log replies.</summary>
+public sealed class RunsTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task TheListIsNewestFirstInFinishedStringsAndPagesOlder()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.list"] = Reply("run.list.json", "recent");
+        await vm.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            new RunRow[]
+            {
+                new RunRow("r_f4v8", "Frontpage r_f4v8", "08:40", "19 min", "Waiting for approval", ""),
+                new RunRow("r_a7k2", "Edition r_a7k2", "06:00", "2 h 59 min", "Running", ""),
+                new RunRow("r_s2p7", "Salvage r_s2p7", "29 Nov 20:02", "29 min", "Succeeded", ""),
+            },
+            vm.Runs);
+        Assert.Equal("Times in UTC", vm.ZoneLine);
+        Assert.True(vm.HasOlder);
+        Assert.Equal("""{"limit":100}""", hotline.Sent[^1].Args);
+
+        hotline.Replies["run.list"] = Reply("run.list.json", "active_edition_only");
+        await vm.LoadOlderAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(4, vm.Runs.Count);
+        Assert.False(vm.HasOlder);
+        using var args = JsonDocument.Parse(hotline.Sent[^1].Args);
+        Assert.Equal("2026-11-29T20:02:11.000000Z|1679091c", args.RootElement.GetProperty("cursor").GetString());
+    }
+
+    [Fact]
+    public async Task AListTheServiceRefusesSaysWhyInWords()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.list"] = Reply("run.list.json", "service_not_up");
+        await vm.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.Empty(vm.Runs);
+        Assert.Equal("The Bureau service is starting or waiting for the database; try again shortly.", vm.ListAnswer);
+    }
+
+    [Fact]
+    public async Task OpeningARunShowsItsStepsAndItsOwnLogLinesAndHoldsCancel()
+    {
+        var (vm, hotline, time) = Make();
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        hotline.Replies["service.log"] = Reply("service.log.json", "newest_lines");
+        time.EndHold();
+        Assert.True(vm.Guard.IsArmed);
+
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+
+        Assert.True(vm.IsOpen);
+        Assert.Equal("Edition r_a7k2", vm.Heading);
+        Assert.Equal("Edition r_a7k2: step 7 of 11, Write pages, 41 of 120 done. Stalled: nothing reported for 41 minutes.", vm.Meta);
+        Assert.Equal(
+            new StepRow[]
+            {
+                new StepRow("Preflight", "Done", "", "4 s"),
+                new StepRow("Discover due sources", "Done, 16 of 16", "", "7 min"),
+                new StepRow("Write pages", "Running, 41 of 120, 2 failed", "", "1 h 48 min"),
+                new StepRow("Render, check and repair", "Not started", "", ""),
+            },
+            vm.Steps);
+        Assert.Equal(
+            new LogRow[]
+            {
+                new LogRow("08:31", "", "r_a7k2 write: batch 41 of 120 done"),
+                new LogRow("09:12", "Warning", "r_a7k2 has not reported for 41 minutes"),
+            },
+            vm.Log);
+        Assert.True(vm.CanCancel);
+        Assert.False(vm.HasWrap);
+        Assert.False(vm.HasFailure);
+        Assert.Equal("No Wrap yet: the service writes it when the run ends.", vm.WrapFacts);
+        Assert.False(vm.Guard.IsArmed);
+        Assert.Equal(("run.show", """{"run":"r_a7k2"}"""), hotline.Sent[0]);
+    }
+
+    [Fact]
+    public async Task AnEndedRunShowsItsWrapAndAFailureItsReason()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        var wrap = JsonNode.Parse(Reply("run.cancel.json", "cancelled_while_queued").GetProperty("envelope").GetProperty("data").GetProperty("wrap").GetRawText())!;
+
+        hotline.Replies["run.show"] = WithRun(Reply("run.show.json", "stalled_edition"), "cancelled", wrap);
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.False(vm.CanCancel);
+        Assert.True(vm.HasWrap);
+        Assert.False(vm.HasFailure);
+        Assert.Equal("Audit r_q8d1 was cancelled before it started.", vm.WrapText);
+        Assert.Equal("Reason: cancelled by Board while queued", vm.WrapFacts);
+        Assert.Equal("The service's recent log has no lines about this run.", vm.LogAnswer);
+
+        wrap["status"] = "failed";
+        wrap["reason"] = "Write pages: 3 batches failed after retries";
+        wrap["tokens"] = JsonNode.Parse("""{"input":1204331,"output":52100,"cache_creation":0,"cache_read":980000}""");
+        wrap["counts"] = JsonNode.Parse("""{"published":12,"queued_next":3}""");
+        hotline.Replies["run.show"] = WithRun(Reply("run.show.json", "stalled_edition"), "failed", wrap);
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.True(vm.HasFailure);
+        Assert.Equal("Write pages: 3 batches failed after retries", vm.FailureReason);
+        Assert.Equal("Tokens: 1,204,331 input, 52,100 output, 980,000 cache read, 0 cache creation\nCounts: published 12, queued next 3", vm.WrapFacts);
+    }
+
+    [Fact]
+    public async Task ARunTheServiceCannotFindClosesTheDetail()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.show"] = Reply("run.show.json", "no_such_run");
+        await vm.OpenAsync("r_zzzz", TestContext.Current.CancellationToken);
+
+        Assert.False(vm.IsOpen);
+        Assert.Equal("", vm.Heading);
+        Assert.Equal("no run r_zzzz", vm.Meta);
+        Assert.Empty(vm.Steps);
+    }
+
+    [Fact]
+    public async Task CancelIsSentOnceAndItsAnswerOrRefusalShowsInWords()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.list"] = Reply("run.list.json", "recent");
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        hotline.Replies["service.log"] = Reply("service.log.json", "newest_lines");
+        hotline.Replies["run.cancel"] = Reply("run.cancel.json", "running_run_is_stopping");
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+
+        await vm.CancelAsync("r_a7k2", TestContext.Current.CancellationToken);
+        Assert.Equal("r_a7k2 is stopping; it ends cancelled when its work has stopped.", vm.Answer);
+        Assert.Equal("", vm.AnswerStrong);
+        Assert.Single(hotline.Sent, s => s.Command == "run.cancel");
+        Assert.Contains(("run.cancel", """{"run":"r_a7k2"}"""), hotline.Sent);
+        Assert.Equal(3, vm.Runs.Count);
+
+        hotline.Replies["run.cancel"] = Reply("run.cancel.json", "wrong_state");
+        await vm.CancelAsync("r_f4v8", TestContext.Current.CancellationToken);
+        Assert.Equal("", vm.Answer);
+        Assert.Equal("r_f4v8 is waiting_approval; run.cancel does not apply", vm.AnswerStrong);
+    }
+
+    private static (RunsViewModel Vm, FakeHotline Hotline, HeldTime Time) Make()
+    {
+        // Without a UI context the guard arms on the timer's own call, as in ShellTests.
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        var time = new HeldTime();
+#pragma warning disable CA2000 // The guard's only timer never fires on its own.
+        var guard = new HTierGuard(time);
+#pragma warning restore CA2000
+        SynchronizationContext.SetSynchronizationContext(context);
+        var hotline = new FakeHotline();
+        var vm = new RunsViewModel(hotline, guard, time, () => TimeZoneInfo.Utc, new ObservableCollection<RunRow>(), new ObservableCollection<StepRow>(), new ObservableCollection<LogRow>());
+        return (vm, hotline, time);
+    }
+
+    private static JsonElement Reply(string file, string name)
+    {
+        using var fixture = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "hotline", file)));
+        return fixture.RootElement.GetProperty("cases").EnumerateArray()
+            .Single(c => c.GetProperty("name").GetString() == name)
+            .GetProperty("reply").Clone();
+    }
+
+    // A run.show reply with the run's status and Wrap replaced.
+    private static JsonElement WithRun(JsonElement reply, string status, JsonNode wrap)
+    {
+        var node = JsonNode.Parse(reply.GetRawText())!;
+        var data = node["envelope"]!["data"]!;
+        data["run"]!["status"] = status;
+        data["wrap"] = wrap.DeepClone();
+        using var document = JsonDocument.Parse(node.ToJsonString());
+        return document.RootElement.Clone();
+    }
+
+    /// <summary>Answers each command with the reply the test set, and records what was sent.</summary>
+    private sealed class FakeHotline : IHotline
+    {
+        public Dictionary<string, JsonElement> Replies { get; } = [];
+
+        public List<(string Command, string Args)> Sent { get; } = [];
+
+        public Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
+        {
+            Sent.Add((command, Encoding.UTF8.GetString(args.Span)));
+            var reply = Replies[command];
+            return Task.FromResult(HotlineReply.Parse(Encoding.UTF8.GetBytes(reply.GetRawText()), reply.GetProperty("id").GetString()!));
+        }
+    }
+
+    /// <summary>A fixed clock whose one-second hold ends only when the test says so.</summary>
+    private sealed class HeldTime : TimeProvider
+    {
+        private TimerCallback? _callback;
+        private object? _state;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            _callback = callback;
+            _state = state;
+            return new Idle();
+        }
+
+        public void EndHold() => _callback?.Invoke(_state);
+
+        private sealed class Idle : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+
+            public void Dispose()
+            {
+            }
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+}
