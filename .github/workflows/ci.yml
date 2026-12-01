@@ -31,8 +31,8 @@ jobs:
   #         or board/fixtures/hotline/
   #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
   #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
-  #   board: some file in board/, contracts/, cli/crates/news-hotline/, news-core's tier.rs, design/tokens/, this
-  #          workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1)
+  #   board: some file in board/, contracts/, cli/crates/news-hotline/, cli/crates/news-fake-bureau/, news-core's
+  #          tier.rs, design/tokens/, this workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1)
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
@@ -66,7 +66,7 @@ jobs:
           # board/fixtures/hotline/ also runs Rust: its fixture-validation test is a Rust test (ADR 0019 11.1).
           rust=$(any "$docs|^workers/|^board/")
           [ "$(has '^board/fixtures/hotline/')" = true ] && rust=true
-          board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
+          board='^board/|^contracts/|^cli/crates/news-hotline/|^cli/crates/news-fake-bureau/|^cli/crates/news-core/src/tier\.rs$|^design/tokens/'
           board="$board|^\.github/workflows/(ci|board-release)\.yml$|^\.github/actions/board-dotnet/"
           {
             echo "rust=$rust"
@@ -294,7 +294,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: cli
-      - run: cargo test --locked -p news-win -p news-hotline -p news-ghost -p news-service -p news-board
+      - run: cargo test --locked -p news-win -p news-hotline -p news-fake-bureau -p news-ghost -p news-service -p news-board
       # M11 (ADR 0019): what a Low-integrity child can read of Credential Manager. The test passes on any
       # answer and prints it (the run above hides a passing test's output), also into the job summary.
       - name: Low-integrity child vs Credential Manager (results)

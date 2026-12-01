@@ -1,0 +1,385 @@
+//! A fake Bureau service for Board's CI and screenshots (ADR 0019 §7.4).
+//!
+//! [`FixtureService`] implements `news_hotline::Service`, so the real `news_hotline::serve_conn` runs each
+//! connection: framing, the command table, argument validation, H-tier admission and the "service not
+//! up" reply are the real ones and cannot drift. Only what a handler would answer comes from
+//! `contracts/hotline/fixtures/` (embedded at build time). Nothing has side effects: an H-tier command
+//! answers with its fixture reply and every later read is unchanged.
+//!
+//! # Which fixture answers
+//!
+//! Fixture cases the frame layer produces itself (`request_invalid`, the `not_from_board` refusals and
+//! `service_not_up`) are never used. Of the rest, for one command:
+//!
+//! 1. The pool is the cases whose `args` equal the request's as JSON. If none do, a read command uses all
+//!    of its cases (so Board's screens render whatever page size or filter they ask for), and an H-tier
+//!    command answers `usage` with `details.fixture_args`: its args, `subject_sha` and `form_sha`
+//!    included, must be a fixture's exactly, so a Board that hashes a gate wrongly fails in CI.
+//! 2. `failures` takes the first error case (exact matches first, then any) when the command has one.
+//! 3. A case the scenario names for the command (`quiet`'s empty states, `service-down`'s ping).
+//! 4. Otherwise the first success case in the pool, then the first case.
+
+use news_core::{ErrorCode, NewsError};
+use news_hotline::{BoxFut, Bus, Peer, Refusal, Service, Tier, contracts};
+use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+include!(concat!(env!("OUT_DIR"), "/fixtures.rs"));
+
+/// Every fake pipe starts with this, the only prefix Board's `Fixture` build accepts for `--pipe`.
+pub const PIPE_PREFIX: &str = "news-hotline-test-";
+const PIPE_NS: &str = r"\\.\pipe\";
+/// The pause before each replayed event, so the subscriber is listening.
+const EVENT_GAP: Duration = Duration::from_millis(200);
+
+pub const USAGE: &str = "usage: news-fake-bureau [--pipe news-hotline-test-<letters, digits, ->] [--scenario needs-you|quiet|failures|service-down]";
+
+/// The full pipe path for `--pipe`, or why the name is refused. Board's rule: the prefix, then at least one
+/// ASCII letter, digit or `-`, so the name cannot climb out of the test namespace.
+pub fn pipe_path(arg: &str) -> Result<String, String> {
+    let name = arg.strip_prefix(PIPE_NS).unwrap_or(arg);
+    let suffix = name.strip_prefix(PIPE_PREFIX).unwrap_or("");
+    if suffix.is_empty()
+        || !suffix
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(format!(
+            "refusing pipe {arg:?}: a fake Bureau serves only {PIPE_PREFIX}<letters, digits or ->"
+        ));
+    }
+    Ok(format!("{PIPE_NS}{name}"))
+}
+
+/// What the fake Bureau looks like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scenario {
+    /// The fixtures' afternoon: a stalled Edition, a Frontpage gate with a preview, two queued runs; every
+    /// subscribe replays `fixtures/events.json`.
+    NeedsYou,
+    /// Nothing running, nothing waiting, empty lists; no events.
+    Quiet,
+    /// Every command that has a handler error fixture answers with it; no events.
+    Failures,
+    /// The service is waiting for PostgreSQL: `service.ping` says so, everything else is the real loop's
+    /// `upstream_unavailable`.
+    ServiceDown,
+}
+
+pub const SCENARIOS: [(&str, Scenario); 4] = [
+    ("needs-you", Scenario::NeedsYou),
+    ("quiet", Scenario::Quiet),
+    ("failures", Scenario::Failures),
+    ("service-down", Scenario::ServiceDown),
+];
+
+/// (scenario, command, case) chosen ahead of the first success case.
+pub const NAMED: &[(Scenario, &str, &str)] = &[
+    (Scenario::Quiet, "status", "idle"),
+    (Scenario::Quiet, "lineup.list", "empty"),
+    (Scenario::Quiet, "sources.list", "none_synced"),
+    (
+        Scenario::Quiet,
+        "usage.history",
+        "default_window_with_no_calls",
+    ),
+    (Scenario::Quiet, "huddle.questions", "none_left"),
+    (Scenario::Quiet, "eval.items", "nothing_to_label"),
+    (Scenario::Quiet, "credential.list", "none_set"),
+    (Scenario::Quiet, "service.log", "nothing_new"),
+    (
+        Scenario::ServiceDown,
+        "service.ping",
+        "waiting_for_database",
+    ),
+];
+
+impl Scenario {
+    pub fn named(name: &str) -> Option<Self> {
+        SCENARIOS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
+    }
+
+    pub fn name(self) -> &'static str {
+        SCENARIOS
+            .iter()
+            .find(|(_, s)| *s == self)
+            .map_or("", |(n, _)| n)
+    }
+}
+
+/// The command line.
+pub struct Args {
+    pub pipe: String,
+    pub scenario: Scenario,
+}
+
+impl Args {
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Args, String> {
+        let (mut pipe, mut scenario) = (None, Scenario::NeedsYou);
+        let mut it = args.into_iter();
+        while let Some(flag) = it.next() {
+            let value = it
+                .next()
+                .ok_or_else(|| format!("{flag} needs a value\n{USAGE}"))?;
+            match flag.as_str() {
+                "--pipe" => pipe = Some(pipe_path(&value)?),
+                "--scenario" => {
+                    scenario = Scenario::named(&value)
+                        .ok_or_else(|| format!("no scenario {value:?}\n{USAGE}"))?
+                }
+                _ => return Err(USAGE.to_owned()),
+            }
+        }
+        let pipe = pipe.unwrap_or_else(|| format!("{PIPE_NS}{PIPE_PREFIX}{}", std::process::id()));
+        Ok(Args { pipe, scenario })
+    }
+}
+
+// ---- Fixtures ----------------------------------------------------------------------------------
+
+struct Case {
+    name: String,
+    args: Value,
+    envelope: Value,
+}
+
+impl Case {
+    fn ok(&self) -> bool {
+        self.envelope["ok"] == true
+    }
+}
+
+/// Cases the real `serve_conn` produces itself, so a fixture for them would shadow the real reply.
+fn frame_layer(case: &Value) -> bool {
+    let e = &case["reply"]["envelope"]["error"];
+    case["request_invalid"] == true
+        || e["details"]["refusal"].is_string()
+        || e["message"] == "the Bureau service is not up yet"
+}
+
+/// Handler cases by command: `<cmd>.json` before `recorded/<cmd>.json`, each in file order.
+fn load_cases() -> Result<HashMap<String, Vec<Case>>, String> {
+    let mut files: Vec<&(&str, &str)> = FIXTURES.iter().collect();
+    files.sort_by_key(|(path, _)| path.starts_with("recorded/"));
+    let mut out: HashMap<String, Vec<Case>> = HashMap::new();
+    for (path, text) in files {
+        let v: Value = serde_json::from_str(text).map_err(|e| format!("{path}: {e}"))?;
+        let Some(cmd) = v["cmd"].as_str() else {
+            continue; // events.json and framing.json
+        };
+        for c in v["cases"].as_array().into_iter().flatten() {
+            if !frame_layer(c) {
+                out.entry(cmd.to_owned()).or_default().push(Case {
+                    name: c["name"].as_str().unwrap_or_default().to_owned(),
+                    args: c["request"]
+                        .get("args")
+                        .cloned()
+                        .unwrap_or_else(|| json!({})),
+                    envelope: c["reply"]["envelope"].clone(),
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// (topic, data) of every frame in `fixtures/events.json` but `lagged`, which only the real loop sends.
+fn load_events() -> Result<Vec<(String, Value)>, String> {
+    let text = FIXTURES
+        .iter()
+        .find(|(p, _)| *p == "events.json")
+        .map(|(_, t)| *t)
+        .ok_or("no fixtures/events.json")?;
+    let v: Value = serde_json::from_str(text).map_err(|e| format!("events.json: {e}"))?;
+    Ok(v["events"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|e| e["frame"]["event"] != "lagged")
+        .map(|e| {
+            (
+                e["frame"]["event"].as_str().unwrap_or_default().to_owned(),
+                e["frame"]["data"].clone(),
+            )
+        })
+        .collect())
+}
+
+fn to_result(envelope: &Value) -> Result<Value, NewsError> {
+    if envelope["ok"] == true {
+        return Ok(envelope["data"].clone());
+    }
+    Err(
+        serde_json::from_value(envelope["error"].clone()).unwrap_or_else(|e| {
+            NewsError::new(
+                ErrorCode::Internal,
+                format!("a fixture error does not parse: {e}"),
+            )
+        }),
+    )
+}
+
+// ---- The service -------------------------------------------------------------------------------
+
+struct Inner {
+    scenario: Scenario,
+    cases: HashMap<String, Vec<Case>>,
+    events: Vec<(String, Value)>,
+    bus: Bus,
+}
+
+/// The fake Bureau's handlers. Cheap to clone; stateless apart from the event bus.
+#[derive(Clone)]
+pub struct FixtureService(Arc<Inner>);
+
+impl FixtureService {
+    pub fn new(scenario: Scenario) -> Result<Self, String> {
+        let cases = load_cases()?;
+        if let Some(c) = contracts()
+            .commands()
+            .find(|c| !cases.contains_key(&c.name))
+        {
+            return Err(format!("no handler fixture for {}", c.name));
+        }
+        Ok(Self(Arc::new(Inner {
+            scenario,
+            cases,
+            events: load_events()?,
+            bus: Bus::default(),
+        })))
+    }
+
+    pub fn scenario(&self) -> Scenario {
+        self.0.scenario
+    }
+
+    fn pick(&self, cmd: &str, args: &Value) -> Option<&Case> {
+        let s = self.0.scenario;
+        let all = self.0.cases.get(cmd)?;
+        let exact: Vec<&Case> = all.iter().filter(|c| c.args == *args).collect();
+        if s == Scenario::Failures
+            && let Some(c) = exact.iter().copied().chain(all).find(|c| !c.ok())
+        {
+            return Some(c);
+        }
+        let h_tier = contracts().command(cmd).is_some_and(|c| c.tier == Tier::H);
+        let pool = match (exact.is_empty(), h_tier) {
+            (false, _) => exact,
+            (true, false) => all.iter().collect(),
+            (true, true) => return None,
+        };
+        let named = NAMED
+            .iter()
+            .find(|(sc, c, _)| *sc == s && *c == cmd)
+            .and_then(|(_, _, name)| pool.iter().find(|c| c.name == *name));
+        named
+            .or_else(|| pool.iter().find(|c| c.ok()))
+            .or(pool.first())
+            .copied()
+    }
+
+    fn answer(&self, cmd: &str, args: &Value) -> Result<Value, NewsError> {
+        if let Some(case) = self.pick(cmd, args) {
+            return to_result(&case.envelope);
+        }
+        let mut details = json!({"fake_bureau": true});
+        // A secret command's fixture args hold a (sentinel) value: never quote them back (ADR 0019 §9.3).
+        if !contracts().command(cmd).is_some_and(|c| c.secret) {
+            let known: Vec<&Value> = self
+                .0
+                .cases
+                .get(cmd)
+                .into_iter()
+                .flatten()
+                .map(|c| &c.args)
+                .collect();
+            details["fixture_args"] = json!(known);
+        }
+        Err(NewsError::usage(format!(
+            "the fake Bureau has no fixture for {cmd} with these args"
+        ))
+        .with_details(details))
+    }
+}
+
+impl Service for FixtureService {
+    fn handle<'a>(
+        &'a self,
+        cmd: &'a str,
+        args: Value,
+        _peer: &'a Peer,
+    ) -> BoxFut<'a, Result<Value, NewsError>> {
+        Box::pin(async move { self.answer(cmd, &args) })
+    }
+
+    fn ready(&self) -> bool {
+        self.0.scenario != Scenario::ServiceDown
+    }
+
+    fn refused<'a>(&'a self, _cmd: &'a str, _peer: &'a Peer, _why: Refusal) -> BoxFut<'a, ()> {
+        Box::pin(async {})
+    }
+
+    /// `serve_conn` asks for the bus once per `subscribe`, right before it subscribes: `needs-you` then
+    /// replays `events.json` (each after [`EVENT_GAP`]) to every subscriber.
+    fn bus(&self) -> &Bus {
+        if self.0.scenario == Scenario::NeedsYou {
+            let i = self.0.clone();
+            tokio::spawn(async move {
+                for (topic, data) in &i.events {
+                    tokio::time::sleep(EVENT_GAP).await;
+                    i.bus.emit(topic, data.clone());
+                }
+            });
+        }
+        &self.0.bus
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pipe_names_are_board_fixture_names_only() {
+        assert_eq!(
+            pipe_path("news-hotline-test-ab-12").unwrap(),
+            r"\\.\pipe\news-hotline-test-ab-12"
+        );
+        assert!(pipe_path(r"\\.\pipe\news-hotline-test-x").is_ok());
+        for bad in [
+            "news-hotline",
+            "news-hotline-test-",
+            "news-hotline-test-a_b",
+            r"news-hotline-test-..\news-hotline",
+            "news-hotline-fake-x",
+        ] {
+            assert!(pipe_path(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn args_default_to_needs_you_on_a_test_pipe() {
+        let a = Args::parse([]).unwrap();
+        assert_eq!(a.scenario, Scenario::NeedsYou);
+        assert!(a.pipe.starts_with(r"\\.\pipe\news-hotline-test-"));
+        let a = Args::parse(["--scenario".into(), "quiet".into()]).unwrap();
+        assert_eq!(a.scenario, Scenario::Quiet);
+        assert!(Args::parse(["--scenario".into(), "nope".into()]).is_err());
+        assert!(Args::parse(["--pipe".into()]).is_err());
+    }
+
+    #[test]
+    fn every_named_case_exists() {
+        let cases = load_cases().unwrap();
+        for (s, cmd, name) in NAMED {
+            assert!(
+                cases[*cmd].iter().any(|c| c.name == *name),
+                "{s:?}: no {cmd}/{name}"
+            );
+        }
+    }
+}
