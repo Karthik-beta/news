@@ -6,6 +6,7 @@ use crate::docker;
 use crate::log::LogRing;
 use crate::reads::{self, ReadCtx};
 use crate::update::{self, UpdateGate};
+use crate::vault::Vault;
 use chrono::{DateTime, Utc};
 use news_chief::gates::{Answer, Decision, FormAnswer};
 use news_chief::presets;
@@ -40,6 +41,8 @@ pub struct Bureau {
     pub docker: Arc<dyn docker::Runner>,
     /// Caps the `hotline_refusals` rows and log lines one process can cause.
     pub refusals: RefusalLimit,
+    /// `credential.*`: the admin-only vault (ADR 0019 §9.2); `None` when it could not be opened.
+    pub vault: Option<Arc<Vault>>,
 }
 
 /// At most [`RefusalLimit::PER_MINUTE`] recorded H-tier refusals per client pid per minute (security
@@ -80,7 +83,70 @@ impl Bureau {
             update: Arc::new(UpdateGate::default()),
             docker: docker::default_runner(),
             refusals: RefusalLimit::default(),
+            vault: None,
         }
+    }
+
+    pub fn with_vault(mut self, vault: Option<Arc<Vault>>) -> Self {
+        self.vault = vault;
+        self
+    }
+
+    /// `credential.set`, `credential.delete`, `credential.list` (ADR 0019 §9.3). A value is taken out
+    /// of the args into a buffer zeroed on drop, written to the vault and never logged, echoed or put
+    /// in an error or event; the log and the bus get the credential's name only.
+    fn credential(&self, cmd: &str, mut args: Value) -> Result<Value, NewsError> {
+        // Taken first, so the value is wiped on every path out, errors included.
+        let value = match args.get_mut("value").map(Value::take) {
+            Some(Value::String(v)) => Some(zeroize::Zeroizing::new(v)),
+            _ => None,
+        };
+        let vault = self.vault.as_deref().ok_or_else(|| {
+            NewsError::precondition("the service could not open its credential vault")
+                .with_hint("the service log says why; it needs to run elevated, as installed")
+        })?;
+        if cmd == "credential.list" {
+            let items: Vec<Value> = news_core::secrets::SECRETS
+                .iter()
+                .map(|s| {
+                    let at = vault.changed_at(s);
+                    json!({"name": s.name, "label": s.label, "used_by": s.used_by,
+                           "set": at.is_some(), "changed_at": at})
+                })
+                .collect();
+            let set = items.iter().filter(|i| i["set"] == true).count();
+            let text = format!("{set} of {} credentials set.", items.len());
+            return Ok(json!({"items": items, "text": text}));
+        }
+        // The contract's enum held already; the registry decides again before any path is built.
+        let s = news_core::secrets::secret(args["name"].as_str().unwrap_or_default())
+            .ok_or_else(|| NewsError::usage("unknown credential"))?;
+        let say = |what: &str| {
+            let line = self.log.push(
+                "info",
+                "credential",
+                &format!("credential {} {what}", s.name),
+                None,
+            );
+            self.bus.emit("service", line);
+        };
+        if cmd == "credential.delete" {
+            vault.delete(s).map_err(|e| {
+                NewsError::internal(format!("cannot remove it from the vault: {e}"))
+            })?;
+            say("removed");
+            return Ok(json!({"name": s.name, "set": false,
+                             "text": format!("{} removed from the service's vault.", s.label)}));
+        }
+        let value = value.ok_or_else(|| NewsError::usage("credential.set needs a value"))?;
+        vault
+            .set(s, &value)
+            .map_err(|e| NewsError::internal(format!("cannot write the vault: {e}")))?;
+        drop(value);
+        say("set");
+        Ok(json!({"name": s.name, "set": true,
+                  "changed_at": vault.changed_at(s).unwrap_or_else(Utc::now),
+                  "text": format!("{} saved in the service's vault.", s.label)}))
     }
 
     pub fn with_update(mut self, gate: Arc<UpdateGate>) -> Self {
@@ -209,6 +275,9 @@ impl Bureau {
                 return self.docker_cmd(cmd, &args).await;
             }
             "service.update" => return self.start_update().await,
+            "credential.set" | "credential.delete" | "credential.list" => {
+                return self.credential(cmd, args);
+            }
             _ => {}
         }
         let core = self.core()?;
@@ -505,8 +574,109 @@ impl Service for Bureau {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// ADR 0019 §9.7: a sentinel set through the real handler, over the real server loop, is in the
+    /// vault and nowhere else: not in any reply, error, log line or event. Windows and elevated only.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_credential_crosses_once_and_is_never_echoed_logged_or_put_in_an_error() {
+        use news_hotline::{Peer, call, serve_conn};
+        let Some((vault, base)) = crate::vault::tests::temp_vault("handler") else {
+            return;
+        };
+        let vault = Arc::new(vault);
+        let state = Arc::new(State::default());
+        state.set(news_chief::board::ServiceState::Up);
+        let bus = Arc::new(Bus::default());
+        let (_, mut events) = bus.subscribe();
+        let log = Arc::new(LogRing::default());
+        let bureau =
+            Arc::new(Bureau::new(state, bus.clone(), log.clone()).with_vault(Some(vault.clone())));
+        let sentinel = format!("sentinel-cred-{}", crate::vault::tests::nanos());
+        let mut replies = Vec::new();
+        let mut send = async |peer: Peer, cmd: &str, args: Value| {
+            let (mut client, server) = tokio::io::duplex(1 << 21);
+            let svc: Arc<dyn Service> = bureau.clone();
+            let h = tokio::spawn(serve_conn(server, peer, svc));
+            let env = call(&mut client, "t-1", cmd, args).await.unwrap();
+            drop(client);
+            let _ = h.await;
+            if env["ok"] == true {
+                news_hotline::contracts()
+                    .check_output(cmd, &env["data"])
+                    .unwrap();
+            }
+            replies.push(env.to_string());
+            env
+        };
+        let fred = json!({"name": "fred-api-key", "value": sentinel});
+        let env = send(Peer::board(), "credential.set", fred.clone()).await;
+        assert_eq!(env["data"]["set"], true, "{env}");
+        let fred_s = news_core::secrets::secret("fred-api-key").unwrap();
+        assert_eq!(vault.get(fred_s).unwrap().unwrap().as_str(), sentinel);
+        // From anything but Board: gated, nothing changes.
+        let terminal = Peer {
+            argv1_is_board: false,
+            ..Peer::board()
+        };
+        let other = json!({"name": "fred-api-key", "value": format!("{sentinel}-terminal")});
+        let env = send(terminal.clone(), "credential.set", other).await;
+        assert_eq!(env["error"]["code"], "gated");
+        assert_eq!(vault.get(fred_s).unwrap().unwrap().as_str(), sentinel);
+        // Names outside the registry never reach a path; bad values are refused without quoting them.
+        for (name, value) in [
+            ("../fred-api-key", sentinel.clone()),
+            ("github-token", sentinel.clone()),
+            ("fred-api-key", format!("{sentinel}\n")),
+            ("fred-api-key", format!("{sentinel}{}", "x".repeat(4096))),
+        ] {
+            let env = send(
+                Peer::board(),
+                "credential.set",
+                json!({"name": name, "value": value}),
+            )
+            .await;
+            assert_eq!(env["error"]["code"], "usage", "{env}");
+        }
+        assert!(!base.join("vault").join("github-token.bin").exists());
+        let env = send(terminal, "credential.list", json!({})).await;
+        let fred_row = env["data"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == "fred-api-key")
+            .unwrap()
+            .clone();
+        assert_eq!(fred_row["set"], true);
+        let env = send(
+            Peer::board(),
+            "credential.delete",
+            json!({"name": "fred-api-key"}),
+        )
+        .await;
+        assert_eq!(env["data"]["set"], false);
+        assert!(vault.get(fred_s).unwrap().is_none());
+
+        let all_log = log.read(0, 10_000, None).to_string();
+        let mut all_events = String::new();
+        while let Ok(e) = events.try_recv() {
+            all_events += &e.data.to_string();
+        }
+        assert!(all_log.contains("credential fred-api-key set"), "{all_log}");
+        for (what, text) in [
+            ("replies", replies.join("\n")),
+            ("log", all_log),
+            ("events", all_events),
+        ] {
+            assert!(
+                !text.contains("sentinel-cred-"),
+                "the value is in the {what}: {text}"
+            );
+        }
+    }
 
     #[test]
     fn refusals_are_recorded_ten_a_minute_per_pid() {

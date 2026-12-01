@@ -1,10 +1,10 @@
-//! Secrets (ADR 0007 decision 11). Board writes them to Windows Credential Manager under Karthik's
-//! account and the service reads them when a step needs one. A secret is typed into a field, goes to
-//! `news_win::cred_write` and nowhere else: it is not sent over the Hotline (no command carries one),
-//! not stored in PostgreSQL, not logged, and its `Debug` output is masked. Board shows only whether
-//! one is set.
+//! Credentials (ADR 0019 §9). Karthik types one into a field; Board sends it once, in a
+//! `credential.set` request to the service, which keeps it in its admin-only vault. Board stores no
+//! credential and cannot read one back: it shows only whether each is set (`credential.list`). The
+//! value is never shown, logged or put in a message, and the field's `Debug` output is masked.
 
-use news_core::secrets::{SECRETS, Secret, target};
+use news_core::secrets::Secret;
+use serde_json::{Value, json};
 
 /// A secret being typed. Cleared on save and on drop; never printed.
 #[derive(Default)]
@@ -25,145 +25,54 @@ impl Entry {
         self.0.trim().is_empty()
     }
 
-    /// Take the typed text, leaving the field empty.
+    /// Take the typed text, leaving the field empty (and the old buffer wiped).
     fn take(&mut self) -> String {
-        std::mem::take(&mut self.0).trim().to_owned()
+        let v = self.0.trim().to_owned();
+        wipe(std::mem::take(&mut self.0));
+        v
     }
 }
 
 impl Drop for Entry {
     fn drop(&mut self) {
-        let mut b = std::mem::take(&mut self.0).into_bytes();
-        b.fill(0);
+        wipe(std::mem::take(&mut self.0));
     }
 }
 
-/// What the writer needs from the platform, so tests can use a fake store.
-pub trait Store {
-    fn write(&self, target: &str, secret: &str) -> std::io::Result<()>;
-    fn exists(&self, target: &str) -> bool;
-    fn delete(&self, target: &str) -> std::io::Result<()>;
+fn wipe(s: String) {
+    let mut b = s.into_bytes();
+    b.fill(0);
 }
 
-/// Windows Credential Manager.
-pub struct Credman;
-
-impl Store for Credman {
-    fn write(&self, target: &str, secret: &str) -> std::io::Result<()> {
-        news_win::cred_write(target, secret)
-    }
-    fn exists(&self, target: &str) -> bool {
-        news_win::cred_exists(target)
-    }
-    fn delete(&self, target: &str) -> std::io::Result<()> {
-        news_win::cred_delete(target)
-    }
-}
-
-/// Save what was typed for `secret`; the field is emptied either way.
-pub fn save(store: &dyn Store, secret: &Secret, entry: &mut Entry) -> Result<String, String> {
+/// The args of `credential.set` for what was typed for `secret`; the field is emptied either way.
+pub fn set_args(secret: &Secret, entry: &mut Entry) -> Result<Value, String> {
     let value = entry.take();
     if value.is_empty() {
         return Err(format!("Type the {} first.", secret.label));
     }
-    store
-        .write(&target(secret.name), &value)
-        .map_err(|e| format!("Windows would not store {}: {e}", secret.label))?;
-    Ok(format!(
-        "{} saved to Windows Credential Manager.",
-        secret.label
-    ))
-}
-
-pub fn remove(store: &dyn Store, secret: &Secret) -> Result<String, String> {
-    store
-        .delete(&target(secret.name))
-        .map_err(|e| format!("Could not remove {}: {e}", secret.label))?;
-    Ok(format!("{} removed.", secret.label))
-}
-
-/// Which secrets are set, in registry order.
-pub fn which_are_set(store: &dyn Store) -> Vec<(&'static Secret, bool)> {
-    SECRETS
-        .iter()
-        .map(|s| (s, store.exists(&target(s.name))))
-        .collect()
+    Ok(json!({"name": secret.name, "value": value}))
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use std::cell::RefCell;
-    use std::collections::HashMap;
-
-    #[derive(Default)]
-    struct Fake(RefCell<HashMap<String, String>>);
-
-    impl Store for Fake {
-        fn write(&self, t: &str, s: &str) -> std::io::Result<()> {
-            self.0.borrow_mut().insert(t.to_owned(), s.to_owned());
-            Ok(())
-        }
-        fn exists(&self, t: &str) -> bool {
-            self.0.borrow().contains_key(t)
-        }
-        fn delete(&self, t: &str) -> std::io::Result<()> {
-            self.0.borrow_mut().remove(t);
-            Ok(())
-        }
-    }
-
-    const SENTINEL: &str = "sentinel-secret-7f3a9c";
+    use news_core::secrets::SECRETS;
 
     #[test]
-    fn saving_stores_under_the_news_target_clears_the_field_and_never_echoes_the_value() {
-        let store = Fake::default();
-        let secret = &SECRETS[0];
+    fn the_field_is_emptied_and_its_debug_is_masked() {
         let mut e = Entry::default();
-        e.buffer().push_str(SENTINEL);
-        assert!(format!("{e:?}").find(SENTINEL).is_none());
-        let msg = save(&store, secret, &mut e).unwrap();
-        assert!(!msg.contains(SENTINEL));
-        assert!(e.is_empty(), "the field is emptied");
+        e.buffer().push_str("  sentinel-secret-7f3a9c ");
+        assert!(!format!("{e:?}").contains("sentinel"));
+        let args = set_args(&SECRETS[0], &mut e).unwrap();
         assert_eq!(
-            store.0.borrow().get("news/write-api-key").unwrap(),
-            SENTINEL
+            args,
+            json!({"name": "write-api-key", "value": "sentinel-secret-7f3a9c"})
         );
+        assert!(e.is_empty());
         assert!(
-            which_are_set(&store)
-                .iter()
-                .any(|(s, set)| s.name == "write-api-key" && *set)
+            set_args(&SECRETS[0], &mut e).is_err(),
+            "an empty field sends nothing"
         );
-        remove(&store, secret).unwrap();
-        assert!(!store.exists("news/write-api-key"));
-        assert!(
-            save(&store, secret, &mut e).is_err(),
-            "an empty field saves nothing"
-        );
-    }
-
-    /// The sentinel test of the issue: a secret written through Board's code path is in the
-    /// credential store and in no request Board could send, no message it shows, and no `Debug`.
-    #[cfg(windows)]
-    #[test]
-    fn a_real_credential_round_trips_and_is_deleted() {
-        let name = format!("news-test/board-{}", uuid_like());
-        news_win::cred_write(&name, SENTINEL).unwrap();
-        assert!(news_win::cred_exists(&name));
-        assert_eq!(news_win::cred_read(&name).as_deref(), Some(SENTINEL));
-        news_win::cred_delete(&name).unwrap();
-        assert!(!news_win::cred_exists(&name));
-        // Deleting what is not there is fine.
-        news_win::cred_delete(&name).unwrap();
-    }
-
-    #[cfg(windows)]
-    fn uuid_like() -> String {
-        format!(
-            "{}-{}",
-            std::process::id(),
-            std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()
-        )
     }
 }

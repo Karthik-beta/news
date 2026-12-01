@@ -13,6 +13,7 @@ The Hotline is the Bureau service's control pipe, `\\.\pipe\news-hotline` ([ADR 
 | `commands/<cmd>.schema.json` | One per command: `$defs/input` (the args), `$defs/output` (the envelope's data), extra `$defs` for structured `error.details` |
 | `events/<topic>.schema.json` | One per event topic: `$defs/data` |
 | `forms/<form>.schema.json` | One per form step, named by its handler: `$defs/answer`, what `form.submit` sends as `answer` |
+| `fixtures/<cmd>.json` | A sample `{input, output}` for a command; a Rust test (`news-hotline`) checks each against its contract |
 
 `../cli/envelope.schema.json` arrives with #5 (`contracts/cli/`); until that merges the reply schema's `$ref` resolves only on that branch.
 
@@ -25,6 +26,7 @@ Annotations on each command (ignored by validators, read by the service and test
 | `x-news-status` | The issue that implements the handler. The service registers every contracted command; one whose issue has not landed answers `precondition` naming it |
 | `x-news-cli` | The terminal command that returns the same `data` in-process, or null |
 | `x-news-errors` | Error codes the command can return besides `usage` and `internal` from the frame layer |
+| `x-news-secret` | On an input property: the value is a secret. The service never logs the args, and a validation error names the field path and the failed rule only, never the value (ADR 0019 §9.3) |
 
 ## Wire format
 
@@ -73,6 +75,9 @@ A frame is a little-endian `u32` length, then that many bytes of UTF-8 JSON, at 
 | `docker.status` | R | Board, terminal | #29 | — |
 | `docker.start`, `docker.stop` | H | Board | #29 | — |
 | `service.update` | H | Board | #29 | — |
+| `credential.list` | R | Board, terminal | credential-vault | — (every vault credential: set or not, when it last changed; never a value, nor its length) |
+| `credential.set` | H | Board | credential-vault | — (one credential into the service's admin-only vault; `value` is `x-news-secret`: never logged, echoed or quoted in a validation error, zeroed after the write) |
+| `credential.delete` | H | Board | credential-vault | — |
 
 Terminal forms run in the calling process against PostgreSQL and return the same `data`; their `contracts/cli/` files `$ref` the `$defs/output` here.
 

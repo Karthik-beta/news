@@ -6,7 +6,7 @@
 //! - `link`: the Hotline connection (requests and the event stream), generic over its transport.
 //! - `app`: the state and what each control does; `logic`: forms into command arguments.
 //! - `ui`: the window; `theme`: egui styles generated from `design/tokens/tokens.json`.
-//! - `toast`: Windows toasts from events; `secrets`: Credential Manager, never the pipe.
+//! - `toast`: Windows toasts from events; `secrets`: credential fields, sent once to the service's vault.
 //!
 //! The window needs Windows; everything else builds and is tested everywhere.
 

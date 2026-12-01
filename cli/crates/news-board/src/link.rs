@@ -251,13 +251,13 @@ async fn worker(conn: Arc<dyn Connect>, mut rx: UnboundedReceiver<Request>, sink
         loop {
             tokio::select! {
                 r = rx.recv() => {
-                    let Some(r) = r else {
+                    let Some(mut r) = r else {
                         events.abort();
                         return;
                     };
                     let res = tokio::time::timeout(
                         CALL_TIMEOUT,
-                        call(&mut stream, &format!("b-{}", r.id), &r.cmd, r.args.clone()),
+                        call(&mut stream, &format!("b-{}", r.id), &r.cmd, std::mem::take(&mut r.args)),
                     ).await;
                     match res {
                         Ok(Ok(env)) => sink.send(Msg::Reply {

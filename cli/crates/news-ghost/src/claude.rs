@@ -302,7 +302,7 @@ mod tests {
             (news_core::secrets::WRITE_API_KEY_VAR, "SENTINEL-4"),
             ("DATABASE_URL", "postgres://u:SENTINEL-5@h/db"),
             ("OTEL_EXPORTER_OTLP_HEADERS", "authorization=SENTINEL-6"),
-            // Source keys (read from Credential Manager by the Runner; a dev shell may still set them).
+            // Source keys (read from the service's vault by the Runner; a dev shell may still set them).
             ("FRED_API_KEY", "SENTINEL-7"),
             ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "0"),
         ]

@@ -246,7 +246,7 @@ pub fn page_key(page_id: &str, version: i32, sha_hex: &str, op: &str) -> NewsRes
 }
 
 /// The live client: reqwest with rustls, no redirects (the bearer key never follows one), the key read
-/// once from Credential Manager when it is built. Only Press's G-tier steps build one, and the one
+/// once from the service's vault when it is built. Only Press's G-tier steps build one, and the one
 /// exception in Bureau §9.3: Errata's `pull` step, inside a live run, for the read-only report listing.
 pub struct ReqwestApi {
     http: reqwest::Client,

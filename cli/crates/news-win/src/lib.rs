@@ -249,6 +249,15 @@ mod stub {
     pub fn write_admin_private(_path: &std::path::Path, _bytes: &[u8]) -> io::Result<()> {
         unsupported()
     }
+    pub fn make_private_dir(_path: &std::path::Path) -> io::Result<()> {
+        unsupported()
+    }
+    pub fn protect(_plain: &[u8], _entropy: &[u8]) -> io::Result<Vec<u8>> {
+        unsupported()
+    }
+    pub fn unprotect(_blob: &[u8], _entropy: &[u8]) -> io::Result<zeroize::Zeroizing<Vec<u8>>> {
+        unsupported()
+    }
     pub fn account_sid(_account: &str) -> io::Result<String> {
         unsupported()
     }

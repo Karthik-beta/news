@@ -29,6 +29,10 @@
       "format": "date-time",
       "description": "UTC, RFC 3339"
     },
+    "credentialName": {
+      "enum": ["write-api-key", "fred-api-key", "bls-api-key", "bea-api-key", "openalex-api-key"],
+      "description": "A credential the service keeps in its vault (ADR 0019 §9.2). Exactly the names in news_core::secrets::SECRETS (a test checks); the vault file name is built from the registry entry, never from this input"
+    },
     "sha256": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",

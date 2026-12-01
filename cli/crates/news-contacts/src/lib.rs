@@ -442,7 +442,7 @@ mod tests {
             "FRED's per-series terms are unclear: link and summarise"
         );
         assert_eq!(fred.auth_env.as_deref(), Some("FRED_API_KEY"));
-        // Every key a source needs is one Board offers, so the service can read it from Credential Manager.
+        // Every key a source needs is one Board offers, so the service can read it from its vault.
         for env in sources.iter().filter_map(|s| s.auth_env.as_deref()) {
             assert!(
                 news_core::secrets::SECRETS

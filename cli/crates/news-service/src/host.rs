@@ -93,8 +93,11 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     let state = Arc::new(State::default());
     let bus = Arc::new(Bus::default());
     let log = Arc::new(LogRing::default());
+    let (vault, vault_notes) = open_vault();
     let bureau = Arc::new(
-        Bureau::new(state.clone(), bus.clone(), log.clone()).with_update(opts.update.clone()),
+        Bureau::new(state.clone(), bus.clone(), log.clone())
+            .with_update(opts.update.clone())
+            .with_vault(vault),
     );
     let say = |level: &str, msg: &str| {
         let line = log.push(level, "service", msg, None);
@@ -108,6 +111,9 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
             std::process::id()
         ),
     );
+    for (level, note) in &vault_notes {
+        say(level, note);
+    }
     // Without the marker job every peer would read as outside it, so the H-tier check would pass a
     // spawned process: refuse to start instead (security review on #10, finding 6).
     #[cfg(windows)]
@@ -166,6 +172,33 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
         }
         up.chief.stop_drivers().await;
         return Ok(());
+    }
+}
+
+/// The credential vault (ADR 0019 §9.2), its one-time migration out of Credential Manager, and the
+/// reader `news_core::secrets` uses from now on: the vault only, never the environment, even when the
+/// vault could not be opened. Returns what to log (names only, never a value).
+fn open_vault() -> (
+    Option<Arc<crate::vault::Vault>>,
+    Vec<(&'static str, String)>,
+) {
+    if !cfg!(windows) {
+        return (None, Vec::new());
+    }
+    match crate::vault::Vault::installed() {
+        Ok(v) => {
+            let v = Arc::new(v);
+            let notes = v.migrate(&crate::vault::Credman);
+            crate::vault::install_reader(Some(v.clone()));
+            (Some(v), notes.into_iter().map(|n| ("info", n)).collect())
+        }
+        Err(e) => {
+            crate::vault::install_reader(None);
+            let msg = format!(
+                "cannot open the credential vault: {e}; no credential can be read or set until the service runs elevated, as installed"
+            );
+            (None, vec![("warn", msg)])
+        }
     }
 }
 
