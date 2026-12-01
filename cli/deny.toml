@@ -66,7 +66,8 @@ allow = [
 # binds only changes to option-ext's own files, and it ships unmodified. It comes in through dirs-sys under
 # hf-hub under fastembed (news-taster feature `embed`).
 # CDLA-Permissive-2.0 (permissive, allows redistribution) covers the Mozilla CA root list as data in
-# webpki-roots and webpki-root-certs, via ureq under hf-hub under fastembed (same feature); no other crate.
+# webpki-roots and webpki-root-certs, via ureq under hf-hub under fastembed (same feature), and
+# webpki-root-certs directly in news-wire: the only roots clients that carry a key trust (ADR 0019 §9.5).
 exceptions = [
     { allow = ["MPL-2.0"], crate = "option-ext" },
     { allow = ["CDLA-Permissive-2.0"], crate = "webpki-roots" },

@@ -112,6 +112,18 @@ pub fn source_key(var: &str) -> Option<String> {
     )
 }
 
+/// The only host a source key may be sent to (ADR 0019 §9.5): its connector's fixed API host, over
+/// https on the default port. Compiled in, never read from the environment, Standing or PostgreSQL.
+pub fn source_key_host(var: &str) -> Option<&'static str> {
+    match var {
+        "FRED_API_KEY" => Some("api.stlouisfed.org"),
+        "BLS_API_KEY" => Some("api.bls.gov"),
+        "BEA_API_KEY" => Some("apps.bea.gov"),
+        "OPENALEX_API_KEY" => Some("api.openalex.org"),
+        _ => None,
+    }
+}
+
 fn source_key_with(
     var: &str,
     vault: impl Fn(&str) -> Option<String>,
@@ -206,6 +218,19 @@ mod tests {
         ] {
             assert_eq!(source_key_with(var, any, any), None, "{var}");
         }
+    }
+
+    #[test]
+    fn every_source_key_has_exactly_one_compiled_host() {
+        for s in SECRETS {
+            assert_eq!(
+                source_key_host(s.source_env.unwrap_or(s.name)).is_some(),
+                s.source_env.is_some(),
+                "{}",
+                s.name
+            );
+        }
+        assert_eq!(source_key_host(WRITE_API_KEY_VAR), None);
     }
 
     // One test owns the process-wide flag, so the order of its steps is fixed.
