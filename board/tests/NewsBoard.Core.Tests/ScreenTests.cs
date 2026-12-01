@@ -183,7 +183,8 @@ public sealed class ScreenTests
         Assert.Equal("No daily cap is set, gate reserve 4,000,000 tokens", vm.CapLine);
         Assert.Equal("Tue 1 Dec counted the most tokens: 2,232,000", vm.ChartTitle);
         Assert.Equal("Mon 30 Nov,Tue 1 Dec", string.Join(",", vm.Bars.Select(b => b.Day)));
-        Assert.Equal(new[] { false, true }, vm.Bars.Select(b => b.IsHighlight));
+        Assert.False(vm.Bars[0].IsHighlight);
+        Assert.True(vm.Bars[1].IsHighlight);
         Assert.True(vm.HasCalls);
         Assert.Equal("", vm.EmptyLine);
         Assert.Equal("edition,salvage,frontpage", string.Join(",", vm.Presets.Select(p => p.Name)));
