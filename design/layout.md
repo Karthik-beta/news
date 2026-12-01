@@ -179,6 +179,8 @@ Board (`cli/crates/news-board/`) is not a page of the site, but it uses the same
 - **Answers sit next to what was done.** The service's reply to an action shows under the control that sent it (a refusal in `color.error`, in words, with Copy); the bottom bar shows only answers that have no place on the screen.
 - **Crimson** in Board: the wordmark, the current-screen underline, the Needs you rule and form errors. Nothing else; stalled runs, refusals and Docker trouble are written in bold ink.
 - Rules and spacing only, no boxes; radius 0 on content and 5px on controls; every target at least 24px high.
+- **Narrow windows** (fix round, 1 Dec 2026): nothing is drawn past the window. The panes are at most `layout.article` or `layout.container` wide and never wider than the window; the left pane is never more than half of it; a preview table wider than the pane scrolls sideways inside its own area. When the top bar is short of room, the status (then the theme picker) moves to a second line under the nav instead of over it. Bars and panes keep a 16px gutter at both sides.
+- **Bold** is Fira Sans 600 (`ui::strong`), never egui's `strong()`, which only recolours. A chosen item in a row of choices (the screens, label modes, Huddle answers) is plain text with a 2px underline (crimson for the current screen, ink otherwise), never a filled box. Keyboard focus on any control draws the 2px `color.focus` ring.
 
 ## Print
 
