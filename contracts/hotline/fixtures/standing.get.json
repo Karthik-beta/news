@@ -1,0 +1,54 @@
+{
+  "cmd": "standing.get",
+  "cases": [
+    {
+      "name": "bad_prefix",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-3301",
+        "cmd": "standing.get",
+        "args": {
+          "prefix": "Quiet Hours"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3301",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "standing.get: invalid args: \"Quiet Hours\" does not match \"^[a-z][a-z0-9_.-]*$\" at /prefix",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"Quiet Hours\" does not match \"^[a-z][a-z0-9_.-]*$\" at /prefix"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3302",
+        "cmd": "standing.get",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3302",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

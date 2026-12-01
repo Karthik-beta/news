@@ -1,0 +1,258 @@
+{
+  "cmd": "eval.items",
+  "cases": [
+    {
+      "name": "judge_items",
+      "request": {
+        "v": 1,
+        "id": "b-4301",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "judge",
+          "judge": "wrong_direction",
+          "limit": 2
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4301",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "judge",
+            "judge": "wrong_direction",
+            "items": [
+              {
+                "item": "a12:7731",
+                "text": "Annual inflation in America fell to 2.4% in October.",
+                "facts": [
+                  "CPI-U, 12-month change: 2.4% (October 2026)",
+                  "CPI-U, 12-month change: 2.7% (September 2026)"
+                ]
+              },
+              {
+                "item": "a12:7732",
+                "text": "Payrolls rose by 150,000 in November.",
+                "facts": ["Nonfarm payrolls, monthly change: 150,000 (November 2026)"]
+              }
+            ],
+            "judges": [
+              {
+                "id": "wrong_direction",
+                "name": "Wrong direction",
+                "question": "Does the copy say a figure rose when the data shows it fell, or the reverse?",
+                "labelled": 34,
+                "waiting": 12,
+                "target": 50
+              },
+              {
+                "id": "unsupported_claim",
+                "name": "Unsupported claim",
+                "question": "Does the copy claim something its sources do not support?",
+                "labelled": 50,
+                "waiting": 0,
+                "target": 50
+              }
+            ],
+            "pairs": {
+              "labelled": 18,
+              "waiting": 40,
+              "target": 60
+            },
+            "text": "Wrong direction: 34 of 50 labelled; 12 waiting."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "pair_items",
+      "request": {
+        "v": 1,
+        "id": "b-4302",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "pair",
+          "limit": 1
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4302",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "pair",
+            "judge": null,
+            "items": [
+              {
+                "item": "g3:2210",
+                "a": {
+                  "story_id": 81234,
+                  "title": "US consumer prices rose 2.4% in October"
+                },
+                "b": {
+                  "story_id": 81235,
+                  "title": "US CPI: October 2026"
+                }
+              }
+            ],
+            "judges": [
+              {
+                "id": "wrong_direction",
+                "name": "Wrong direction",
+                "question": "Does the copy say a figure rose when the data shows it fell, or the reverse?",
+                "labelled": 34,
+                "waiting": 12,
+                "target": 50
+              },
+              {
+                "id": "unsupported_claim",
+                "name": "Unsupported claim",
+                "question": "Does the copy claim something its sources do not support?",
+                "labelled": 50,
+                "waiting": 0,
+                "target": 50
+              }
+            ],
+            "pairs": {
+              "labelled": 18,
+              "waiting": 40,
+              "target": 60
+            },
+            "text": "Story pairs: 18 of 60 labelled; 40 waiting."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "nothing_to_label",
+      "request": {
+        "v": 1,
+        "id": "b-4303",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "judge",
+          "judge": "unsupported_claim"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4303",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "judge",
+            "judge": "unsupported_claim",
+            "items": [],
+            "judges": [
+              {
+                "id": "wrong_direction",
+                "name": "Wrong direction",
+                "question": "Does the copy say a figure rose when the data shows it fell, or the reverse?",
+                "labelled": 34,
+                "waiting": 12,
+                "target": 50
+              },
+              {
+                "id": "unsupported_claim",
+                "name": "Unsupported claim",
+                "question": "Does the copy claim something its sources do not support?",
+                "labelled": 50,
+                "waiting": 0,
+                "target": 50
+              }
+            ],
+            "pairs": {
+              "labelled": 18,
+              "waiting": 40,
+              "target": 60
+            },
+            "text": "Unsupported claim: 50 of 50 labelled."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_judge",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4304",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "judge",
+          "judge": "vibes"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4304",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "eval.items: invalid args: \"vibes\" is not one of [\"wrong_direction\",\"unsupported_claim\",\"attribution\",\"missing_context\",\"tone\"] at /judge",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"vibes\" is not one of [\"wrong_direction\",\"unsupported_claim\",\"attribution\",\"missing_context\",\"tone\"] at /judge"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "judge_not_found",
+      "request": {
+        "v": 1,
+        "id": "b-4305",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "judge",
+          "judge": "tone"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4305",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no judge output is waiting for tone",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4306",
+        "cmd": "eval.items",
+        "args": {
+          "kind": "pair"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4306",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

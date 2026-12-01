@@ -134,6 +134,8 @@ pub struct Command {
     pub tier: Tier,
     /// `x-news-status`: the issue whose handler serves it.
     pub issue: String,
+    /// An input field is marked `x-news-secret` (ADR 0019 §9.3): its args are never quoted back.
+    pub secret: bool,
 }
 
 struct Retriever;
@@ -195,6 +197,7 @@ pub fn contracts() -> &'static Contracts {
                     name: name.to_owned(),
                     tier,
                     issue: v["x-news-status"].as_str().unwrap_or("").to_owned(),
+                    secret: text.contains("\"x-news-secret\": true"),
                 },
             );
             for part in ["input", "output"] {
@@ -250,8 +253,22 @@ impl Contracts {
             .all(|s| self.validators.contains_key(&format!("frame:{s}")))
     }
 
-    /// `usage` when `args` break the command's `$defs/input`.
+    /// `usage` when `args` break the command's `$defs/input`. For a command with an `x-news-secret`
+    /// field the error names only where and which rule failed, never the value (ADR 0019 §9.3).
     pub fn check_args(&self, cmd: &str, args: &Value) -> Result<(), NewsError> {
+        if self.command(cmd).is_some_and(|c| c.secret) {
+            let Some(val) = self.validators.get(&format!("{cmd}/input")) else {
+                return Ok(());
+            };
+            return match val.iter_errors(args).next() {
+                None => Ok(()),
+                Some(e) => {
+                    let e = format!("{} breaks {}", e.instance_path(), e.schema_path());
+                    Err(NewsError::usage(format!("{cmd}: invalid args: {e}"))
+                        .with_details(json!({"schema_error": e})))
+                }
+            };
+        }
         match self.first_error(&format!("{cmd}/input"), args) {
             None => Ok(()),
             Some(e) => Err(NewsError::usage(format!("{cmd}: invalid args: {e}"))
@@ -288,18 +305,25 @@ pub enum Integrity {
     System,
 }
 
+/// Who a client is, decided at connect from the kernel's facts (ADR 0019 §6.2): the egui Board
+/// (`news.exe board` from the install folder, kept until its removal), the packaged Board (pinned
+/// package family, installed image, pinned signer), or anything else with the reason it is not Board.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Client {
+    PackagedBoard { full_name: String },
+    LegacyBoard,
+    Other(Refusal),
+}
+
 /// What the server knows about a connected client (read by `news-win` from the kernel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Peer {
     pub pid: u32,
     pub same_user: bool,
     pub integrity: Integrity,
-    /// The client's image path is the installed, admin-only `%ProgramFiles%\News\news.exe`.
-    pub image_is_ours: bool,
-    /// argv[1] is `board` (a hint, not a proof).
-    pub argv1_is_board: bool,
     /// The client is in the service's root marker job (spawned for a run).
     pub in_marker_job: bool,
+    pub client: Client,
     pub image: Option<String>,
 }
 
@@ -310,9 +334,8 @@ impl Peer {
             pid: std::process::id(),
             same_user: true,
             integrity: Integrity::Medium,
-            image_is_ours: true,
-            argv1_is_board: true,
             in_marker_job: false,
+            client: Client::LegacyBoard,
             image: None,
         }
     }
@@ -322,9 +345,14 @@ impl Peer {
 pub enum Refusal {
     WrongUser,
     LowIntegrity,
+    Elevated,
     InAiJob,
     NotOurImage,
     NotBoard,
+    NotInstalledPackage,
+    BadSignature,
+    UnpinnedSigner,
+    BoardNotTrusted,
 }
 
 impl Refusal {
@@ -332,15 +360,21 @@ impl Refusal {
         match self {
             Refusal::WrongUser => "wrong_user",
             Refusal::LowIntegrity => "low_integrity",
+            Refusal::Elevated => "elevated",
             Refusal::InAiJob => "in_ai_job",
             Refusal::NotOurImage => "not_our_image",
             Refusal::NotBoard => "not_board",
+            Refusal::NotInstalledPackage => "not_installed_package",
+            Refusal::BadSignature => "bad_signature",
+            Refusal::UnpinnedSigner => "unpinned_signer",
+            Refusal::BoardNotTrusted => "board_not_trusted",
         }
     }
 }
 
-/// The admission rule (ADR 0008 §8.2). R: any same-user peer at Medium or above (spawned processes
-/// included). H: also not in the marker job, our own image, and argv[1] `board`, checked in that order.
+/// The admission rule (ADR 0008 §8.2, ADR 0019 §6.2). R: any same-user peer at Medium or above
+/// (spawned processes included). H: also exactly Medium (an elevated client is refused), not in the
+/// marker job, and a Board client, checked in that order.
 pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
     if !p.same_user {
         return Err(Refusal::WrongUser);
@@ -351,16 +385,16 @@ pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
     if tier == Tier::R {
         return Ok(());
     }
+    if p.integrity > Integrity::Medium {
+        return Err(Refusal::Elevated);
+    }
     if p.in_marker_job {
         return Err(Refusal::InAiJob);
     }
-    if !p.image_is_ours {
-        return Err(Refusal::NotOurImage);
+    match &p.client {
+        Client::PackagedBoard { .. } | Client::LegacyBoard => Ok(()),
+        Client::Other(r) => Err(*r),
     }
-    if !p.argv1_is_board {
-        return Err(Refusal::NotBoard);
-    }
-    Ok(())
 }
 
 // ---- Events ------------------------------------------------------------------------------------
@@ -463,9 +497,10 @@ where
                 .await;
                 return;
             }
-            Ok(Ok(b)) => b,
+            // Zeroed when dropped: a `credential.set` frame carries a value (ADR 0019 §9.3).
+            Ok(Ok(b)) => zeroize::Zeroizing::new(b),
         };
-        let Ok(req) = serde_json::from_slice::<Value>(&body) else {
+        let Ok(mut req) = serde_json::from_slice::<Value>(&body) else {
             let _ = write_frame(
                 &mut stream,
                 &err_reply(Value::Null, NewsError::usage("the frame is not JSON")),
@@ -496,7 +531,8 @@ where
             .await;
             continue;
         };
-        let args = req.get("args").cloned().unwrap_or_else(|| json!({}));
+        // Moved, not copied, so a secret value has one owner, which the handler wipes.
+        let args = req.get_mut("args").map_or_else(|| json!({}), Value::take);
         if let Err(e) = c.check_args(&cmd_name, &args) {
             let _ = write_frame(&mut stream, &err_reply(id, e)).await;
             continue;
@@ -629,7 +665,7 @@ mod tests {
     fn every_contract_compiles_and_registers_its_tier() {
         let c = contracts();
         assert!(c.complete());
-        assert_eq!(c.commands().count(), 32);
+        assert_eq!(c.commands().count(), 35);
         for (name, tier) in [
             ("status", Tier::R),
             ("standing.get", Tier::R),
@@ -645,6 +681,9 @@ mod tests {
             ("usage.history", Tier::R),
             ("eval.label", Tier::H),
             ("home.rollback", Tier::H),
+            ("credential.set", Tier::H),
+            ("credential.delete", Tier::H),
+            ("credential.list", Tier::R),
         ] {
             assert_eq!(c.command(name).unwrap().tier, tier, "{name}");
         }
@@ -661,46 +700,121 @@ mod tests {
     #[test]
     fn admission_table() {
         let base = Peer::board();
+        let clients = [
+            Client::LegacyBoard,
+            Client::PackagedBoard {
+                full_name: "News.Board_1.0.7.0_x64__abc".into(),
+            },
+            Client::Other(Refusal::NotOurImage),
+            Client::Other(Refusal::NotBoard),
+            Client::Other(Refusal::NotInstalledPackage),
+            Client::Other(Refusal::BadSignature),
+            Client::Other(Refusal::UnpinnedSigner),
+            Client::Other(Refusal::BoardNotTrusted),
+        ];
         for same_user in [false, true] {
             for integrity in [
                 Integrity::Untrusted,
                 Integrity::Low,
                 Integrity::Medium,
                 Integrity::High,
+                Integrity::System,
             ] {
-                for image in [false, true] {
-                    for board in [false, true] {
-                        for job in [false, true] {
-                            let p = Peer {
-                                same_user,
-                                integrity,
-                                image_is_ours: image,
-                                argv1_is_board: board,
-                                in_marker_job: job,
-                                ..base.clone()
-                            };
-                            let base_ok = same_user && integrity >= Integrity::Medium;
-                            assert_eq!(admit(Tier::R, &p).is_ok(), base_ok, "{p:?}");
-                            let h = admit(Tier::H, &p);
-                            let want = if !same_user {
-                                Err(Refusal::WrongUser)
-                            } else if integrity < Integrity::Medium {
-                                Err(Refusal::LowIntegrity)
-                            } else if job {
-                                Err(Refusal::InAiJob)
-                            } else if !image {
-                                Err(Refusal::NotOurImage)
-                            } else if !board {
-                                Err(Refusal::NotBoard)
-                            } else {
-                                Ok(())
-                            };
-                            assert_eq!(h, want, "{p:?}");
-                        }
+                for client in &clients {
+                    for job in [false, true] {
+                        let p = Peer {
+                            same_user,
+                            integrity,
+                            client: client.clone(),
+                            in_marker_job: job,
+                            ..base.clone()
+                        };
+                        let base_ok = same_user && integrity >= Integrity::Medium;
+                        assert_eq!(admit(Tier::R, &p).is_ok(), base_ok, "{p:?}");
+                        let want = if !same_user {
+                            Err(Refusal::WrongUser)
+                        } else if integrity < Integrity::Medium {
+                            Err(Refusal::LowIntegrity)
+                        } else if integrity > Integrity::Medium {
+                            Err(Refusal::Elevated)
+                        } else if job {
+                            Err(Refusal::InAiJob)
+                        } else if let Client::Other(r) = client {
+                            Err(*r)
+                        } else {
+                            Ok(())
+                        };
+                        assert_eq!(admit(Tier::H, &p), want, "{p:?}");
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_credential_name_enum_is_exactly_the_vault_registry() {
+        let common: Value = serde_json::from_str(
+            CONTRACTS
+                .iter()
+                .find(|(p, _)| *p == "hotline/common.schema.json")
+                .unwrap()
+                .1,
+        )
+        .unwrap();
+        let mut listed: Vec<&str> = common["$defs"]["credentialName"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        let mut registry: Vec<&str> = news_core::secrets::SECRETS.iter().map(|s| s.name).collect();
+        listed.sort_unstable();
+        registry.sort_unstable();
+        assert_eq!(listed, registry);
+        let c = contracts();
+        for bad in ["../write-api-key", "github-token", "write-api-key.bin", ""] {
+            assert!(
+                c.check_args("credential.delete", &json!({"name": bad}))
+                    .is_err(),
+                "{bad:?}"
+            );
+        }
+        // Only credential.set carries a secret.
+        let secret: Vec<&str> = c
+            .commands()
+            .filter(|c| c.secret)
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(secret, ["credential.set"]);
+    }
+
+    #[test]
+    fn a_secret_value_is_never_quoted_in_a_validation_error() {
+        let c = contracts();
+        let sentinel = "sentinel-secret-5b1e";
+        for value in [
+            json!(format!("{sentinel}\n")),
+            json!(format!("{sentinel}{}", "x".repeat(4096))),
+            json!(sentinel.as_bytes()),
+        ] {
+            let e = c
+                .check_args(
+                    "credential.set",
+                    &json!({"name": "fred-api-key", "value": value}),
+                )
+                .unwrap_err();
+            let all = format!("{} {}", e.message, e.details.clone().unwrap_or_default());
+            assert!(!all.contains(sentinel), "{all}");
+            assert!(all.contains("/value"), "{all}");
+        }
+        // The name is checked too, without quoting the value beside it.
+        let e = c
+            .check_args(
+                "credential.set",
+                &json!({"name": "nope", "value": sentinel}),
+            )
+            .unwrap_err();
+        assert!(!format!("{e:?}").contains(sentinel));
     }
 
     #[tokio::test]
@@ -765,7 +879,7 @@ mod tests {
     #[tokio::test]
     async fn h_tier_commands_from_anything_but_board_are_gated() {
         let cli = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         let env = round_trip(cli.clone(), "lineup.cancel", json!({"run": "r_abcd1234"})).await;
@@ -902,7 +1016,7 @@ mod tests {
                           "form_sha": "0".repeat(64),
                           "answer": {"labels": [{"a": 1, "b": 2, "winner": "a"}], "search_console": "fine"}});
         let terminal = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         let env = round_trip(terminal, "form.submit", args.clone()).await;
@@ -926,7 +1040,7 @@ mod tests {
         let judge = json!({"kind": "judge", "judge": "tone", "item": "j0123456789", "pass": false});
         let pair = json!({"kind": "pair", "item": "g3-c1-s2", "same": true});
         let terminal = Peer {
-            argv1_is_board: false,
+            client: Client::Other(Refusal::NotBoard),
             ..Peer::board()
         };
         for args in [judge.clone(), pair.clone()] {

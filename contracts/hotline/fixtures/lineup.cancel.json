@@ -1,0 +1,172 @@
+{
+  "cmd": "lineup.cancel",
+  "cases": [
+    {
+      "name": "removed",
+      "request": {
+        "v": 1,
+        "id": "b-3201",
+        "cmd": "lineup.cancel",
+        "args": {
+          "run": "r_q8d1"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3201",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+            "short_id": "r_q8d1",
+            "status": "cancelled",
+            "wrap": {
+              "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+              "short_id": "r_q8d1",
+              "preset": "audit",
+              "status": "cancelled",
+              "origin": "board",
+              "schedule_key": null,
+              "settings_version": 7,
+              "queued_at": "2026-12-01T08:58:02.250000Z",
+              "started_at": null,
+              "finished_at": "2026-12-01T09:14:20.000000Z",
+              "reason": "cancelled by Board while queued",
+              "steps": [],
+              "counts": {},
+              "approvals": [],
+              "tokens": null,
+              "unresolved_publishes": [],
+              "text": "Audit r_q8d1 was cancelled before it started."
+            },
+            "text": "r_q8d1 removed from the Lineup."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-321",
+        "cmd": "lineup.cancel",
+        "args": {
+          "run": "r_zzzz"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-321",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong_state",
+      "request": {
+        "v": 1,
+        "id": "b-322",
+        "cmd": "lineup.cancel",
+        "args": {
+          "run": "r_f4v8"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-322",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "r_f4v8 is waiting_approval; lineup.cancel does not apply",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-32",
+        "cmd": "lineup.cancel",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-32",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "lineup.cancel is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-323",
+        "cmd": "lineup.cancel",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-323",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "missing_run_argument",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-324",
+        "cmd": "lineup.cancel",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-324",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "lineup.cancel: invalid args: \"run\" is a required property at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"run\" is a required property at "
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,408 @@
+{
+  "cmd": "run.show",
+  "cases": [
+    {
+      "name": "stalled_edition",
+      "note": "`stalled` is true when last_seen_at is older than Standing's chief.stall_minutes.",
+      "request": {
+        "v": 1,
+        "id": "b-2201",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2201",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run": {
+              "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+              "short_id": "r_a7k2",
+              "preset": "edition",
+              "preset_name": "Edition",
+              "heavy": true,
+              "origin": "schedule",
+              "schedule_key": "schedules.edition-morning",
+              "status": "running",
+              "step": {
+                "seq": 7,
+                "id": "write",
+                "title": "Write pages",
+                "kind": "ai_batch",
+                "status": "running"
+              },
+              "steps": 11,
+              "progress": {
+                "done": 41,
+                "total": 120,
+                "failed": 2
+              },
+              "queued_at": "2026-12-01T06:00:00.000000Z",
+              "started_at": "2026-12-01T06:00:04.120311Z",
+              "last_seen_at": "2026-12-01T08:31:17.902455Z",
+              "stalled": true,
+              "paused_reason": null,
+              "stop_mode": null,
+              "resume_at": null,
+              "stopping": null
+            },
+            "args": {
+              "target": 120,
+              "categories": [],
+              "review_plan": false
+            },
+            "settings_version": 7,
+            "budget": {
+              "ai_run_tokens": 2500000,
+              "used": 1204331
+            },
+            "steps": [
+              {
+                "seq": 1,
+                "id": "preflight",
+                "title": "Preflight",
+                "kind": "code",
+                "status": "done",
+                "attempt": 1,
+                "started_at": "2026-12-01T06:00:04.120311Z",
+                "finished_at": "2026-12-01T06:00:09.000000Z",
+                "progress": null,
+                "summary": {
+                  "text": "16 of 20 sources enabled."
+                }
+              },
+              {
+                "seq": 2,
+                "id": "discover",
+                "title": "Discover due sources",
+                "kind": "code",
+                "status": "done",
+                "attempt": 1,
+                "started_at": "2026-12-01T06:00:09.000000Z",
+                "finished_at": "2026-12-01T06:07:31.000000Z",
+                "progress": {
+                  "done": 16,
+                  "total": 16
+                },
+                "summary": {
+                  "text": "16 sources fetched, 212 data points new."
+                }
+              },
+              {
+                "seq": 7,
+                "id": "write",
+                "title": "Write pages",
+                "kind": "ai_batch",
+                "status": "running",
+                "attempt": 1,
+                "started_at": "2026-12-01T07:12:00.000000Z",
+                "finished_at": null,
+                "progress": {
+                  "done": 41,
+                  "total": 120,
+                  "failed": 2
+                },
+                "summary": null
+              },
+              {
+                "seq": 8,
+                "id": "render",
+                "title": "Render, check and repair",
+                "kind": "ai_batch",
+                "status": "pending",
+                "attempt": 0,
+                "started_at": null,
+                "finished_at": null,
+                "progress": null,
+                "summary": null
+              }
+            ],
+            "gates": [],
+            "wrap": null,
+            "text": "Edition r_a7k2: step 7 of 11, Write pages, 41 of 120 done. Stalled: nothing reported for 41 minutes."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "waiting_at_a_gate_with_a_preview",
+      "note": "subject_sha is the hash of exactly `{preview, summary}` as shown; the test recomputes it with news_core::tier::gate_sha.",
+      "request": {
+        "v": 1,
+        "id": "b-2202",
+        "cmd": "run.show",
+        "args": {
+          "run": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2202",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run": {
+              "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+              "short_id": "r_f4v8",
+              "preset": "frontpage",
+              "preset_name": "Frontpage",
+              "heavy": false,
+              "origin": "board",
+              "schedule_key": null,
+              "status": "waiting_approval",
+              "step": {
+                "seq": 5,
+                "id": "review",
+                "title": "Curation approval",
+                "kind": "approval",
+                "status": "running"
+              },
+              "steps": 6,
+              "progress": null,
+              "queued_at": "2026-12-01T08:40:10.500100Z",
+              "started_at": "2026-12-01T08:40:10.600200Z",
+              "last_seen_at": "2026-12-01T08:52:31.004000Z",
+              "stalled": false,
+              "paused_reason": null,
+              "stop_mode": null,
+              "resume_at": null,
+              "stopping": null
+            },
+            "args": {},
+            "settings_version": 7,
+            "budget": {},
+            "steps": [
+              {
+                "seq": 4,
+                "id": "preview",
+                "title": "Preview",
+                "kind": "code",
+                "status": "done",
+                "attempt": 1,
+                "started_at": "2026-12-01T08:52:00.000000Z",
+                "finished_at": "2026-12-01T08:52:30.000000Z",
+                "progress": null,
+                "summary": {
+                  "text": "Preview rendered."
+                }
+              },
+              {
+                "seq": 5,
+                "id": "review",
+                "title": "Curation approval",
+                "kind": "approval",
+                "status": "running",
+                "attempt": 1,
+                "started_at": "2026-12-01T08:52:30.000000Z",
+                "finished_at": null,
+                "progress": null,
+                "summary": null
+              }
+            ],
+            "gates": [
+              {
+                "gate": "publish",
+                "round": 1,
+                "step": "review",
+                "opened_at": "2026-12-01T08:52:30.000000Z",
+                "answered_at": null,
+                "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+                "summary": {
+                  "text": "Home curation v14: 5 stories in 2 sections; 3 changed since v13.",
+                  "stories": 5,
+                  "sections": 2,
+                  "changed": 3,
+                  "subject_hash": "abf9378b2c4a42536f776673618244177a8b466f678e5bd5edb080af96dcb01f",
+                  "subject_items": ["frontpage-draft-14"],
+                  "whole_subject": true
+                },
+                "preview": {
+                  "kind": "home_curation",
+                  "version": 14,
+                  "sections": [
+                    {
+                      "id": "top",
+                      "title": "Top stories",
+                      "items": [
+                        "2026/11/us-cpi-october-2026",
+                        "2026/11/ecb-rate-decision-november-2026",
+                        "2026/12/us-payrolls-november-2026"
+                      ]
+                    },
+                    {
+                      "id": "science",
+                      "title": "Science",
+                      "items": ["2026/11/arxiv-weekly-ml-2026-w48", "2026/11/nasa-artemis-update-november-2026"]
+                    }
+                  ]
+                },
+                "decision": null,
+                "note": null
+              }
+            ],
+            "wrap": null,
+            "text": "Frontpage r_f4v8 waits at Curation approval."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "a_gate_answered_with_changes",
+      "request": {
+        "v": 1,
+        "id": "b-2203",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_h5n3"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2203",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run": {
+              "run_id": "e4da3b7f-bbce-4345-9d77-2c5a8f1e6b64",
+              "short_id": "r_h5n3",
+              "preset": "huddle",
+              "preset_name": "Huddle",
+              "heavy": false,
+              "origin": "board",
+              "schedule_key": null,
+              "status": "waiting_approval",
+              "step": {
+                "seq": 2,
+                "id": "propose",
+                "title": "Propose changes",
+                "kind": "code",
+                "status": "done"
+              },
+              "steps": 4,
+              "progress": {
+                "done": 1,
+                "total": 2
+              },
+              "queued_at": null,
+              "started_at": "2026-11-28T10:00:00.000000Z",
+              "last_seen_at": "2026-11-28T10:03:00.000000Z",
+              "stalled": false,
+              "paused_reason": null,
+              "stop_mode": null,
+              "resume_at": null,
+              "stopping": null
+            },
+            "args": {},
+            "settings_version": 6,
+            "budget": {},
+            "steps": [],
+            "gates": [
+              {
+                "gate": "plan",
+                "round": 1,
+                "step": "review",
+                "opened_at": "2026-11-28T10:02:00.000000Z",
+                "answered_at": "2026-11-28T10:09:12.000000Z",
+                "subject_sha": "10589d6e8b9e658694d568a814e51039c513bd88eb0bd85df1188d5983f97eee",
+                "summary": {
+                  "text": "Plan: 120 pages from 31 stories; 9 tier-1.",
+                  "pages": 120,
+                  "stories": 31,
+                  "subject_hash": "a8f5da9ecec5ac69aaf5df40fb3cbabb5f523750be8641ff8791071d539cf597",
+                  "subject_items": ["page:us-cpi-october-2026", "page:ecb-rate-decision-november-2026"],
+                  "whole_subject": false
+                },
+                "preview": null,
+                "decision": "changes",
+                "note": "Lower the tier-1 cut-off to 8."
+              }
+            ],
+            "wrap": null,
+            "text": "Huddle r_h5n3 waits at Plan approval (round 2)."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-2204",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_zzzz"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2204",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "missing_run_argument",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-2205",
+        "cmd": "run.show",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2205",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "run.show: invalid args: \"run\" is a required property at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"run\" is a required property at "
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-2206",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2206",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

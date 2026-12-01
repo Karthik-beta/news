@@ -107,7 +107,7 @@ pub fn read_note(root: &Path) -> Option<String> {
 
 /// A regular file's first 4 KiB as text. It is opened without following a link
 /// (`FILE_FLAG_OPEN_REPARSE_POINT`), and anything but a regular file is not read.
-fn read_bounded(path: &Path) -> Option<String> {
+pub fn read_bounded(path: &Path) -> Option<String> {
     use std::io::Read;
     let mut open = std::fs::OpenOptions::new();
     open.read(true);
@@ -128,6 +128,37 @@ fn read_bounded(path: &Path) -> Option<String> {
         .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
         .collect();
     Some(text.trim().to_owned()).filter(|t| !t.is_empty())
+}
+
+/// A regular file's whole contents, opened without following a link (`FILE_FLAG_OPEN_REPARSE_POINT`);
+/// `None` when there is no such file. A link (symbolic link, junction, any reparse point) or anything
+/// but a regular file is refused, never read through. For the vault's files.
+pub fn read_no_link(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    use std::io::Read;
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        open.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    #[cfg(not(windows))]
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => return Err(link_refused(path)),
+        _ => {}
+    }
+    let mut file = match open.open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let meta = file.metadata()?;
+    if is_link(&meta) || !meta.is_file() {
+        return Err(link_refused(path));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
 #[cfg(windows)]
@@ -191,7 +222,7 @@ pub fn hold_work(root: &Path) -> io::Result<HeldWork> {
 }
 
 /// A folder opened as itself (never a link's target), sharing read and write but not delete.
-fn open_folder(path: &Path) -> io::Result<std::fs::File> {
+pub(crate) fn open_folder(path: &Path) -> io::Result<std::fs::File> {
     let mut open = std::fs::OpenOptions::new();
     open.read(true);
     #[cfg(windows)]

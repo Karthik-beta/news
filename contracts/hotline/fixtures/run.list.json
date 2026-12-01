@@ -1,0 +1,149 @@
+{
+  "cmd": "run.list",
+  "cases": [
+    {
+      "name": "recent",
+      "request": {
+        "v": 1,
+        "id": "b-2101",
+        "cmd": "run.list",
+        "args": {
+          "limit": 3
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2101",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+                "short_id": "r_f4v8",
+                "preset": "frontpage",
+                "status": "waiting_approval",
+                "origin": "board",
+                "created_at": "2026-12-01T08:40:10.500100Z",
+                "started_at": "2026-12-01T08:40:10.600200Z",
+                "finished_at": null,
+                "headline": "Frontpage r_f4v8 waits for your approval"
+              },
+              {
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "preset": "edition",
+                "status": "running",
+                "origin": "schedule",
+                "created_at": "2026-12-01T06:00:00.000000Z",
+                "started_at": "2026-12-01T06:00:04.120311Z",
+                "finished_at": null,
+                "headline": "Edition r_a7k2 is writing pages (41 of 120)"
+              },
+              {
+                "run_id": "1679091c-5a88-4faf-b5b6-3d9e0a7c4f75",
+                "short_id": "r_s2p7",
+                "preset": "salvage",
+                "status": "succeeded",
+                "origin": "board",
+                "created_at": "2026-11-29T20:02:11.000000Z",
+                "started_at": "2026-11-29T20:02:12.000000Z",
+                "finished_at": "2026-11-29T20:31:40.000000Z",
+                "headline": "Salvage r_s2p7 re-ran 14 dead jobs"
+              }
+            ],
+            "next_cursor": "2026-11-29T20:02:11.000000Z|1679091c"
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "active_edition_only",
+      "request": {
+        "v": 1,
+        "id": "b-2102",
+        "cmd": "run.list",
+        "args": {
+          "active": true,
+          "preset": "edition"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2102",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "items": [
+              {
+                "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+                "short_id": "r_a7k2",
+                "preset": "edition",
+                "status": "running",
+                "origin": "schedule",
+                "created_at": "2026-12-01T06:00:00.000000Z",
+                "started_at": "2026-12-01T06:00:04.120311Z",
+                "finished_at": null,
+                "headline": "Edition r_a7k2 is writing pages (41 of 120)"
+              }
+            ]
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "limit_out_of_range",
+      "note": "The frame layer rejects args that break the command's input schema before any handler runs.",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-2103",
+        "cmd": "run.list",
+        "args": {
+          "limit": 500
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2103",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "run.list: invalid args: 500 is greater than the maximum of 100 at /limit",
+            "retryable": false,
+            "details": {
+              "schema_error": "500 is greater than the maximum of 100 at /limit"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-2104",
+        "cmd": "run.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2104",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

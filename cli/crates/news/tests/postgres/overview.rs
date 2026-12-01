@@ -30,7 +30,7 @@ async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) 
         stopper: Arc::new(news_chief::NoStopper),
     })));
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
     let svc: Arc<dyn Service> = bureau;
@@ -44,8 +44,8 @@ async fn call(f: &Fixture, clock: &ManualClock, cmd: &'static str, args: Value) 
     env
 }
 
-fn vault(target: &str) -> Option<String> {
-    (target == "news/fred-api-key").then(|| "S3CRET-KEY-VALUE".to_owned())
+fn vault(name: &str) -> Option<String> {
+    (name == "fred-api-key").then(|| "S3CRET-KEY-VALUE".to_owned())
 }
 
 async fn source(f: &Fixture, id: &str, auth_env: Option<&str>, contact: bool, enabled: bool) {

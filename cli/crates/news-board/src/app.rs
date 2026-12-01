@@ -5,7 +5,7 @@
 use crate::args::{OpenTarget, Screen};
 use crate::link::{ErrorInfo, Link, LinkState, Msg};
 use crate::logic;
-use crate::secrets::{self, Entry, Store};
+use crate::secrets::{self, Entry};
 use crate::theme::Preference;
 use crate::toast::{self, Toast};
 use news_core::secrets::SECRETS;
@@ -290,7 +290,6 @@ pub struct Forms {
 
 pub struct Board {
     link: Link,
-    store: Box<dyn Store>,
     pub conn: Conn,
     pub screen: Screen,
     pub pref: Preference,
@@ -300,6 +299,8 @@ pub struct Board {
     pub history: Value,
     pub history_key: Option<String>,
     pub docker: Value,
+    /// The last `credential.list` reply: which credentials the service's vault holds (never a value).
+    pub credentials: Value,
     pub detail: Option<Value>,
     pub selected_run: Option<String>,
     /// The right pane of Runs shows "Start a run" (and no run is selected).
@@ -321,13 +322,12 @@ pub struct Board {
 }
 
 impl Board {
-    pub fn new(link: Link, store: Box<dyn Store>) -> Self {
+    pub fn new(link: Link) -> Self {
         let long_ago = Instant::now()
             .checked_sub(Duration::from_secs(3600))
             .unwrap_or_else(Instant::now);
         Self {
             link,
-            store,
             conn: Conn::Connecting,
             screen: Screen::Runs,
             pref: Preference::System,
@@ -337,6 +337,7 @@ impl Board {
             history: Value::Null,
             history_key: None,
             docker: Value::Null,
+            credentials: Value::Null,
             detail: None,
             selected_run: None,
             start_open: false,
@@ -370,8 +371,21 @@ impl Board {
         self.presets.iter().find(|p| p["id"] == id)
     }
 
+    /// Which credentials are set, in registry order, as the service last said.
     pub fn secrets_set(&self) -> Vec<(&'static news_core::secrets::Secret, bool)> {
-        secrets::which_are_set(self.store.as_ref())
+        SECRETS
+            .iter()
+            .map(|s| {
+                let set = self.credentials["items"]
+                    .as_array()
+                    .is_some_and(|l| l.iter().any(|i| i["name"] == s.name && i["set"] == true));
+                (s, set)
+            })
+            .collect()
+    }
+
+    pub fn refresh_credentials(&mut self) {
+        self.ask("credentials", "credential.list", json!({}));
     }
 
     // ---- The loop --------------------------------------------------------------------------------
@@ -435,6 +449,7 @@ impl Board {
         self.refresh_status();
         self.refresh_standing();
         self.refresh_docker();
+        self.refresh_credentials();
     }
 
     pub fn handle(&mut self, m: Msg) {
@@ -508,6 +523,7 @@ impl Board {
             "standing" => self.standing = d,
             "history" => self.history = d,
             "docker" => self.docker = d,
+            "credentials" => self.credentials = d,
             t if t.strip_prefix("labels:").is_some() && t == self.labelling.mode.request().0 => {
                 self.labelling.data = d;
             }
@@ -544,6 +560,7 @@ impl Board {
                         self.refresh_detail();
                     }
                     "eval.label" => self.refresh_labels(),
+                    c if c.starts_with("credential.") => self.refresh_credentials(),
                     _ => {}
                 }
             }
@@ -879,30 +896,26 @@ impl Board {
         self.send_h("service.update", json!({}), None);
     }
 
-    // ---- Secrets (Credential Manager, never the pipe) --------------------------------------------
+    // ---- Credentials (sent once to the service's vault; ADR 0019 §9) -----------------------------
 
     pub fn save_secret(&mut self, name: &str) {
-        let Some(secret) = SECRETS.iter().find(|s| s.name == name) else {
+        let Some(secret) = news_core::secrets::secret(name) else {
             return;
         };
         let entry = self.forms.secrets.entry(secret.name).or_default();
-        let r = secrets::save(self.store.as_ref(), secret, entry);
-        let (ok, text) = match r {
-            Ok(t) => (true, t),
-            Err(t) => (false, t),
-        };
-        self.say(ok, text, None);
+        match secrets::set_args(secret, entry) {
+            Ok(args) => {
+                self.send_h("credential.set", args, None);
+            }
+            Err(t) => self.say(false, t, None),
+        }
     }
 
     pub fn remove_secret(&mut self, name: &str) {
-        let Some(secret) = SECRETS.iter().find(|s| s.name == name) else {
+        let Some(secret) = news_core::secrets::secret(name) else {
             return;
         };
-        let (ok, text) = match secrets::remove(self.store.as_ref(), secret) {
-            Ok(t) => (true, t),
-            Err(t) => (false, t),
-        };
-        self.say(ok, text, None);
+        self.send_h("credential.delete", json!({"name": secret.name}), None);
     }
 
     // ---- The offline banner ----------------------------------------------------------------------
@@ -1064,24 +1077,8 @@ mod tests {
         }
     }
 
-    #[derive(Default)]
-    struct Mem(Mutex<HashMap<String, String>>);
-    impl Store for Mem {
-        fn write(&self, t: &str, s: &str) -> std::io::Result<()> {
-            self.0.lock().unwrap().insert(t.to_owned(), s.to_owned());
-            Ok(())
-        }
-        fn exists(&self, t: &str) -> bool {
-            self.0.lock().unwrap().contains_key(t)
-        }
-        fn delete(&self, t: &str) -> std::io::Result<()> {
-            self.0.lock().unwrap().remove(t);
-            Ok(())
-        }
-    }
-
     fn board(conn: Arc<dyn Connect>) -> Board {
-        Board::new(Link::spawn(conn, || {}), Box::new(Mem::default()))
+        Board::new(Link::spawn(conn, || {}))
     }
 
     fn board_on(svc: &Arc<Fake>, peer: Peer) -> Board {
@@ -1182,7 +1179,7 @@ mod tests {
     fn the_same_actions_from_the_terminal_are_refused_as_gated() {
         let svc = Fake::new();
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         // The server loop admits by peer; here the "Board" is a client that is not `news board`.
@@ -1446,8 +1443,21 @@ mod tests {
     }
 
     #[test]
-    fn a_secret_never_reaches_the_hotline_or_a_message() {
+    fn a_secret_crosses_the_hotline_once_in_credential_set_and_nowhere_else() {
         let svc = Fake::new();
+        svc.on(
+            "credential.set",
+            Ok(
+                json!({"name": "write-api-key", "set": true, "changed_at": "2026-12-01T10:00:00Z",
+                      "text": "Write API key saved in the service's vault."}),
+            ),
+        );
+        svc.on(
+            "credential.list",
+            Ok(json!({"items": [{"name": "write-api-key", "label": "Write API key", "used_by": "Press",
+                                 "set": true, "changed_at": "2026-12-01T10:00:00Z"}],
+                      "text": "1 of 5 credentials set."})),
+        );
         let mut b = board_on(&svc, Peer::board());
         wait(&mut b, "online", |b| b.can_act());
         let sentinel = "sentinel-secret-7f3a9c";
@@ -1458,25 +1468,33 @@ mod tests {
             .buffer()
             .push_str(sentinel);
         b.save_secret("write-api-key");
+        wait(&mut b, "the reply", |b| b.feedback.is_some());
         assert!(b.feedback.as_ref().unwrap().ok);
         assert!(!b.feedback.as_ref().unwrap().text.contains(sentinel));
-        assert!(
+        assert!(!format!("{:?}", b.forms.secrets).contains(sentinel));
+        wait(&mut b, "the list", |b| {
             b.secrets_set()
                 .iter()
                 .any(|(s, set)| s.name == "write-api-key" && *set)
-        );
-        // Do some work that sends requests, then look at everything the service ever received.
-        b.docker_control("news-otel", false);
-        wait(&mut b, "docker.stop", |_| {
-            !svc.sent("docker.stop").is_empty()
         });
-        let all = format!("{:?}", svc.seen.lock().unwrap());
-        assert!(!all.contains(sentinel));
-        assert!(!format!("{:?}", b.forms.secrets).contains(sentinel));
-        // The Hotline has no command that carries a secret: no contract input mentions one.
-        for c in news_hotline::contracts().commands() {
-            assert!(!c.name.contains("secret"), "{}", c.name);
-        }
+        b.remove_secret("write-api-key");
+        wait(&mut b, "credential.delete", |_| {
+            !svc.sent("credential.delete").is_empty()
+        });
+        // The value went once, in credential.set, and in no other request.
+        assert_eq!(
+            svc.sent("credential.set"),
+            [json!({"name": "write-api-key", "value": sentinel})]
+        );
+        let others: Vec<String> = svc
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(c, _)| c != "credential.set")
+            .map(|(c, a)| format!("{c} {a}"))
+            .collect();
+        assert!(!others.join(" ").contains(sentinel), "{others:?}");
     }
 
     /// `run.show` for a Huddle run waiting at its calibration form. The service's own `form_sha` is
@@ -1573,7 +1591,7 @@ mod tests {
         let svc = Fake::new();
         svc.on("run.show", Ok(huddle_detail()));
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         let mut b = board_on(&svc, terminal);
@@ -1673,7 +1691,7 @@ mod tests {
         let svc = Fake::new();
         svc.on("eval.items", Ok(judge_items()));
         let terminal = Peer {
-            argv1_is_board: false,
+            client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
             ..Peer::board()
         };
         let mut b = board_on(&svc, terminal);

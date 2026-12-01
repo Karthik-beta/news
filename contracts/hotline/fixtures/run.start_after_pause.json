@@ -1,0 +1,206 @@
+{
+  "cmd": "run.start_after_pause",
+  "cases": [
+    {
+      "name": "pause_edition_then_audit",
+      "request": {
+        "v": 1,
+        "id": "b-2401",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {
+            "suite": "writer"
+          },
+          "pause_run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2401",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "paused": {
+              "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+              "short_id": "r_a7k2",
+              "status": "pausing"
+            },
+            "started": {
+              "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+              "short_id": "r_q8d1",
+              "preset": "audit",
+              "status": "queued",
+              "position": 1
+            },
+            "text": "r_a7k2 is pausing after its work in flight; audit r_q8d1 starts when it has stopped."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "slot_holder_changed",
+      "request": {
+        "v": 1,
+        "id": "b-2402",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {
+            "suite": "writer"
+          },
+          "pause_run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2402",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "conflict",
+            "message": "the heavy slot is free now; start the run with run.start",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "run_not_found",
+      "request": {
+        "v": 1,
+        "id": "b-2403",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {
+            "suite": "writer"
+          },
+          "pause_run": "r_zzzz"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2403",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "no run r_zzzz holds the heavy slot",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-2",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {},
+          "pause_run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-2",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "run.start_after_pause is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-2404",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {},
+          "pause_run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2404",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "missing_pause_run",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-2405",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {}
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2405",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "run.start_after_pause: invalid args: \"pause_run\" is a required property at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"pause_run\" is a required property at "
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "precondition",
+      "request": {
+        "v": 1,
+        "id": "b-2406",
+        "cmd": "run.start_after_pause",
+        "args": {
+          "preset": "audit",
+          "args": {},
+          "pause_run": "r_f4v8"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2406",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "r_f4v8 is waiting_approval, not running",
+            "retryable": false
+          }
+        }
+      }
+    }
+  ]
+}

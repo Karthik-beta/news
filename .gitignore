@@ -51,3 +51,6 @@ desktop.ini
 # Generated copies (made by site/scripts/sync-tokens.ts and site/scripts/sync-fonts.ts)
 site/src/styles/tokens.css
 site/public/fonts/
+
+# Generated large Hotline fixtures (contracts/hotline/generate.mjs)
+contracts/hotline/fixtures/generated/

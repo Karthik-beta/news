@@ -1,0 +1,105 @@
+{
+  "cmd": "lineup.list",
+  "cases": [
+    {
+      "name": "two_waiting",
+      "request": {
+        "v": 1,
+        "id": "b-3101",
+        "cmd": "lineup.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3101",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "heavy_slot": {
+              "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+              "short_id": "r_a7k2",
+              "preset": "edition",
+              "status": "running"
+            },
+            "items": [
+              {
+                "position": 1,
+                "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+                "short_id": "r_q8d1",
+                "preset": "audit",
+                "origin": "board",
+                "schedule_key": null,
+                "queued_at": "2026-12-01T08:58:02.250000Z",
+                "start_by": null,
+                "lineup_rank": 0,
+                "rejoined": false,
+                "held_by": "slot"
+              },
+              {
+                "position": 2,
+                "run_id": "6512bd43-d9ca-4e2f-b6a0-8d0e5f7a1c86",
+                "short_id": "r_k9c4",
+                "preset": "catchup",
+                "origin": "schedule",
+                "schedule_key": "schedules.catchup-weekly",
+                "queued_at": "2026-12-01T09:00:00.000000Z",
+                "start_by": "2026-12-01T10:00:00.000000Z",
+                "lineup_rank": 1,
+                "rejoined": false,
+                "held_by": "slot"
+              }
+            ],
+            "text": "Edition r_a7k2 holds the slot. Next: Audit r_q8d1, then Catchup r_k9c4."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "request": {
+        "v": 1,
+        "id": "b-3102",
+        "cmd": "lineup.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3102",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "heavy_slot": null,
+            "items": [],
+            "text": "The Lineup is empty."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3103",
+        "cmd": "lineup.list",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3103",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    }
+  ]
+}

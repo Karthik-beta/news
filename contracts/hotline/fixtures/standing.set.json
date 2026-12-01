@@ -1,0 +1,251 @@
+{
+  "cmd": "standing.set",
+  "cases": [
+    {
+      "name": "two_changes",
+      "request": {
+        "v": 1,
+        "id": "b-3501",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 7,
+          "changes": [
+            {
+              "key": "quiet_hours.end",
+              "value": "06:30"
+            },
+            {
+              "key": "chief.stall_minutes",
+              "value": 45
+            }
+          ],
+          "note": "Longer stall window"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3501",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "version": 8,
+            "created_at": "2026-12-01T09:20:00.000000Z",
+            "changes": [
+              {
+                "key": "quiet_hours.end",
+                "old": "07:00",
+                "new": "06:30"
+              },
+              {
+                "key": "chief.stall_minutes",
+                "old": 30,
+                "new": 45
+              }
+            ],
+            "text": "Standing v8: quiet_hours.end 07:00 to 06:30; chief.stall_minutes 30 to 45."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "a_schedule",
+      "request": {
+        "v": 1,
+        "id": "b-3502",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 8,
+          "changes": [
+            {
+              "key": "schedules.frontpage-evening",
+              "value": {
+                "preset": "frontpage",
+                "args": {},
+                "cron": "0 18 */2 * *",
+                "enabled": true
+              }
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3502",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "version": 9,
+            "created_at": "2026-12-01T09:21:30.000000Z",
+            "changes": [
+              {
+                "key": "schedules.frontpage-evening",
+                "old": null,
+                "new": {
+                  "preset": "frontpage",
+                  "args": {},
+                  "cron": "0 18 */2 * *",
+                  "enabled": true
+                }
+              }
+            ],
+            "text": "Standing v9: schedules.frontpage-evening added."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "someone_else_changed_it",
+      "request": {
+        "v": 1,
+        "id": "b-3503",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 6,
+          "changes": [
+            {
+              "key": "chief.stall_minutes",
+              "value": 45
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3503",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "conflict",
+            "message": "Standing is at version 8, not 6",
+            "retryable": false,
+            "text": "Standing changed since Board loaded it. Reload to see the current settings."
+          }
+        }
+      }
+    },
+    {
+      "name": "value_out_of_range",
+      "request": {
+        "v": 1,
+        "id": "b-3504",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 8,
+          "changes": [
+            {
+              "key": "pools.ai.max_running",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3504",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "pools.ai.max_running must be an integer from 1 to 16",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-35",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 8,
+          "changes": [
+            {
+              "key": "chief.stall_minutes",
+              "value": 45
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-35",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "standing.set is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-3505",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 8,
+          "changes": [
+            {
+              "key": "chief.stall_minutes",
+              "value": 45
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3505",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "no_changes",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-3506",
+        "cmd": "standing.set",
+        "args": {
+          "base_version": 8,
+          "changes": []
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-3506",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "standing.set: invalid args: [] has fewer than 1 item at /changes",
+            "retryable": false,
+            "details": {
+              "schema_error": "[] has fewer than 1 item at /changes"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,295 @@
+{
+  "cmd": "form.submit",
+  "cases": [
+    {
+      "name": "calibration_answered",
+      "request": {
+        "v": 1,
+        "id": "b-4501",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": [
+              {
+                "a": 81234,
+                "b": 81301,
+                "winner": "a"
+              }
+            ],
+            "search_console": "Impressions up 12% week on week.",
+            "reading": [
+              {
+                "page": "2026/11/us-cpi-october-2026",
+                "note": "Opens with the figure; good."
+              }
+            ]
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4501",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "e4da3b7f-bbce-4345-9d77-2c5a8f1e6b64",
+            "short_id": "r_h5n3",
+            "form": "huddle.calibration",
+            "round": 1,
+            "run_status": "running",
+            "text": "Form huddle.calibration of r_h5n3 submitted; the run is running."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "form_changed",
+      "request": {
+        "v": 1,
+        "id": "b-4502",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "519ac22998d2286bc1c50a795d5167940776927fcce4d768412faea8dc1298a2",
+          "answer": {
+            "labels": []
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4502",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "form huddle.calibration holds a different form: what you saw has changed",
+            "retryable": false,
+            "details": {
+              "reason": "subject_changed",
+              "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a"
+            },
+            "text": "The questions have changed since Board showed them. Open the run again to see the current form."
+          }
+        }
+      }
+    },
+    {
+      "name": "label_not_asked",
+      "request": {
+        "v": 1,
+        "id": "b-4503",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": [
+              {
+                "a": 1,
+                "b": 2,
+                "winner": "a"
+              }
+            ]
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4503",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "label 1 vs 2 is not one of the form's questions",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_waiting_at_a_form",
+      "request": {
+        "v": 1,
+        "id": "b-4504",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_f4v8",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": []
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4504",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "r_f4v8 is waiting_approval, not waiting at a form",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-4505",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_zzzz",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": []
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4505",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-45",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": []
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-45",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "form.submit is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4506",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": []
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4506",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "too_many_readings",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4507",
+        "cmd": "form.submit",
+        "args": {
+          "run": "r_h5n3",
+          "form": "huddle.calibration",
+          "round": 1,
+          "form_sha": "9204c0ef904fdc9de48104132bfbf89784496d4d7f8208e1bb4f242ff77a599a",
+          "answer": {
+            "labels": [],
+            "reading": [
+              {
+                "page": "0"
+              },
+              {
+                "page": "1"
+              },
+              {
+                "page": "2"
+              },
+              {
+                "page": "3"
+              },
+              {
+                "page": "4"
+              },
+              {
+                "page": "5"
+              }
+            ]
+          }
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4507",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "form.submit: invalid args: [{\"page\":\"0\"},{\"page\":\"1\"},{\"page\":\"2\"},{\"page\":\"3\"},{\"page\":\"4\"},{\"page\":\"5\"}] has more than 5 items at /answer/reading",
+            "retryable": false,
+            "details": {
+              "schema_error": "has more than 5 items at /answer/reading"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

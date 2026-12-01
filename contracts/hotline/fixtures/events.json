@@ -1,0 +1,286 @@
+{
+  "note": "Frames on a connection after `subscribe`. A `lagged` frame carries seq 0: it is not from the bus.",
+  "events": [
+    {
+      "name": "run_changes_state",
+      "frame": {
+        "v": 1,
+        "event": "run",
+        "seq": 413,
+        "at": "2026-12-01T08:52:30.200000Z",
+        "data": {
+          "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+          "short_id": "r_f4v8",
+          "preset": "frontpage",
+          "status": "waiting_approval",
+          "previous": "running",
+          "step": {
+            "seq": 5,
+            "id": "review",
+            "title": "Curation approval",
+            "kind": "approval",
+            "status": "running"
+          },
+          "steps": 6,
+          "progress": null,
+          "paused_reason": null,
+          "resume_at": null,
+          "wrap": null,
+          "text": "Frontpage r_f4v8 waits for your approval."
+        }
+      }
+    },
+    {
+      "name": "run_finishes_with_a_wrap",
+      "frame": {
+        "v": 1,
+        "event": "run",
+        "seq": 431,
+        "at": "2026-12-01T09:14:20.100000Z",
+        "data": {
+          "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+          "short_id": "r_q8d1",
+          "preset": "audit",
+          "status": "cancelled",
+          "previous": "queued",
+          "step": null,
+          "steps": 7,
+          "progress": null,
+          "paused_reason": null,
+          "resume_at": null,
+          "wrap": {
+            "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+            "short_id": "r_q8d1",
+            "preset": "audit",
+            "status": "cancelled",
+            "origin": "board",
+            "schedule_key": null,
+            "settings_version": 7,
+            "queued_at": "2026-12-01T08:58:02.250000Z",
+            "started_at": null,
+            "finished_at": "2026-12-01T09:14:20.000000Z",
+            "reason": "cancelled by Board while queued",
+            "steps": [],
+            "counts": {},
+            "approvals": [],
+            "tokens": null,
+            "unresolved_publishes": [],
+            "text": "Audit r_q8d1 was cancelled before it started."
+          },
+          "text": "Audit r_q8d1 was cancelled before it started."
+        }
+      }
+    },
+    {
+      "name": "gate_opens",
+      "frame": {
+        "v": 1,
+        "event": "gate",
+        "seq": 412,
+        "at": "2026-12-01T08:52:30.100000Z",
+        "data": {
+          "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+          "short_id": "r_f4v8",
+          "preset": "frontpage",
+          "gate": "publish",
+          "round": 1,
+          "state": "open",
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "decision": null,
+          "text": "Frontpage r_f4v8 needs your approval: curation approval."
+        }
+      }
+    },
+    {
+      "name": "gate_answered",
+      "frame": {
+        "v": 1,
+        "event": "gate",
+        "seq": 420,
+        "at": "2026-12-01T09:01:02.000000Z",
+        "data": {
+          "run_id": "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42",
+          "short_id": "r_f4v8",
+          "preset": "frontpage",
+          "gate": "publish",
+          "round": 1,
+          "state": "answered",
+          "subject_sha": "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941",
+          "decision": "approved",
+          "text": "Gate publish of r_f4v8 approved."
+        }
+      }
+    },
+    {
+      "name": "lineup_changes",
+      "frame": {
+        "v": 1,
+        "event": "lineup",
+        "seq": 414,
+        "at": "2026-12-01T08:58:02.300000Z",
+        "data": {
+          "heavy_slot": {
+            "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+            "short_id": "r_a7k2",
+            "preset": "edition",
+            "status": "running"
+          },
+          "items": [
+            {
+              "position": 1,
+              "run_id": "a87ff679-a2f3-471d-9f0b-1e6d4c8b2a53",
+              "short_id": "r_q8d1",
+              "preset": "audit",
+              "origin": "board",
+              "schedule_key": null,
+              "queued_at": "2026-12-01T08:58:02.250000Z",
+              "start_by": null,
+              "lineup_rank": 0,
+              "rejoined": false,
+              "held_by": "slot"
+            },
+            {
+              "position": 2,
+              "run_id": "6512bd43-d9ca-4e2f-b6a0-8d0e5f7a1c86",
+              "short_id": "r_k9c4",
+              "preset": "catchup",
+              "origin": "schedule",
+              "schedule_key": "schedules.catchup-weekly",
+              "queued_at": "2026-12-01T09:00:00.000000Z",
+              "start_by": "2026-12-01T10:00:00.000000Z",
+              "lineup_rank": 1,
+              "rejoined": false,
+              "held_by": "slot"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "schedule_slot_missed",
+      "frame": {
+        "v": 1,
+        "event": "schedule",
+        "seq": 415,
+        "at": "2026-12-01T06:00:01.000000Z",
+        "data": {
+          "schedule_key": "schedules.catchup-weekly",
+          "preset": "catchup",
+          "slot_at": "2026-12-01T06:00:00.000000Z",
+          "outcome": "queued",
+          "reason": "the heavy slot is busy",
+          "missed_before": 0,
+          "run_id": "6512bd43-d9ca-4e2f-b6a0-8d0e5f7a1c86",
+          "short_id": "r_k9c4",
+          "text": "Catchup r_k9c4 queued behind Edition r_a7k2."
+        }
+      }
+    },
+    {
+      "name": "usage_limit_reached",
+      "frame": {
+        "v": 1,
+        "event": "usage",
+        "seq": 416,
+        "at": "2026-12-01T07:44:10.000000Z",
+        "data": {
+          "kind": "limit_reached",
+          "resets_at": "2026-12-01T12:00:00.000000Z",
+          "runs": ["r_a7k2"],
+          "usage": {
+            "known": true,
+            "bureau_today": 1840000,
+            "bureau_week": 9120000,
+            "total_today": 3410000,
+            "total_week": 21800000,
+            "cap_today": null,
+            "cap_week": null,
+            "reserve_today": null,
+            "reserve_week": null
+          },
+          "text": "Claude Code usage limit reached; AI work resumes at 12:00."
+        }
+      }
+    },
+    {
+      "name": "standing_changed",
+      "frame": {
+        "v": 1,
+        "event": "standing",
+        "seq": 417,
+        "at": "2026-12-01T09:20:00.100000Z",
+        "data": {
+          "version": 8,
+          "who": "board",
+          "changes": [
+            {
+              "key": "chief.stall_minutes",
+              "old": 30,
+              "new": 45
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "service_log_line",
+      "frame": {
+        "v": 1,
+        "event": "service",
+        "seq": 418,
+        "at": "2026-12-01T09:12:10.000000Z",
+        "data": {
+          "seq": 2000,
+          "at": "2026-12-01T09:12:10.000000Z",
+          "level": "warn",
+          "target": "chief",
+          "message": "r_a7k2 has not reported for 41 minutes",
+          "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21"
+        }
+      }
+    },
+    {
+      "name": "source_goes_amber",
+      "frame": {
+        "v": 1,
+        "event": "source",
+        "seq": 419,
+        "at": "2026-11-29T21:00:00.000000Z",
+        "data": {
+          "source_id": "fred",
+          "health": "amber",
+          "previous": "green",
+          "reason": "no API key is set",
+          "text": "Source fred is amber: no API key is set."
+        }
+      }
+    },
+    {
+      "name": "huddle_questions_ready",
+      "frame": {
+        "v": 1,
+        "event": "huddle",
+        "seq": 421,
+        "at": "2026-12-01T09:30:00.000000Z",
+        "data": {
+          "run_id": "e4da3b7f-bbce-4345-9d77-2c5a8f1e6b64",
+          "short_id": "r_h5n3",
+          "questions": 12,
+          "text": "Huddle r_h5n3 has 12 questions for you."
+        }
+      }
+    },
+    {
+      "name": "subscriber_fell_behind",
+      "frame": {
+        "v": 1,
+        "event": "lagged",
+        "seq": 0,
+        "at": "2026-12-01T09:31:00.000000Z",
+        "data": {
+          "missed": 1500
+        }
+      }
+    }
+  ]
+}

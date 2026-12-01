@@ -1,0 +1,194 @@
+{
+  "cmd": "huddle.answer",
+  "cases": [
+    {
+      "name": "two_answers",
+      "request": {
+        "v": 1,
+        "id": "b-4201",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_h5n3",
+          "labels": [
+            {
+              "a": 81234,
+              "b": 81301,
+              "winner": "a"
+            },
+            {
+              "a": 81188,
+              "b": 81290,
+              "winner": "b"
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4201",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "stored": 2,
+            "text": "2 answers stored."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "label_not_asked",
+      "request": {
+        "v": 1,
+        "id": "b-4202",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_h5n3",
+          "labels": [
+            {
+              "a": 1,
+              "b": 2,
+              "winner": "a"
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4202",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "validation_failed",
+            "message": "label 1 vs 2 is not one of the questions",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-4203",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_zzzz",
+          "labels": [
+            {
+              "a": 1,
+              "b": 2,
+              "winner": "a"
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4203",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-42",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_h5n3",
+          "labels": [
+            {
+              "a": 1,
+              "b": 2,
+              "winner": "a"
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-42",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "huddle.answer is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4204",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_h5n3",
+          "labels": [
+            {
+              "a": 1,
+              "b": 2,
+              "winner": "a"
+            }
+          ]
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4204",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "no_labels",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4205",
+        "cmd": "huddle.answer",
+        "args": {
+          "run": "r_h5n3",
+          "labels": []
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4205",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "huddle.answer: invalid args: [] has fewer than 1 item at /labels",
+            "retryable": false,
+            "details": {
+              "schema_error": "[] has fewer than 1 item at /labels"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

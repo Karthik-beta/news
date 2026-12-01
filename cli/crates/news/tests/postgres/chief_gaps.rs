@@ -1022,7 +1022,7 @@ async fn lineup_cancel_removes_a_queued_run_with_a_wrap_and_only_from_board() {
 
     // Anything but Board is gated and the run stays queued.
     let terminal = Peer {
-        argv1_is_board: false,
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
         ..Peer::board()
     };
     let env = hotline(

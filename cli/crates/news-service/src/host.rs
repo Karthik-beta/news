@@ -93,8 +93,11 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     let state = Arc::new(State::default());
     let bus = Arc::new(Bus::default());
     let log = Arc::new(LogRing::default());
+    let (vault, vault_notes) = open_vault();
     let bureau = Arc::new(
-        Bureau::new(state.clone(), bus.clone(), log.clone()).with_update(opts.update.clone()),
+        Bureau::new(state.clone(), bus.clone(), log.clone())
+            .with_update(opts.update.clone())
+            .with_vault(vault),
     );
     let say = |level: &str, msg: &str| {
         let line = log.push(level, "service", msg, None);
@@ -108,6 +111,9 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
             std::process::id()
         ),
     );
+    for (level, note) in &vault_notes {
+        say(level, note);
+    }
     // Without the marker job every peer would read as outside it, so the H-tier check would pass a
     // spawned process: refuse to start instead (security review on #10, finding 6).
     #[cfg(windows)]
@@ -166,6 +172,33 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
         }
         up.chief.stop_drivers().await;
         return Ok(());
+    }
+}
+
+/// The credential vault (ADR 0019 §9.2), its one-time migration out of Credential Manager, and the
+/// reader `news_core::secrets` uses from now on: the vault only, never the environment, even when the
+/// vault could not be opened. Returns what to log (names only, never a value).
+fn open_vault() -> (
+    Option<Arc<crate::vault::Vault>>,
+    Vec<(&'static str, String)>,
+) {
+    if !cfg!(windows) {
+        return (None, Vec::new());
+    }
+    match crate::vault::Vault::installed() {
+        Ok(v) => {
+            let v = Arc::new(v);
+            let notes = v.migrate(&crate::vault::Credman);
+            crate::vault::install_reader(Some(v.clone()));
+            (Some(v), notes.into_iter().map(|n| ("info", n)).collect())
+        }
+        Err(e) => {
+            crate::vault::install_reader(None);
+            let msg = format!(
+                "cannot open the credential vault: {e}; no credential can be read or set until the service runs elevated, as installed"
+            );
+            (None, vec![("warn", msg)])
+        }
     }
 }
 
@@ -321,6 +354,7 @@ async fn fence(up: Up, active: &ActiveJobs) {
 #[cfg(windows)]
 mod hotline {
     use super::*;
+    use crate::trust::{Classifier, Win};
     use news_hotline::{Integrity, Peer, Service};
 
     fn integrity(rid: u32) -> Integrity {
@@ -333,15 +367,27 @@ mod hotline {
         }
     }
 
-    /// The Hotline peer from the kernel's facts.
-    pub fn peer(f: &news_win::PeerFacts, owner_sid: &str, own_image: &str) -> Peer {
+    /// The Hotline peer from the kernel's facts, its client classified against the pins read now
+    /// (ADR 0019 §6.2).
+    pub fn peer(
+        f: &news_win::PeerFacts,
+        owner_sid: &str,
+        install_dir: &std::path::Path,
+        classifier: &Classifier<Win>,
+    ) -> Peer {
+        let same_user = f.sid.as_deref() == Some(owner_sid);
+        // Another user's client is dropped at connect; its files and pins are never looked at.
+        let client = if same_user {
+            classifier.classify(f, crate::trust::board_trust(install_dir).as_ref())
+        } else {
+            news_hotline::Client::Other(news_hotline::Refusal::WrongUser)
+        };
         Peer {
             pid: f.pid,
-            same_user: f.sid.as_deref() == Some(owner_sid),
+            same_user,
             integrity: integrity(f.integrity_rid),
-            image_is_ours: news_win::same_image(&f.image, own_image),
-            argv1_is_board: f.argv.get(1).map(String::as_str) == Some("board"),
             in_marker_job: f.in_marker_job,
+            client,
             image: Some(f.image.clone()),
         }
     }
@@ -350,12 +396,17 @@ mod hotline {
     pub fn listen(pipe: &str, svc: Arc<Bureau>, marker: Arc<news_win::Job>) -> std::io::Result<()> {
         let sid = news_win::current_user_sid()?;
         let sddl = news_win::sddl_for(&sid);
-        // A client must be the installed, admin-only binary (ADR 0007 decision 12), never a build
-        // under the user's own folders, even when this service was started from one.
-        let me = news_win::install_paths()?
-            .exe
-            .to_string_lossy()
-            .into_owned();
+        // Board is the installed, admin-only binary (ADR 0007 decision 12) or the pinned package
+        // under WindowsApps (ADR 0019), never a build under the user's own folders, even when this
+        // service was started from one. Both paths come from the known-folder API.
+        let install = news_win::install_paths()?;
+        let program_files = install
+            .dir
+            .parent()
+            .ok_or_else(|| std::io::Error::other("the install folder has no parent"))?
+            .to_path_buf();
+        let classifier = Arc::new(Classifier::new(Win, program_files, install.exe.clone()));
+        let dir = Arc::new(install.dir);
         let first = news_win::create_pipe(pipe, &sddl, true)?;
         let pipe = pipe.to_owned();
         let accept = |server: tokio::net::windows::named_pipe::NamedPipeServer| -> news_hotline::BoxFut<'static, _> {
@@ -367,12 +418,27 @@ mod hotline {
             })
         };
         let serve = move |conn: tokio::net::windows::named_pipe::NamedPipeServer| {
-            let (svc, marker, sid, me) = (svc.clone(), marker.clone(), sid.clone(), me.clone());
+            let (svc, marker, sid, dir, classifier) = (
+                svc.clone(),
+                marker.clone(),
+                sid.clone(),
+                dir.clone(),
+                classifier.clone(),
+            );
             tokio::spawn(async move {
                 match news_win::peer_facts(&conn, Some(marker.as_ref())) {
                     Ok((facts, process)) => {
                         let svc: Arc<dyn Service> = svc;
-                        news_hotline::serve_conn(conn, peer(&facts, &sid, &me), svc).await;
+                        // WinVerifyTrust reads the file: off the async threads.
+                        let classified = tokio::task::spawn_blocking(move || {
+                            peer(&facts, &sid, &dir, &classifier)
+                        })
+                        .await;
+                        let Ok(peer) = classified else {
+                            tracing::warn!("classifying a Hotline client failed");
+                            return;
+                        };
+                        news_hotline::serve_conn(conn, peer, svc).await;
                         drop(process);
                     }
                     Err(e) => {

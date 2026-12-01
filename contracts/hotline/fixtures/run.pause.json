@@ -1,0 +1,183 @@
+{
+  "cmd": "run.pause",
+  "cases": [
+    {
+      "name": "stalled_run_is_stopped_now",
+      "request": {
+        "v": 1,
+        "id": "b-2801",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2801",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "8f14e45f-ceea-467a-9575-8e0b1f0a3c21",
+            "short_id": "r_a7k2",
+            "status": "pausing",
+            "stop_mode": "now",
+            "stalled": true,
+            "text": "r_a7k2 has stalled: it is being stopped now."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "healthy_run_drains",
+      "request": {
+        "v": 1,
+        "id": "b-2802",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_q1w2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2802",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run_id": "d3d94468-02a4-4e0b-9a7d-5c8f1b2e6a18",
+            "short_id": "r_q1w2",
+            "status": "pausing",
+            "stop_mode": "drain",
+            "stalled": false,
+            "text": "r_q1w2 pauses once its work in flight has finished."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_run",
+      "request": {
+        "v": 1,
+        "id": "b-281",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_zzzz"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-281",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no run r_zzzz",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "wrong_state",
+      "request": {
+        "v": 1,
+        "id": "b-282",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_f4v8"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-282",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "r_f4v8 is waiting_approval; run.pause does not apply",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-28",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-28",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "run.pause is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-283",
+        "cmd": "run.pause",
+        "args": {
+          "run": "r_a7k2"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-283",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "missing_run_argument",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-284",
+        "cmd": "run.pause",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-284",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "run.pause: invalid args: \"run\" is a required property at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "\"run\" is a required property at "
+            }
+          }
+        }
+      }
+    }
+  ]
+}
