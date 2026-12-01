@@ -34,6 +34,17 @@ public sealed class NewsFormatTests
         Assert.Equal(expected, NewsFormat.SignedPercent(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), 1));
 
     [Fact]
+    public void TheTimeStripAndSpendFormatsUseTheServiceZone()
+    {
+        var at = new DateTimeOffset(2026, 12, 1, 18, 45, 0, TimeSpan.Zero); // 00:15 IST on 2 December
+        Assert.Equal("00:15", NewsFormat.Clock(at, Ist));
+        Assert.Equal("2 Dec", NewsFormat.DayMonth(at, Ist));
+        Assert.Equal("2026-12-02", NewsFormat.IsoDay(at, Ist));
+        Assert.Equal("$14.20", NewsFormat.Dollars(14.2m));
+        Assert.Equal("$1,204.00", NewsFormat.Dollars(1204m));
+    }
+
+    [Fact]
     public void TimesAreShownInTheServiceZoneNeverTheMachines()
     {
         var now = new DateTimeOffset(2026, 12, 1, 3, 10, 0, TimeSpan.Zero); // 08:40 IST

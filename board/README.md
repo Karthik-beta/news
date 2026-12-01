@@ -39,7 +39,10 @@ Rules every screen follows (ADR 0019 section 2):
 
 ## How to add a screen
 
-1. Add a view model in `src/NewsBoard.Core/Shell/` (or a folder for the screen) with tests in `tests/NewsBoard.Core.Tests/`.
+The full procedure, with the AOT, high-tier, fixture and screenshot rules, is the `news-board-screen` skill
+(`.claude/skills/news-board-screen/SKILL.md`); the Desk (`src/NewsBoard.Core/Desk/`, `Views/DeskPage.*`) is the example.
+
+1. Add a view model in a folder for the screen (`src/NewsBoard.Core/<Screen>/`) with tests in `tests/NewsBoard.Core.Tests/`.
 2. Add `src/NewsBoard.App/Views/<Screen>Page.xaml` with `Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"`,
    taking its view model as the navigation parameter (see `DeskPage`).
 3. In `MainWindow.Go`, navigate that screen to the new page instead of `PlaceholderPage`. Its name, link slug and
@@ -58,6 +61,7 @@ styles. Refer to its keys (`NewsPaperBrush`, `NewsLabelTextStyle`, `NewsBoardPan
 |---|---|---|
 | `--self-test` | all | Renders the Desk from built-in data (`BuiltInFixture`), opens **no** pipe, prints `self-test first-frame-ms <n> desk ok` and exits 0. Exit 1 on a start-up failure (with a crash report), 2 if the Desk did not render |
 | `--pipe news-hotline-test-<id>` | `Fixture` only | Talks to the fake Bureau on that pipe, skips the server check and shows "Fixture data: not connected to the Bureau". Any other name is refused. Release has no such code: its pipe is the constant `news-hotline` |
+| `--theme light\|dark`, `--size <w>x<h>`, `--screenshot <png>` | `Fixture` only | The screenshot harness (`tools/screens.ps1`): fixed theme and window size; once the Desk has loaded, prints `desk-switch-ms <n>` (a warm switch to the Desk), writes the window as a PNG and exits 0 (3 on a failure) |
 
 Anything else on the command line is ignored. A second launch hands its activation to the first instance, which
 acts only on a `newsboard://run/<run>`, `newsboard://gate/<run>/<gate>` or `newsboard://screen/<name>` link
@@ -74,7 +78,10 @@ In `.github/workflows/ci.yml`, gated on the `board` area; the required check is 
   as errors, tests, vulnerable packages, licences (`nuget-license` against `licences.json`).
 - **Board (Windows):** locked restore, Release build of the whole solution, tests (with `NewsBoard.Windows.Tests`),
   the `Fixture` configuration build and a check that a `Fixture` publish is refused, the Native AOT publish, then a launch of the unpackaged Release `NewsBoard.exe --self-test`; the first-frame
-  time goes to the job summary. The step also fails if the Release exe contains the fixture pipe prefix.
+  time goes to the job summary. The step also fails if the Release exe contains the fixture pipe prefix. It builds
+  `news-fake-bureau` first: `FakeBureauTests` approve a gate against it end to end, and `tools/screens.ps1`
+  screenshots the Desk in every scenario, light and dark, at 1280x800 and 720x480 (artifact `board-screens`, with
+  `perf.json`; fails when a warm screen switch passes 200 ms, twice the budget).
 
 To update a package, change `Directory.Packages.props`; the lock files must be regenerated in CI (there is no SDK
 on the laptop).

@@ -269,6 +269,15 @@ The Desk is the default screen and opens at start. Top to bottom:
      - *Credential warning:* what is wrong, since when, what it stops, and "Open its row in Credentials".
 3. **Answer line** at the foot of the sheet (W11).
 
+**Built 1 Dec 2026 (Desk PR), decisions D1–D7** (each can be overruled by id):
+- **D1** Every time on the Desk, the strip's Now line included, is as of the status board's `as_of` in its `time_zone`, not the laptop clock: the 15-second poll keeps it current and screenshots are repeatable.
+- **D2** A run's lane on the strip comes from `run.presets` (`heavy`), read once. Scheduled starts are a 12 epx dashed outline at their start time (no duration is known); the running run has no dashed estimated end yet (no estimate in the contract).
+- **D3** Credential warnings are `credential.list` items that are not set.
+- **D4** Spend is `usage.bureau_today` against `usage.cap_today` (the cap counts Bureau tokens); the cost is today's `est_cost_usd` from `usage.history`, labelled with its `cost_note` verbatim instead of "(API-equivalent; you pay a subscription)".
+- **D5** The gate detail has no rendered page stage: ADR 0019 §6.4 rules out WebView2, so the decision column shows the summary and every key and value of the hashed subject as text ("What your answer covers"). P (proofing) waits for the stage.
+- **D6** Group headings are rows of the one inbox list (same 56 epx, disabled so focus and J/K skip them), so the inbox virtualizes as one list.
+- **D7** The first load selects the first Needs you item; after Approve the selection moves to the next gate in the list, else stays.
+
 ### Screen layouts at 1100, 1440 and 1920 epx
 
 Widths are window widths. The pane takes 168 and the sheet edge 1, so the sheet is 931, 1271 and 1751 epx wide. Sheet gutters are `space.7` (24) at 1100 and `layout.gutter-desktop` (32) from 1440. Single-column screens cap their content at `layout.container` (1120); reading columns and forms at `layout.article` (720).

@@ -143,8 +143,9 @@ public sealed class HotlineTests
         await shell.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Service up", shell.StatusWords);
         Assert.False(shell.IsBannerOpen);
-        Assert.Equal("Bureau service up", shell.Desk.ServiceText);
-        Assert.EndsWith(" IST", shell.Desk.DateLine, StringComparison.Ordinal);
+        Assert.Equal("IST", NewsFormat.ZoneLabel(shell.Zone));
+        Assert.True(shell.Desk.IsLoaded);
+        Assert.NotEmpty(shell.Desk.Rows);
     }
 
     [Fact]

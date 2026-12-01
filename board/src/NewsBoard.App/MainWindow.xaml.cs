@@ -36,6 +36,8 @@ public sealed partial class MainWindow : Window
         }
 
         AddShortcuts();
+        ApplyMinimumSize();
+        Shell.Desk.Navigate = Go;
         Activated += (_, e) =>
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated)
@@ -44,7 +46,11 @@ public sealed partial class MainWindow : Window
             }
         };
 
+#if FIXTURE
+        var firstRefresh = Shell.RefreshAsync();
+#else
         _ = Shell.RefreshAsync();
+#endif
         Go(Screen.Desk);
 
         if (options.SelfTest)
@@ -52,6 +58,19 @@ public sealed partial class MainWindow : Window
             ReportFirstFrame();
             return;
         }
+
+#if FIXTURE
+        if (options.Width > 0 && options.Height > 0)
+        {
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(options.Width, options.Height));
+        }
+
+        if (options.ScreenshotPath is { } screenshot)
+        {
+            _ = CaptureAsync(firstRefresh, screenshot);
+            return;
+        }
+#endif
 
         if (AppPackage.IsPackaged)
         {
@@ -139,17 +158,42 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // --self-test: after the first frame, check the Desk rendered from the built-in data, print the time from process
-    // start to that frame, and exit. Opens no pipe (ADR 0019 section 6.5).
+    // design/board.md W9: the smallest window is 720 x 480 epx (board.window-min-width, -height).
+    private void ApplyMinimumSize()
+    {
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            var resources = Application.Current.Resources;
+            var scale = Content?.XamlRoot?.RasterizationScale ?? 1;
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling((double)resources["NewsBoardWindowMinWidth"] * scale);
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling((double)resources["NewsBoardWindowMinHeight"] * scale);
+        }
+    }
+
+    // --self-test: check the Desk rendered from the built-in data with its inbox rows (under Native AOT, binding the
+    // rows is what needs their WinRT vtables), print the time from process start to the first frame, and exit. Opens
+    // no pipe (ADR 0019 section 6.5).
     private void ReportFirstFrame()
     {
+        const int FramesBeforeCheck = 5;
+        var frames = 0;
+        double ms = 0;
         EventHandler<object>? onFrame = null;
         onFrame = (_, _) =>
         {
+            if (++frames == 1)
+            {
+                using var process = Process.GetCurrentProcess();
+                ms = (DateTime.Now - process.StartTime).TotalMilliseconds;
+            }
+
+            if (frames < FramesBeforeCheck)
+            {
+                return;
+            }
+
             CompositionTarget.Rendering -= onFrame;
-            using var process = Process.GetCurrentProcess();
-            var ms = (DateTime.Now - process.StartTime).TotalMilliseconds;
-            var ok = ContentFrame.Content is DeskPage && Shell.StatusWords == "Service up";
+            var ok = ContentFrame.Content is DeskPage && Shell.StatusWords == "Service up" && Shell.Desk.Rows.Count > 0;
             Console.Out.WriteLine(string.Create(CultureInfo.InvariantCulture, $"self-test first-frame-ms {ms:F0} desk {(ok ? "ok" : "missing")}"));
             Console.Out.Flush();
             Environment.Exit(ok ? 0 : 2);
