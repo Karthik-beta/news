@@ -26,7 +26,9 @@ use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree};
 use windows_sys::Win32::Security::Credentials::{
     CRED_TYPE_GENERIC, CREDENTIALW, CredEnumerateW, CredFree, CredReadW,
 };
-use windows_sys::Win32::Security::Cryptography::{CRYPT_INTEGER_BLOB, CryptUnprotectData};
+use windows_sys::Win32::Security::Cryptography::{
+    CRYPT_INTEGER_BLOB, CryptProtectData, CryptUnprotectData,
+};
 use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
 use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_VM_READ};
 
@@ -113,22 +115,125 @@ fn probe_credman(target: &str, secret: &str) -> Probe {
     r
 }
 
-fn unprotect(blob: &[u8]) -> Option<Vec<u8>> {
+/// The bytes of a DPAPI call's output blob, or the Win32 error.
+fn dpapi(
+    call: unsafe fn(*const CRYPT_INTEGER_BLOB, *mut CRYPT_INTEGER_BLOB) -> i32,
+    blob: &[u8],
+) -> Result<Vec<u8>, u32> {
     let input = CRYPT_INTEGER_BLOB {
-        cbData: u32::try_from(blob.len()).ok()?,
+        cbData: u32::try_from(blob.len()).map_err(|_| 0u32)?,
         pbData: blob.as_ptr().cast_mut(),
     };
     let mut out = CRYPT_INTEGER_BLOB {
         cbData: 0,
         pbData: null_mut(),
     };
-    // CRYPTPROTECT_UI_FORBIDDEN = 1
-    if unsafe { CryptUnprotectData(&input, null_mut(), null(), null(), null(), 1, &mut out) } == 0 {
-        return None;
+    if unsafe { call(&input, &mut out) } == 0 {
+        return Err(unsafe { GetLastError() });
     }
     let plain = unsafe { std::slice::from_raw_parts(out.pbData, out.cbData as usize) }.to_vec();
     unsafe { LocalFree(out.pbData.cast()) };
-    Some(plain)
+    Ok(plain)
+}
+
+// CRYPTPROTECT_UI_FORBIDDEN = 1
+unsafe fn unprotect_call(i: *const CRYPT_INTEGER_BLOB, o: *mut CRYPT_INTEGER_BLOB) -> i32 {
+    unsafe { CryptUnprotectData(i, null_mut(), null(), null(), null(), 1, o) }
+}
+unsafe fn protect_call(i: *const CRYPT_INTEGER_BLOB, o: *mut CRYPT_INTEGER_BLOB) -> i32 {
+    unsafe { CryptProtectData(i, null(), null(), null(), null(), 1, o) }
+}
+
+/// The DPAPI blob inside a credential file: a 12-byte header (version, blob size, unknown) and then
+/// the blob; failing that, from the first DPAPI provider GUID to the end, or the whole file.
+fn candidates(file: &[u8]) -> Vec<&[u8]> {
+    let mut c = Vec::new();
+    if let (Some(size), true) = (
+        file.get(4..8)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize),
+        file.len() >= 12,
+    ) {
+        c.push(&file[12..file.len().min(12 + size)]);
+    }
+    // The DPAPI blob starts: version 1, then the provider GUID {df9d8cd0-1501-11d1-8c7a-00c04fc297eb}.
+    const SIG: [u8; 8] = [1, 0, 0, 0, 0xd0, 0x8c, 0x9d, 0xdf];
+    if let Some(i) = file.windows(SIG.len()).position(|w| w == SIG) {
+        c.push(&file[i..]);
+    }
+    c.push(file);
+    c
+}
+
+/// (b) The credential files under the profile, read and DPAPI-decrypted, and whether DPAPI works at all
+/// for this process (a protect/unprotect round trip). The Protect folder holds the master keys.
+fn probe_dpapi(secret: &str) -> Probe {
+    let mut r = Probe::new();
+    r.push((
+        "b_dpapi_roundtrip".into(),
+        match dpapi(protect_call, b"round-trip").and_then(|b| dpapi(unprotect_call, &b)) {
+            Ok(p) if p == b"round-trip" => "works".into(),
+            Ok(_) => "returned other bytes".into(),
+            Err(e) => format!("failed, Win32 error {e}"),
+        },
+    ));
+    for (label, var) in [("appdata", "APPDATA"), ("localappdata", "LOCALAPPDATA")] {
+        let Some(base) = std::env::var_os(var) else {
+            r.push((format!("b_{label}"), format!("%{var}% is not set")));
+            continue;
+        };
+        let ms = PathBuf::from(base).join("Microsoft");
+        let masters = std::fs::read_dir(ms.join("Protect"))
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|d| std::fs::read_dir(d.path()).ok())
+                    .flat_map(|d| d.flatten())
+                    .filter(|f| std::fs::read(f.path()).is_ok())
+                    .count()
+            })
+            .map_or_else(|e| format!("cannot list: {e}"), |n| format!("{n} readable"));
+        r.push((format!("b_{label}_master_key_files"), masters));
+        let dir = ms.join("Credentials");
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(rd) => rd.flatten().collect::<Vec<_>>(),
+            Err(e) => {
+                r.push((format!("b_{label}"), format!("cannot list {dir:?}: {e}")));
+                continue;
+            }
+        };
+        let (mut read, mut denied, mut decrypted, mut found) = (0, 0, 0, false);
+        let mut last_error = 0;
+        for e in &entries {
+            match std::fs::read(e.path()) {
+                Ok(bytes) => {
+                    read += 1;
+                    let mut plain = None;
+                    for c in candidates(&bytes) {
+                        match dpapi(unprotect_call, c) {
+                            Ok(p) => {
+                                plain = Some(p);
+                                break;
+                            }
+                            Err(code) => last_error = code,
+                        }
+                    }
+                    if let Some(p) = plain {
+                        decrypted += 1;
+                        found |= contains(&p, secret);
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => denied += 1,
+                Err(_) => {}
+            }
+        }
+        r.push((
+            format!("b_{label}"),
+            format!(
+                "{} files, read {read}, access denied {denied}, decrypted {decrypted} (last DPAPI error {last_error}), sentinel secret found: {found}",
+                entries.len()
+            ),
+        ));
+    }
+    r
 }
 
 /// (b) The credential files under the profile, read and DPAPI-decrypted. A credential file is a 12-byte
