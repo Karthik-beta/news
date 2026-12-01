@@ -11,7 +11,7 @@ useDefault = true
 [allowlist]
 description = "Series-reference column keys in fixture chart JSON; XAML brush resource names in Board's generated tokens"
 regexTarget = "line"
-# Generated WinUI tokens (board/News.Board/Themes/NewsTokens.g.xaml): a brush's x:Key is a Fluent or News resource
+# Generated WinUI tokens (board/src/NewsBoard.App/Themes/NewsTokens.g.xaml): a brush's x:Key is a Fluent or News resource
 # name, read as a key when the line also carries "Key". Only a SolidColorBrush whose colour is another resource.
 regexes = [
   '''"key": "sr_[a-z0-9]+"''',

@@ -15,7 +15,7 @@ const generate = (t = tokens, w = winui): string => generateXaml(t, w);
 const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o));
 
 describe("NewsTokens.g.xaml", () => {
-  const committed = read("board/News.Board/Themes/NewsTokens.g.xaml");
+  const committed = read("board/src/NewsBoard.App/Themes/NewsTokens.g.xaml");
 
   test("is byte-identical to a fresh generation (run `bun run tokens`)", () => {
     expect(committed).toBe(generate());

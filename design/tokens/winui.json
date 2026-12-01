@@ -1,5 +1,5 @@
 {
-  "$description": "Board (WinUI) mapping for the NewsTokens.g.xaml generator. References to tokens.json paths and WinUI names only: no values. See design/board.md, 'Token generation'. Generated into board/News.Board/Themes/NewsTokens.g.xaml by design/tokens/build.mjs (code in winui.mjs). Faces: every file carries the shared family name in its name table (convert.py), so the family after # is the same for each weight.",
+  "$description": "Board (WinUI) mapping for the NewsTokens.g.xaml generator. References to tokens.json paths and WinUI names only: no values. See design/board.md, 'Token generation'. Generated into board/src/NewsBoard.App/Themes/NewsTokens.g.xaml by design/tokens/build.mjs (code in winui.mjs). Faces: every file carries the shared family name in its name table (convert.py), so the family after # is the same for each weight.",
   "fluent": {
     "SystemAccentColor": "color.ink",
     "SystemAccentColorLight1": "color.ink",

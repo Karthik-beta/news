@@ -96,7 +96,7 @@ writeFileSync(join(here, "tokens.css"), css);
 console.log(`tokens.css written: ${light.length} tokens, ${dark.length} with dark values`);
 
 // The one path to the Board app's generated resources (design/board.md, "Token generation").
-export const XAML_PATH = join(here, "../../board/News.Board/Themes/NewsTokens.g.xaml");
+export const XAML_PATH = join(here, "../../board/src/NewsBoard.App/Themes/NewsTokens.g.xaml");
 const winui = JSON.parse(readFileSync(join(here, "winui.json"), "utf8"));
 mkdirSync(dirname(XAML_PATH), { recursive: true });
 writeFileSync(XAML_PATH, generateXaml(tokens, winui));

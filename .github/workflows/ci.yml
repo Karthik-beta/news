@@ -87,7 +87,7 @@ jobs:
       - run: bun run lint
       - run: bun site/scripts/sync-tokens.ts
       - name: Generated tokens are committed
-        run: git diff --exit-code design/tokens/tokens.css board/News.Board/Themes/NewsTokens.g.xaml
+        run: git diff --exit-code design/tokens/tokens.css board/src/NewsBoard.App/Themes/NewsTokens.g.xaml
       - run: bun run typecheck
       - run: bun run test
       # The setup and test scripts in scripts/ (not a workspace, so `bun run test` does not reach them).

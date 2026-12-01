@@ -319,7 +319,7 @@ P and K mean different things on Desk and in Labelling; each screen has its own 
 
 ## Token generation (W14, W15)
 
-Values are never copied by hand into XAML or C#. **Built 1 Dec 2026: `tokens.json` has the `board.*` and five `font.line-height` tokens below, and `build.mjs` (code in `winui.mjs`) writes `board/News.Board/Themes/NewsTokens.g.xaml`.**
+Values are never copied by hand into XAML or C#. **Built 1 Dec 2026: `tokens.json` has the `board.*` and five `font.line-height` tokens below, and `build.mjs` (code in `winui.mjs`) writes `board/src/NewsBoard.App/Themes/NewsTokens.g.xaml`.**
 
 **Inputs.**
 1. `design/tokens/tokens.json`: the values, unchanged as source of truth.
