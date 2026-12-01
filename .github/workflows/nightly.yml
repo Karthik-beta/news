@@ -1,6 +1,6 @@
 # The heavy browser runs that are too slow for every PR: the site's full Playwright matrix (Chromium, Firefox and
 # WebKit; every screen, both themes, print, motion, forced colours; ~800 runs for the shell today) and the
-# screenshot tests. Daily, on every push to main, and on demand from the Actions tab.
+# screenshot tests. Daily, on pushes to main that touch the site, and on demand from the Actions tab.
 name: Nightly
 
 on:
@@ -8,6 +8,16 @@ on:
     - cron: "17 3 * * *"
   push:
     branches: [main]
+    # Only site changes: a push run for a Rust or CI change took 5 job slots for ~30 min and was nearly always
+    # cancelled by the next merge before it finished. The daily run still covers everything.
+    paths:
+      - "site/**"
+      - "design/**"
+      - "workers/**"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/nightly.yml"
+      - ".github/actions/**"
   workflow_dispatch:
 
 permissions:
