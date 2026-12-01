@@ -20,6 +20,15 @@
          signed (ADR 0019 section 6.5). -->
     <Configurations>Debug;Release;Fixture</Configurations>
   </PropertyGroup>
+  <!-- ADR 0019 section 4: version Major.Minor.<board-release run number>.0, each part at most 65535 and strictly
+       increasing (App Installer requires both). CI passes -p:BoardBuildNumber; any other build is 1.0.0.0. An MSIX
+       build stamps it into the package manifest (NewsBoard.App.csproj). -->
+  <PropertyGroup>
+    <BoardVersionMajor>1</BoardVersionMajor>
+    <BoardVersionMinor>0</BoardVersionMinor>
+    <BoardBuildNumber Condition="'$(BoardBuildNumber)' == ''">0</BoardBuildNumber>
+    <Version>$(BoardVersionMajor).$(BoardVersionMinor).$(BoardBuildNumber).0</Version>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Fixture'">
     <DefineConstants>$(DefineConstants);FIXTURE</DefineConstants>
     <Optimize>true</Optimize>

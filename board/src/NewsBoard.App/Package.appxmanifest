@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ADR 0019 section 4. Publisher equals the Board signing certificate's subject byte for byte. The icon set,
-     StartupTask and the release Version arrive with the packaging PR; the PNGs here are the spike's placeholders. -->
+<!-- ADR 0019 section 4. Publisher equals the Board signing certificate's subject byte for byte. Version is stamped
+     from the build (Directory.Build.props, -p:BoardBuildNumber); 1.0.0.0 here. The PNGs are the spike's placeholders
+     until the icon set lands. -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 rescap">
+  IgnorableNamespaces="uap uap5 desktop rescap">
 
   <Identity Name="News.Board" Publisher="CN=News Board Signing" Version="1.0.0.0" />
 
@@ -39,6 +41,11 @@
             <uap5:ExecutionAlias Alias="newsboard.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
+        <!-- Start at sign-in ships off while both Boards coexist (sections 4 and 12); the switch-over release calls
+             RequestEnableAsync once. -->
+        <desktop:Extension Category="windows.startupTask" Executable="NewsBoard.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="BoardAtSignIn" Enabled="false" DisplayName="News Board" />
+        </desktop:Extension>
       </Extensions>
     </Application>
   </Applications>

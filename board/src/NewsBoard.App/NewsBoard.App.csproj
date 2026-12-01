@@ -39,7 +39,16 @@
     <Content Include="Assets\*.png" />
     <Content Include="..\..\..\cli\crates\news-board\assets\fonts\*.ttf" Link="Assets\Fonts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Manifest Include="$(ApplicationManifest)" />
+    <!-- "What's new" (ADR 0019 section 10.1): written by board-release.yml's build job, packed before signing. -->
+    <Content Include="whatsnew.json" Condition="Exists('whatsnew.json')" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- ADR 0019 section 4: the package carries the build's version (Directory.Build.props). The manifest is stamped in
+       place, before the packaging targets read it, only by an MSIX build, which only CI runs. -->
+  <Target Name="NewsBoardStampPackageVersion" BeforeTargets="BeforeBuild" Condition="'$(WindowsPackageType)' == 'MSIX'">
+    <Error Condition="$(BoardBuildNumber) &gt; 65535 or $(BoardBuildNumber) &lt; 0" Text="BoardBuildNumber $(BoardBuildNumber) is outside 0 to 65535, which an MSIX version part must be." />
+    <XmlPoke XmlInputPath="Package.appxmanifest" Query="/m:Package/m:Identity/@Version" Value="$(Version)"
+      Namespaces="&lt;Namespace Prefix='m' Uri='http://schemas.microsoft.com/appx/manifest/foundation/windows10' /&gt;" />
+  </Target>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" />
     <PackageReference Include="CommunityToolkit.Mvvm" />

@@ -352,7 +352,8 @@ async fn fence(up: Up, active: &ActiveJobs) {
 }
 
 #[cfg(windows)]
-mod hotline {
+// Public for the CI MSIX probe (`examples/msix_probe.rs`), which builds peers exactly as the service does.
+pub mod hotline {
     use super::*;
     use crate::trust::{Classifier, Win};
     use news_hotline::{Integrity, Peer, Service};
