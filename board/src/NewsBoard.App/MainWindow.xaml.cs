@@ -24,6 +24,19 @@ public sealed partial class MainWindow : Window
         Shell = shell;
         InitializeComponent();
 
+        // The saved theme applies from the first frame; the Settings page changes it afterwards.
+        if (AppPackage.IsPackaged)
+        {
+            Shell.Settings.UseStore(new AppDataStore());
+        }
+
+        Root.RequestedTheme = Shell.Settings.Theme switch
+        {
+            "light" => ElementTheme.Light,
+            "dark" => ElementTheme.Dark,
+            _ => ElementTheme.Default,
+        };
+
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
@@ -56,7 +69,14 @@ public sealed partial class MainWindow : Window
         if (AppPackage.IsPackaged)
         {
             WindowPlacement.Restore(AppWindow);
-            AppWindow.Closing += (_, _) => WindowPlacement.Save(AppWindow);
+            // Settings' "Forget saved window position" must survive this close: it saves nothing once asked.
+            AppWindow.Closing += (_, _) =>
+            {
+                if (!Shell.Settings.IsWindowPlacementForgotten)
+                {
+                    WindowPlacement.Save(AppWindow);
+                }
+            };
         }
 
         // Status every 15 s until the event subscription replaces polling.

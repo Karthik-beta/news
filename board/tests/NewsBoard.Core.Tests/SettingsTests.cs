@@ -88,7 +88,12 @@ public sealed class SettingsTests
         Assert.True(vm.HasChanges);
         Assert.True(vm.CanSave);
         Assert.Equal("Save 2 changed settings", vm.SaveName);
-        service.OnSet = () => (guard.IsArmed, vm.CanSave);
+        var reloadDuringSave = true;
+        service.OnSet = () =>
+        {
+            reloadDuringSave = vm.CanReload;
+            return (guard.IsArmed, vm.CanSave);
+        };
 
         await vm.SaveAsync();
 
@@ -97,6 +102,8 @@ public sealed class SettingsTests
             service.Sent.Single(s => s.Command == "standing.set").Args);
         // The action was disabled and the guard disarmed before the request went out, and the screen reloaded after.
         Assert.Equal((false, false), service.SeenDuringSet);
+        Assert.False(reloadDuringSave);
+        Assert.True(vm.CanReload);
         Assert.Equal("service.ping,standing.get,service.log,standing.set,service.ping,standing.get,service.log", string.Join(",", service.Sent.Select(s => s.Command)));
         Assert.Equal(Reply("standing.set", "two_changes").Data.GetProperty("text").GetString(), vm.Answer);
         Assert.Equal("", vm.Refusal);
@@ -153,6 +160,27 @@ public sealed class SettingsTests
     }
 
     [Fact]
+    public async Task TheVersionTheSaveCreatedIsKeptSoAFailedReReadCannotCauseAFalseConflict()
+    {
+        var service = new Service();
+        using var guard = new HTierGuard(TimeProvider.System);
+        var vm = new SettingsViewModel(new FakeHotline(service.Answer), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        vm.Settings[0].ValueText = "45";
+
+        service.FailReads = true;
+        await vm.SaveAsync();
+        Assert.Equal("The pipe closed.", vm.Refusal);
+
+        service.FailReads = false;
+        vm.Settings[0].ValueText = "50";
+        await vm.SaveAsync();
+
+        Assert.Contains(""base_version":8", service.Sent.Last(s => s.Command == "standing.set").Args, StringComparison.Ordinal);
+        Assert.Equal("", vm.Refusal);
+    }
+
+    [Fact]
     public async Task ValuesThatCannotBeSentAreRefusedUnderTheirFieldAndNothingGoesOut()
     {
         var service = new Service();
@@ -204,6 +232,7 @@ public sealed class SettingsTests
         var vm = new SettingsViewModel(new FakeHotline(_ => throw new InvalidOperationException()), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
         vm.UseStore(store);
         Assert.Equal("system", vm.Theme);
+        Assert.False(vm.IsWindowPlacementForgotten);
         Assert.Equal("Gates waiting,Run failed,Run finished,Credential warnings,Service state", string.Join(",", vm.Notifications.Select(n => n.Title)));
         Assert.All(vm.Notifications, n => Assert.True(n.IsOn));
 
@@ -219,6 +248,7 @@ public sealed class SettingsTests
         Assert.True(again.Notifications[0].IsOn);
 
         again.ForgetWindowPlacement();
+        Assert.True(again.IsWindowPlacementForgotten);
         Assert.Null(store.Load(SettingsViewModel.WindowPlacementKey));
         Assert.StartsWith("The saved window position is forgotten", again.Answer, StringComparison.Ordinal);
     }
@@ -274,9 +304,16 @@ public sealed class SettingsTests
 
         public (bool Armed, bool CanSave) SeenDuringSet { get; private set; }
 
+        public bool FailReads { get; set; }
+
         public HotlineReply Answer(string command, string args)
         {
             Sent.Add((command, args));
+            if (FailReads && command != "standing.set")
+            {
+                throw new IOException("The pipe closed.");
+            }
+
             return command switch
             {
                 "service.ping" => Reply("service.ping", "up"),

@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using NewsBoard.Core.Shell;
-using NewsBoard.Platform;
 using Windows.Storage;
 
 namespace NewsBoard.Desktop.Views;
@@ -60,11 +59,6 @@ public sealed partial class SettingsPage
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         ViewModel = (SettingsViewModel)e.Parameter;
-        if (AppPackage.IsPackaged)
-        {
-            ViewModel.UseStore(new AppDataStore());
-        }
-
         ViewModel.PropertyChanged += OnViewModelChanged;
         Fill();
         Bindings.Update();

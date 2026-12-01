@@ -79,6 +79,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Answer = "";
         Refusal = "";
         SaveName = "Save settings";
+        CanReload = true;
         UseStore(_store);
         guard.PropertyChanged += OnGuardChanged;
     }
@@ -146,6 +147,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial bool CanSave { get; private set; }
 
+    /// <summary>Whether Reload may be pressed: not while a save is in flight.</summary>
+    [ObservableProperty]
+    public partial bool CanReload { get; private set; }
+
     /// <summary>Save's accessible name, with the count: "Save 2 changed settings".</summary>
     [ObservableProperty]
     public partial string SaveName { get; private set; }
@@ -176,10 +181,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>Set once the position is forgotten: the window must not save it again when it closes.</summary>
+    public bool IsWindowPlacementForgotten { get; private set; }
+
     /// <summary>Forgets the saved window position; Board opens at its default size next time.</summary>
     public void ForgetWindowPlacement()
     {
         _store.Remove(WindowPlacementKey);
+        IsWindowPlacementForgotten = true;
         Refusal = "";
         Answer = "The saved window position is forgotten. Board opens at its default size next time.";
     }
@@ -193,7 +202,13 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     /// <summary>Reloads from the service and drops unsaved edits.</summary>
-    public void Reload() => _ = LoadAsync();
+    public void Reload()
+    {
+        if (!_busy)
+        {
+            _ = LoadAsync();
+        }
+    }
 
     /// <summary>Sends every changed setting and schedule as one <c>standing.set</c> (H tier).</summary>
     public void Save() => _ = SaveAsync();
@@ -237,6 +252,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             Answer = reply.Data.TryGetProperty("text", out var text) ? text.GetString() ?? "" : "";
+            // The reply names the version this save created; keeping it means a failed re-read cannot make the
+            // next save look like a conflict with our own change.
+            if (reply.Data.TryGetProperty("version", out var created) && created.TryGetInt64(out var createdVersion))
+            {
+                _loadedVersion = createdVersion;
+            }
+
             await ReadAsync(CancellationToken.None);
         }
         catch (Exception e) when (IsServiceFailure(e))
@@ -320,6 +342,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var count = Settings.Count(r => r.IsChanged) + Schedules.Count(r => r.IsChanged);
         HasChanges = count > 0;
         CanSave = count > 0 && Guard.IsArmed && !_busy;
+        CanReload = !_busy;
         SaveName = "Save " + NewsFormat.Whole(count) + " changed " + (count == 1 ? "setting" : "settings");
     }
 
