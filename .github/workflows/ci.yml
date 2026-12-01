@@ -415,7 +415,7 @@ jobs:
       # packages.lock.json is committed; a restore that would change it fails.
       - name: Restore (locked)
         if: steps.board.outputs.sln != ''
-        run: dotnet restore "$SLN" # TEMP-LOCKFILES --locked-mode
+        run: dotnet restore "$SLN" --locked-mode
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
@@ -458,6 +458,7 @@ jobs:
       # Exceptions by package id (-ignore, wildcards allowed), each a Microsoft licence text that is not an SPDX id:
       #   Microsoft.WindowsAppSDK*          Windows App SDK and its sub-packages: Microsoft Software License Terms
       #   Microsoft.Windows.SDK.BuildTools* Windows SDK build tools: Microsoft Software License Terms
+      #   Microsoft.Windows.AI.MachineLearning  pulled in by the Windows App SDK 2.7.0: Microsoft licence text (license.txt)
       # Add another only with the reason on the line above.
       - name: Licences (nuget-license)
         if: steps.board.outputs.sln != ''
@@ -469,7 +470,7 @@ jobs:
         run: |
           dotnet tool install nuget-license --version "$NUGET_LICENSE_VERSION" --tool-path "$RUNNER_TEMP/tools"
           "$RUNNER_TEMP/tools/nuget-license" -i "$SLN" --include-transitive -a licences.json \
-            -ignore "Microsoft.WindowsAppSDK*;Microsoft.Windows.SDK.BuildTools*"
+            -ignore "Microsoft.WindowsAppSDK*;Microsoft.Windows.SDK.BuildTools*;Microsoft.Windows.AI.MachineLearning"
       - if: failure() && steps.board.outputs.sln != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -499,17 +500,10 @@ jobs:
           cache: ${{ github.event_name == 'pull_request' }}
       - name: Restore (locked)
         if: steps.board.outputs.sln != ''
-        run: dotnet restore "$SLN" # TEMP-LOCKFILES --locked-mode
+        run: dotnet restore "$SLN" --locked-mode
         working-directory: board
         env:
           SLN: ${{ steps.board.outputs.sln }}
-      - name: TEMP-LOCKFILES upload
-        if: steps.board.outputs.sln != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: board-lockfiles-${{ runner.os }}
-          path: board/**/packages.lock.json
-          retention-days: 1
       - name: Build (warnings are errors)
         if: steps.board.outputs.sln != ''
         run: dotnet build "$SLN" --configuration Release --no-restore -warnaserror
