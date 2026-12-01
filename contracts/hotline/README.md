@@ -68,6 +68,8 @@ A frame is a little-endian `u32` length, then that many bytes of UTF-8 JSON, at 
 | `huddle.answer` | H | Board | #19 | — (the file form is `news scores label`) |
 | `form.submit` | H | Board | #19 | — (completes a form step, such as Huddle's calibration, and continues the run) |
 | `home.rollback` | H | Board | #20 | — |
+| `sources.list` | R | Board, terminal | board-reimagine | — (every source with key and contact set or not, never the values; last fetch and redacted last error) |
+| `usage.history` | R | Board, terminal | board-reimagine | — (AI calls, tokens and the recorded API-equivalent cost per local day and preset, with the cap) |
 | `docker.status` | R | Board, terminal | #29 | — |
 | `docker.start`, `docker.stop` | H | Board | #29 | — |
 | `service.update` | H | Board | #29 | — |

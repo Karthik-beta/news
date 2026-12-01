@@ -66,6 +66,8 @@ pub async fn read(
             )
             .await
         }
+        "sources.list" => crate::overview::sources_list(db).await,
+        "usage.history" => crate::overview::usage_history(db, n("days", 7), cx.now).await,
         _ => return None,
     })
 }
