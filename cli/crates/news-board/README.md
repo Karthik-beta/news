@@ -8,10 +8,10 @@ Board, the desktop app ([ADR 0007](../../../docs/adr/0007-bureau-service-and-boa
 news board                       open the window
 news board --minimized           open in the taskbar (the log-on entry uses this)
 news board --open gate:r_51d2.plan   open on an item (what a toast's click runs)
-news board autostart on|off|status   Board's log-on entry (HKCU Run) for your user
+news board autostart off|status     remove or show Board's old log-on entry (HKCU Run)
 ```
 
-`news service install` also adds the log-on entry; `uninstall` removes it. The window is Windows-only (eframe on the glow renderer, `cfg(windows)`); the rest of the crate builds and is tested everywhere.
+This Board no longer adds a log-on entry (`autostart on` refuses, and `news service install` adds none): the WinUI Board starts at sign-in itself, and the service removes the old entry at switch-over ([ADR 0019](../../../docs/adr/0019-board-reimagined.md) §12). The window is Windows-only (eframe on the glow renderer, `cfg(windows)`); the rest of the crate builds and is tested everywhere.
 
 ## What it holds
 

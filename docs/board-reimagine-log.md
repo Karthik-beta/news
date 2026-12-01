@@ -87,15 +87,24 @@ The review of #145 (it merged before the review finished) found three majors, fi
 1. Turn Developer Mode off: Settings › System › Advanced › For developers. *Ready now.*
 2. Set UAC to "Always notify" (Start › `UAC` › top notch), or turn on Administrator protection if offered. *Ready now.*
 3. Create a free GitHub account for the agents; invite it to `Karthik-beta/news` with the Write role and accept. *Ready now.*
-4. Run `pwsh scripts/board-ruleset.ps1` (code-owner review on `main`, `Board` required, and the `board-release` environment with you as reviewer). *Waits for* the script and `CODEOWNERS` on `main`.
+4. Protect the repository: in your own terminal (unelevated, your own `gh` login), run `pwsh scripts/board-ruleset.ps1 -DryRun` to see the changes, then `pwsh scripts/board-ruleset.ps1` and answer `y`. It sets code-owner review on `main` (ruleset "main: code owners", no bypass), keeps `Board` required, and sets `board-release` (you as required reviewer, prevent self-review, `main` only, admins cannot bypass). Run it again: it should say there is nothing to change. *Ready* (script and `.github/CODEOWNERS` on `main`).
 5. Switch the laptop to the agents' account: `pwsh scripts/agent-identity.ps1`, and reconnect the GitHub connector of Claude sessions (and cloud sessions) with the agents' account. *Waits for* the script.
 6. If not done yet, enter the FRED, BLS and BEA keys (and OpenAlex if enabled) in today's Board › Settings › Secrets. *Ready now* (#142); they move to the vault by themselves later.
 7. Register the "News signing setup" GitHub App from the prepared link in `docs/karthik-tasks.md` (Environments write, Actions read, Metadata read; tick "Enable Device Flow", Create, install on `news` only). *Ready now* once the link is added.
 8. Update the service: `pwsh scripts/update-bureau.ps1`, then Update in Board (one UAC prompt). *Waits for* the `news.exe` release with the vault and `trust-board`.
 9. Create the signing key: in an administrator terminal, `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` (it refuses when not elevated), then enter the code it shows at `github.com/login/device` on your phone (only ever a code from a run you started yourself), then uninstall the app. *Waits for* steps 4, 5, 7 and 8.
 10. Approve the first Board release in GitHub (Review deployments; works from the phone). *Waits for* the release workflow and a Board build.
-11. Install the new Board: `pwsh scripts/update-bureau.ps1 -Board`. *Waits for* the `-Board` switch and step 10.
+11. Install the new Board: in your own terminal (unelevated), `pwsh scripts/update-bureau.ps1 -Board`. It refuses until step 9 has pinned the signing key and step 10's release is published. *Ready* (the `-Board` switch is on `main`); run it after steps 9 and 10.
 12. Revoke the removed Cloudflare analytics token, AWS read-only key and GitHub token at their providers. *Ready now.*
 13. Approve each later Board release, as in step 10.
 
 Steps 1–12 are once; 13 is per release.
+
+## 1 Dec 2026: switch-over pieces (ADR 0019 §12, K4, K11)
+
+- **K4 is ready:** `scripts/board-ruleset.ps1` and `.github/CODEOWNERS`. Karthik runs it with his own `gh` login; agents never do. Code-owner review lives in a ruleset ("main: code owners"), because `trust-board` will check `GET /rules/branches/main`, which shows rulesets only; `Board` stays in the classic branch protection. The ruleset also dismisses approvals on a new push, so an approval covers what was reviewed. CODEOWNERS adds `scripts/board-ruleset.ps1` itself to the ADR's list.
+- **K11 is ready:** `pwsh scripts/update-bureau.ps1 -Board` checks the newest `board-v*` release against `board-channel`'s App Installer file, the package's hash, its attestation and the signer pinned in `board-trust.json`, then installs with `Add-AppxPackage -AppInstallerFile`.
+- **Decision: the pin file is readable by Users.** `trust-board` writes `board-trust.json` admin-only, then sets its access list to administrators write, Users read. Pins are public certificate hashes, and `-Board` must read them unelevated. No pin has been written anywhere yet, so nothing needs migrating.
+- **Decision: switch-over is a release gate, not a Standing key.** `news_service::switchover::SWITCHED_OVER` is `false`; the switch-over PR sets it to `true`, and the release built from it removes the old Board's `Run` value, all-users shortcut and per-user shortcut at its first start, then writes `board-switched-over` in the install folder. Reasons: no database is needed at start, nothing that can write PostgreSQL can trigger it, and it runs only once Karthik has installed that release. Overrule by asking for a Standing key instead.
+- **Coexistence:** the first time the pinned, packaged Board connects, the service renames the all-users shortcut to "News Board (old)".
+- **No longer created:** `news service install` adds no log-on entry or Start shortcut, and `news board autostart on` refuses. Existing entries stay until switch-over.

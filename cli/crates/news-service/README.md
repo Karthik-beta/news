@@ -22,7 +22,7 @@ news service uninstall           stop and remove the service, Board's log-on ent
 4. Grants your account the "Log on as a service" right (`CreateService` does not).
 5. Creates `NewsBureau` (or updates it if it exists, which is how you change the stored password after changing your Windows password): runs `%ProgramFiles%\News\news.exe service run` as `.\<you>`, delayed automatic start, restart after 5 s, then 60 s, then 60 s, also after a deliberate non-zero exit (the update restart). The service keeps only `SeChangeNotifyPrivilege` (`SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`); every other privilege is removed from its token and from the processes it starts.
 6. Lets your account query, start and stop the service without elevation (one access-list entry for your SID, added with `SetEntriesInAclW`), so Board's "Start service" works.
-7. Adds Board's log-on entry for the installed binary (`"%ProgramFiles%\News\news.exe" board --minimized`).
+7. (It no longer adds the old Board's log-on entry or Start shortcut: see "Board switch-over" below.)
 8. Records the News repository root (`--root <path>`, default: the repository `install` is run from) in `%ProgramFiles%\News\repo-root`, in the same administrators-only folder. The service starts in `C:\Windows\System32`, so Audit finds `pipeline/eval/` through this file, not the working directory.
 9. Copies `DATABASE_URL` and `NEWS_DB_SCHEMA` from the repository's `.env` to `%ProgramFiles%\News\database.env`, which only SYSTEM and Administrators can open (it holds the database password). The installed service reads only this copy: `.env` and your user environment can be changed by any process running as you, unelevated, and must not choose the database the elevated service trusts. Run `install` again after changing them; the service log says when `.env` names another database than the copy.
 
@@ -31,6 +31,11 @@ When the service starts (from the SCM or `--console`) it holds the repository ro
 Audit's repository root is, in order: `NEWS_ROOT` in the service's environment (console mode only), the recorded `repo-root`, then `pipeline/eval/` at or above the working directory (console mode inside the repo). A setting that points at a folder without `pipeline/eval/` is an error. With none found the service logs a warning naming `NEWS_ROOT`, and every Audit step fails with "the repository root is not set". Run `install` again from the repository to change the recorded root.
 
 Board and `news run status` talk only to a Hotline served by the installed binary, and the service accepts H-tier commands only from Board running from it, so open Board from the installed path (the log-on entry does).
+
+### Board switch-over (ADR 0019 §12, `src/switchover.rs`)
+
+- **Coexistence:** the first time the pinned, packaged (WinUI) Board connects, the service renames the all-users "News Board" Start shortcut to "News Board (old)".
+- **Switch-over:** the release built with `switchover::SWITCHED_OVER = true` removes, once at its first start, the HKCU `Run` value `NewsBoard` (only when it starts the installed `news.exe` with `board`), the all-users shortcut under either name, and your `%APPDATA%\…\Programs\News Board.lnk` when it targets the installed `news.exe` with `board`, then writes `board-switched-over` in the install folder. Shortcuts are touched only when they are regular files (no link of any kind); the per-user link is read by a small Rust parser, never by the shell. A failure leaves no marker, so it is tried again at the next start.
 
 If the first start fails with error 1069 or 1326 and passwordless sign-in is on, turn off "only allow Windows Hello sign-in for Microsoft accounts" (Settings, Accounts, Sign-in options), run `install` again, and turn it back on. The service must run as your account because `claude -p` uses your Claude login and Docker runs under your user. Updating replaces files in Program Files, so your account must be an administrator (the service's log-on token is not filtered by UAC).
 

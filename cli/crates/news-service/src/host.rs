@@ -114,6 +114,10 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     for (level, note) in &vault_notes {
         say(level, note);
     }
+    // ADR 0019 §12: the old Board's entry points go once the switch-over release runs.
+    for note in crate::switchover::at_start() {
+        say("info", &note);
+    }
     // Without the marker job every peer would read as outside it, so the H-tier check would pass a
     // spawned process: refuse to start instead (security review on #10, finding 6).
     #[cfg(windows)]
@@ -432,7 +436,14 @@ pub mod hotline {
                         let svc: Arc<dyn Service> = svc;
                         // WinVerifyTrust reads the file: off the async threads.
                         let classified = tokio::task::spawn_blocking(move || {
-                            peer(&facts, &sid, &dir, &classifier)
+                            let p = peer(&facts, &sid, &dir, &classifier);
+                            // The new Board is installed and pinned: the old shortcut becomes "(old)".
+                            if matches!(p.client, news_hotline::Client::PackagedBoard { .. })
+                                && let Some(note) = crate::switchover::on_packaged_board()
+                            {
+                                tracing::info!("{note}");
+                            }
+                            p
                         })
                         .await;
                         let Ok(peer) = classified else {

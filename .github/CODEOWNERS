@@ -1,0 +1,23 @@
+# Code owners (ADR 0019 section 5, the identity split). The ruleset "main: code owners" (scripts/board-ruleset.ps1,
+# K4) makes a pull request that touches any of these paths wait for Karthik's approval. board/**, contracts/hotline/**
+# and design/tokens/** are not code-owned for now (ADR 0019, open question 2).
+
+# CI, release workflows and this file.
+/.github/ @Karthik-beta
+
+# Signing and packaging of the Board.
+/board/signing/ @Karthik-beta
+/board/packaging/ @Karthik-beta
+
+# The Win32 layer and the Hotline the trust model rests on.
+/cli/crates/news-win/ @Karthik-beta
+/cli/crates/news-hotline/ @Karthik-beta
+
+# The service's trust, vault and install code.
+/cli/crates/news-service/src/trust.rs @Karthik-beta
+/cli/crates/news-service/src/vault.rs @Karthik-beta
+/cli/crates/news-service/src/install.rs @Karthik-beta
+
+# The scripts Karthik runs with his own rights.
+/scripts/update-bureau.ps1 @Karthik-beta
+/scripts/board-ruleset.ps1 @Karthik-beta
