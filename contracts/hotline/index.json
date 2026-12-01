@@ -320,6 +320,18 @@
       "fixtures": ["fixtures/service.update.json"]
     },
     {
+      "cmd": "sources.list",
+      "tier": "read",
+      "tier_code": "R",
+      "from": ["board", "terminal"],
+      "issue": "board-reimagine",
+      "cli": null,
+      "errors": ["usage", "upstream_unavailable"],
+      "input": "commands/sources.list.schema.json#/$defs/input",
+      "output": "commands/sources.list.schema.json#/$defs/output",
+      "fixtures": ["fixtures/sources.list.json"]
+    },
+    {
       "cmd": "standing.get",
       "tier": "read",
       "tier_code": "R",
@@ -378,6 +390,18 @@
       "input": "commands/subscribe.schema.json#/$defs/input",
       "output": "commands/subscribe.schema.json#/$defs/output",
       "fixtures": ["fixtures/subscribe.json", "fixtures/events.json"]
+    },
+    {
+      "cmd": "usage.history",
+      "tier": "read",
+      "tier_code": "R",
+      "from": ["board", "terminal"],
+      "issue": "board-reimagine",
+      "cli": null,
+      "errors": ["usage", "upstream_unavailable"],
+      "input": "commands/usage.history.schema.json#/$defs/input",
+      "output": "commands/usage.history.schema.json#/$defs/output",
+      "fixtures": ["fixtures/usage.history.json"]
     }
   ],
   "events": [

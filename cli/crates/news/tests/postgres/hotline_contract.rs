@@ -3,7 +3,7 @@
 //!
 //! The command table the server uses comes from `commands/*.schema.json`, not from the handlers, so a
 //! schema with no handler would pass every schema-only test while the service answers
-//! `usage: unknown command`. This test sends every fixture request (all 30 commands) through
+//! `usage: unknown command`. This test sends every fixture request (every command) through
 //! `news_hotline::serve_conn` to a test Bureau on a real database, as Board (`Peer::board()`), and checks
 //! that no reply is `unknown command`, that every `ok` reply passes `check_output` and that every error
 //! code is one the command declares (`x-news-errors`, or the frame layer's own).

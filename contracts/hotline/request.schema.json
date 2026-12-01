@@ -39,6 +39,8 @@
         "docker.stop",
         "service.log",
         "service.update",
+        "sources.list",
+        "usage.history",
         "huddle.questions",
         "huddle.answer",
         "eval.items",
@@ -515,6 +517,38 @@
         "properties": {
           "args": {
             "$ref": "commands/home.rollback.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "sources.list"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/sources.list.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "usage.history"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/usage.history.schema.json#/$defs/input"
           }
         }
       }
