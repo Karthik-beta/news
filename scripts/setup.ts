@@ -68,6 +68,8 @@ step("install JS dependencies", "bun", ["install"]);
 step("sync design tokens", "bun", ["site/scripts/sync-tokens.ts"]);
 step("build the Rust CLI", "cargo", ["build"], join(root, "cli"));
 step("PostgreSQL migrations (news db migrate)", join(root, "cli/target/debug/news"), ["db", "migrate"]);
+// Edition's preflight refuses to run with no enabled source; sync is idempotent and never re-enables one.
+step("source registry (news sources sync)", join(root, "cli/target/debug/news"), ["sources", "sync"]);
 // The local gitleaks pre-commit hook (.githooks/pre-commit); it skips with a note when gitleaks is not installed.
 step("git hooks (gitleaks pre-commit)", "git", ["config", "core.hooksPath", ".githooks"]);
 step("doctor (with end-to-end telemetry check)", "bun", ["scripts/doctor.ts", "--e2e"]);

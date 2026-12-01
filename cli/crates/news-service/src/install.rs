@@ -113,6 +113,8 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
              in %USERPROFILE%\\.local\\bin) in the install folder: the service runs those, never a \
              PATH lookup",
             "add Board's log-on entry for the account: the installed binary, board --minimized",
+            "back as the user: load the repository's data/sources registry into the database \
+             (news sources sync; new sources only, never re-enables one you turned off)",
         ],
         "text": format!(
             "Would copy {} to {} and register service {} under {} (delayed automatic start, restart \

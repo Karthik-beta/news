@@ -337,16 +337,29 @@ pub async fn service(cmd: ServiceCmd) -> NewsResult<Reply> {
             elevated,
             sid,
             new_password,
-        } => Ok(Reply::new(news_service::install::install(
-            &news_service::install::InstallArgs {
+        } => {
+            let root = root.or_else(|| news_critic::golden::find_root().ok());
+            let mut v = news_service::install::install(&news_service::install::InstallArgs {
                 dry_run,
                 elevated,
                 account,
-                root: root.or_else(|| news_critic::golden::find_root().ok()),
+                root: root.clone(),
                 sid,
                 new_password,
-            },
-        )?)),
+            })?;
+            // The elevated half has returned; load the source registry as the user, or Edition
+            // refuses to start ("no source is enabled").
+            if let (false, false, Some(root)) = (dry_run, elevated, root) {
+                v["sources_synced"] = match super::sources::sync_into(&root).await {
+                    Ok(n) => json!(n),
+                    Err(e) => json!(format!(
+                        "not synced: {}; run `news sources sync` in the repository",
+                        e.message
+                    )),
+                };
+            }
+            Ok(Reply::new(v))
+        }
         ServiceCmd::Uninstall { elevated } => {
             Ok(Reply::new(news_service::install::uninstall(elevated)?))
         }

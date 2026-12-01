@@ -55,15 +55,32 @@ pub async fn run(cmd: SourcesCmd) -> NewsResult<Reply> {
         SourcesCmd::Probe { source } => probe(&db, &source).await,
         SourcesCmd::Sync => {
             let cwd = std::env::current_dir().unwrap_or_default();
-            let dir = news_contacts::default_dir(&cwd)
-                .ok_or_else(|| NewsError::not_found("no data/sources directory found"))?;
-            let sources = news_contacts::load_dir(&dir).map_err(contacts_err)?;
-            let synced = news_contacts::sync(&db, &sources)
-                .await
-                .map_err(contacts_err)?;
+            let synced = sync(&db, &cwd).await?;
             Ok(Reply::new(json!({ "synced": synced })))
         }
     }
+}
+
+/// Load the `data/sources` registry found at or above `start` into `sources`.
+async fn sync(db: &sqlx::PgPool, start: &std::path::Path) -> NewsResult<usize> {
+    let dir = news_contacts::default_dir(start)
+        .ok_or_else(|| NewsError::not_found("no data/sources directory found"))?;
+    let sources = news_contacts::load_dir(&dir).map_err(contacts_err)?;
+    news_contacts::sync(db, &sources)
+        .await
+        .map_err(contacts_err)
+}
+
+/// `news sources sync` for `news service install`: the database named in `root`'s `.env`, the
+/// registry in `root`'s `data/sources`. Edition's preflight refuses to run with no enabled source.
+pub async fn sync_into(root: &std::path::Path) -> NewsResult<usize> {
+    let dotenv = std::fs::read_to_string(root.join(".env")).map_err(|e| {
+        NewsError::not_found(format!("cannot read {}: {e}", root.join(".env").display()))
+    })?;
+    let cfg = news_store::DbConfig::from_lookup(|k| news_store::dotenv_value(&dotenv, k))?;
+    let db = news_store::connect(&cfg, 2).await?;
+    news_store::require_schema(&db, &cfg.schema).await?;
+    sync(&db, root).await
 }
 
 fn not_found(source: &str) -> NewsError {
