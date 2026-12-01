@@ -106,6 +106,88 @@ pub fn cred_delete(target: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// The secrets of this user's credentials whose target name `want` accepts (`trust-board`'s K5
+/// check). Only matching blobs are copied, into zeroed-on-drop buffers.
+#[allow(unsafe_code)]
+pub fn cred_secrets(want: impl Fn(&str) -> bool) -> Vec<Zeroizing<Vec<u8>>> {
+    use windows_sys::Win32::Security::Credentials::CredEnumerateW;
+    let mut count = 0u32;
+    let mut list: *mut *mut CREDENTIALW = null_mut();
+    // SAFETY: no filter (every credential of this user); `list` receives an array freed with CredFree.
+    if unsafe { CredEnumerateW(null(), 0, &mut count, &mut list) } == 0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for i in 0..count as usize {
+        // SAFETY: `list` holds `count` valid credential pointers until CredFree.
+        let c = unsafe { &**list.add(i) };
+        if c.TargetName.is_null() {
+            continue;
+        }
+        // SAFETY: TargetName is a NUL-terminated UTF-16 string inside the CredEnumerateW buffer.
+        let target = unsafe {
+            let len = (0..).take_while(|&k| *c.TargetName.add(k) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(c.TargetName, len))
+        };
+        if !want(&target) || c.CredentialBlob.is_null() {
+            continue;
+        }
+        // SAFETY: the blob pointer and size describe its bytes, valid until CredFree.
+        let blob =
+            unsafe { std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize) };
+        out.push(Zeroizing::new(blob.to_vec()));
+    }
+    // SAFETY: frees the array CredEnumerateW allocated, once.
+    unsafe { CredFree(list.cast()) };
+    out
+}
+
+/// A string value under `HKCU\Environment` (the user's persistent environment), unexpanded.
+#[allow(unsafe_code)]
+pub fn user_env(name: &str) -> Option<Zeroizing<String>> {
+    use windows_sys::Win32::System::Registry::{
+        RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW,
+    };
+    let key = wide("Environment");
+    let value = wide(name);
+    let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
+    let mut len = 0u32;
+    // SAFETY: a size-only query; both names are NUL-terminated.
+    let st = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            flags,
+            null_mut(),
+            null_mut(),
+            &mut len,
+        )
+    };
+    if st != 0 || len < 2 {
+        return None;
+    }
+    let mut buf = Zeroizing::new(vec![0u16; (len as usize).div_ceil(2)]);
+    // SAFETY: `buf` holds `len` bytes; RegGetValueW writes at most that and updates `len`.
+    let st = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            value.as_ptr(),
+            flags,
+            null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut len,
+        )
+    };
+    if st != 0 {
+        return None;
+    }
+    let units = &buf[..(len as usize / 2).min(buf.len())];
+    let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
+    String::from_utf16(&units[..end]).ok().map(Zeroizing::new)
+}
+
 // ---- DPAPI ---------------------------------------------------------------------------------------
 
 /// `CryptProtectData` in the current user's scope with `entropy`, no UI: the vault's protection at

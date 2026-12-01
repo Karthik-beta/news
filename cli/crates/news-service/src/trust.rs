@@ -19,6 +19,10 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use zeroize::Zeroizing;
+
+pub mod github;
+use github::Http;
 
 /// The pin file in the install folder, written only by `news service trust-board`.
 pub const TRUST_FILE: &str = "board-trust.json";
@@ -316,21 +320,27 @@ pub fn next_pins(
     }
 }
 
-/// `news service trust-board [--rotate]`, from an administrator terminal, as the installed
-/// `news.exe`: make the Board signing key in memory, hand it to GitHub, then trust its certificate
-/// for sideloading (`LocalMachine\TrustedPeople`) and pin its leaf in the admin-only install folder.
+/// `news service trust-board --github-app <client id> [--rotate]`, from an administrator terminal,
+/// as the installed `news.exe` (ADR 0019 §5): sign Karthik in by the device flow, check the app, K4
+/// and K5, make the Board signing key in memory, hand it to GitHub, then trust its certificate for
+/// sideloading (`LocalMachine\TrustedPeople`) and pin its leaf in the admin-only install folder.
 /// The upload comes first, so a failed one changes nothing on this machine.
-pub fn trust_board(rotate: bool) -> Result<Value, NewsError> {
+pub async fn trust_board(rotate: bool, github_app: &str) -> Result<Value, NewsError> {
     let fail = |what: &str, e: io::Error| NewsError::internal(format!("{what}: {e}"));
     if !cfg!(windows) {
         return Err(NewsError::precondition(
             "trust-board sets up Windows package signing",
         ));
     }
+    if !github::is_client_id(github_app) {
+        return Err(NewsError::usage(
+            "--github-app takes the signing-setup app's Client ID (K7)",
+        ));
+    }
     if !news_win::is_elevated() {
         return Err(
             NewsError::precondition("trust-board needs an administrator terminal").with_hint(
-                r#"run `& "$env:ProgramFiles\News\news.exe" service trust-board` there"#,
+                r#"run `& "$env:ProgramFiles\News\news.exe" service trust-board --github-app <Client ID>` there"#,
             ),
         );
     }
@@ -353,39 +363,108 @@ pub fn trust_board(rotate: bool) -> Result<Value, NewsError> {
                 .with_hint("pass --rotate to add a new key beside it"),
         );
     }
+    let http = github::GitHubHttp::new()?;
+    let token = github::sign_in(&http, github_app, &mut |s| eprintln!("{s}")).await?;
+    github::check_app(&http, &token, github_app).await?;
+    github::check_k4(&http, &token).await?;
+    let found = laptop_credentials();
+    let checked = github::check_k5(&http, &token, &found).await?;
+    drop(found);
     let cert = news_win::new_code_signing_cert(&SUBJECT_DER)
         .map_err(|e| fail("cannot make the signing key", e))?;
     let leaf: [u8; 32] = Sha256::digest(&cert.der).into();
-    upload_signing_key(&cert)?;
     let pins = next_pins(existing, leaf, rotate).map_err(NewsError::conflict)?;
-    news_win::trust_in_machine_people(&cert.der).map_err(|e| {
-        fail(
-            "cannot add the certificate to LocalMachine\\TrustedPeople",
-            e,
-        )
-    })?;
     let f = p.dir.join(TRUST_FILE);
-    news_win::write_admin_private(&f, pins.to_json().as_bytes())
-        .map_err(|e| fail(&format!("cannot write {}", f.display()), e))?;
+    publish_then_trust(
+        &http,
+        &token,
+        &cert,
+        &pins,
+        news_win::trust_in_machine_people,
+        |bytes| news_win::write_admin_private(&f, bytes),
+    )
+    .await?;
     let (sha256, sha1) = (hex(&leaf), hex(&cert.sha1));
+    let pem = pem(&cert.der);
     Ok(json!({
-        "family": pins.family, "sha256": sha256, "sha1": sha1,
+        "family": pins.family, "sha256": sha256, "sha1": sha1, "pem": pem,
+        "credentials_checked": checked,
         "text": format!("Board signing certificate {PUBLISHER}: SHA-256 {sha256}, thumbprint (SHA-1) {sha1}. \
-            Trusted in LocalMachine\\TrustedPeople and pinned in {}.", f.display()),
+            Uploaded to the {} environment, trusted in LocalMachine\\TrustedPeople and pinned in {}. \
+            Now uninstall the News signing setup app (K9).\n{pem}", github::ENVIRONMENT, f.display()),
     }))
 }
 
-/// Hand the PFX and its password to the `board-release` environment. Not built: `gh` can be
-/// rerouted by any process running as Karthik (its config under `%APPDATA%`, a `CurrentUser\Root`
-/// certificate), so the upload will go through the hardened HTTP client instead (bundled roots, no
-/// proxy, an in-memory device-flow token), specified in the follow-up to ADR 0019 §5. Until then
-/// trust-board stops here and the key, never written anywhere, is dropped (its buffers zeroed).
-fn upload_signing_key(_cert: &news_win::SigningCert) -> Result<(), NewsError> {
-    Err(NewsError::precondition(
-        "trust-board cannot upload the signing key yet: the upload through the hardened HTTP client \
-         is the follow-up to ADR 0019 §5. Nothing was changed: no certificate was trusted, no pin \
-         was written, and the key was discarded.",
-    ))
+/// Steps 5–7: upload, then import, then pin. Any failure stops there; a failed upload calls neither
+/// `import` nor `pin`, so nothing changes on this machine and the key, never written, is dropped.
+async fn publish_then_trust<H: Http>(
+    h: &H,
+    token: &str,
+    cert: &news_win::SigningCert,
+    pins: &BoardTrust,
+    import: impl FnOnce(&[u8]) -> io::Result<()>,
+    pin: impl FnOnce(&[u8]) -> io::Result<()>,
+) -> Result<(), NewsError> {
+    let leaf = hex(&Sha256::digest(&cert.der));
+    github::upload(h, token, &cert.pfx, &cert.password, &leaf)
+        .await
+        .map_err(|e| {
+            e.with_hint(
+                "nothing was changed on this laptop: no certificate was trusted, no pin was \
+                 written, and the key was discarded",
+            )
+        })?;
+    import(&cert.der).map_err(|e| {
+        NewsError::internal(format!(
+            "cannot add the certificate to LocalMachine\\TrustedPeople: {e}"
+        ))
+    })?;
+    pin(pins.to_json().as_bytes())
+        .map_err(|e| NewsError::internal(format!("cannot write {TRUST_FILE}: {e}")))
+}
+
+/// Every GitHub credential `trust-board` can find on this laptop (K5): `GH_TOKEN`, `GITHUB_TOKEN`
+/// and `GH_ENTERPRISE_TOKEN` in this process and in `HKCU\Environment`, tokens in `gh`'s
+/// `hosts.yml`, and the Credential Manager entries of `gh` and Git Credential Manager for github.com.
+fn laptop_credentials() -> Vec<Zeroizing<String>> {
+    let mut found: Vec<Zeroizing<String>> = Vec::new();
+    for name in github::TOKEN_VARIABLES {
+        found.extend(std::env::var(name).ok().map(Zeroizing::new));
+        found.extend(news_win::user_env(name));
+    }
+    // Every place `gh` may keep its configuration, not only the one it would pick.
+    let mut dirs: Vec<PathBuf> = Vec::new();
+    dirs.extend(std::env::var_os("GH_CONFIG_DIR").map(PathBuf::from));
+    dirs.extend(std::env::var_os("XDG_CONFIG_HOME").map(|d| PathBuf::from(d).join("gh")));
+    dirs.extend(std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("GitHub CLI")));
+    for d in dirs {
+        if let Ok(text) = std::fs::read_to_string(d.join("hosts.yml")) {
+            found.extend(github::hosts_yml_tokens(&Zeroizing::new(text)));
+        }
+    }
+    found.extend(
+        news_win::cred_secrets(github::is_github_target)
+            .iter()
+            .filter_map(|b| github::blob_text(b)),
+    );
+    found.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    found.dedup_by(|a, b| a.as_str() == b.as_str());
+    found
+}
+
+/// The certificate as PEM, 64 base64 characters a line.
+fn pem(der: &[u8]) -> String {
+    use base64::Engine as _;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(der);
+    let lines: Vec<&str> = b64
+        .as_bytes()
+        .chunks(64)
+        .map(|c| std::str::from_utf8(c).unwrap_or(""))
+        .collect();
+    format!(
+        "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+        lines.join("\n")
+    )
 }
 
 #[cfg(test)]
@@ -861,9 +940,114 @@ mod tests {
         );
     }
 
+    fn block<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
     #[cfg(not(windows))]
     #[test]
     fn trust_board_refuses_off_windows() {
-        assert!(trust_board(false).is_err());
+        assert!(block(trust_board(false, github::tests::CLIENT_ID)).is_err());
+    }
+
+    fn test_cert() -> news_win::SigningCert {
+        news_win::SigningCert {
+            der: b"test certificate".to_vec(),
+            sha1: [7; 20],
+            pfx: Zeroizing::new(b"test pfx".to_vec()),
+            password: Zeroizing::new("test-password".to_owned()),
+        }
+    }
+
+    #[test]
+    fn a_failed_upload_leaves_no_import_and_no_pin() {
+        use github::tests::{APP_TOKEN, api, github_ok};
+        use github::{ENVIRONMENT, Method, OWNER, PASSWORD_SECRET, PIN_VARIABLE, REPO};
+        let env = format!("/repos/{OWNER}/{REPO}/environments/{ENVIRONMENT}");
+        let pins = next_pins(None, [1; 32], false).unwrap();
+        for (method, path) in [
+            (Method::Get, format!("{env}/secrets/public-key")),
+            (Method::Put, format!("{env}/secrets/{PASSWORD_SECRET}")),
+            (Method::Patch, format!("{env}/variables/{PIN_VARIABLE}")),
+        ] {
+            let m = github_ok();
+            m.set(
+                method,
+                &api(&path),
+                500,
+                serde_json::json!({"message": "down"}),
+            );
+            let touched = std::cell::Cell::new(0);
+            let r = block(publish_then_trust(
+                &m,
+                APP_TOKEN,
+                &test_cert(),
+                &pins,
+                |_| {
+                    touched.set(touched.get() + 1);
+                    Ok(())
+                },
+                |_| {
+                    touched.set(touched.get() + 1);
+                    Ok(())
+                },
+            ));
+            let e = r.unwrap_err();
+            assert!(e.hint.unwrap().contains("nothing was changed"), "{path}");
+            assert_eq!(touched.get(), 0, "{path}: the laptop was changed");
+        }
+        // After a good upload: import, then the pin, with the certificate and the pins.
+        let order = std::cell::RefCell::new(Vec::new());
+        block(publish_then_trust(
+            &github_ok(),
+            APP_TOKEN,
+            &test_cert(),
+            &pins,
+            |der| {
+                order
+                    .borrow_mut()
+                    .push(String::from_utf8(der.to_vec()).unwrap());
+                Ok(())
+            },
+            |bytes| {
+                order
+                    .borrow_mut()
+                    .push(String::from_utf8(bytes.to_vec()).unwrap());
+                Ok(())
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            *order.borrow(),
+            ["test certificate".to_owned(), pins.to_json()]
+        );
+        // A failed import writes no pin.
+        let pinned = std::cell::Cell::new(false);
+        assert!(
+            block(publish_then_trust(
+                &github_ok(),
+                APP_TOKEN,
+                &test_cert(),
+                &pins,
+                |_| Err(io::Error::other("store refused")),
+                |_| {
+                    pinned.set(true);
+                    Ok(())
+                },
+            ))
+            .is_err()
+        );
+        assert!(!pinned.get());
+    }
+
+    #[test]
+    fn the_certificate_prints_as_pem() {
+        let p = pem(&[0u8; 100]);
+        assert!(p.starts_with("-----BEGIN CERTIFICATE-----\nAAAA"));
+        assert!(p.ends_with("\n-----END CERTIFICATE-----\n"));
+        assert!(p.lines().all(|l| l.len() <= 64));
     }
 }
