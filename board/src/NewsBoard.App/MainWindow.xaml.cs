@@ -119,6 +119,8 @@ public sealed partial class MainWindow : Window
     {
         if (_current == screen)
         {
+            // Choosing the open upkeep screen from "More" again: keep the indicator on "More".
+            Nav.SelectedItem = NavItem(screen);
             return;
         }
 
@@ -169,7 +171,7 @@ public sealed partial class MainWindow : Window
             ContentFrame.Navigate(typeof(PlaceholderPage), Screens.Of(screen).Title, new SuppressNavigationTransitionInfo());
         }
 
-        Nav.SelectedItem = _items[screen];
+        Nav.SelectedItem = NavItem(screen);
         Shell.Guard.Disarm();
     }
 
@@ -200,7 +202,6 @@ public sealed partial class MainWindow : Window
 
         // Left: the upkeep group at the pane's foot. Top: under "More", after the daily screens, so Top's own overflow
         // never hides a daily screen. The selection is put back once the items have moved.
-        var selected = Nav.SelectedItem;
         Nav.PaneDisplayMode = mode;
         Nav.FooterMenuItems.Clear();
         _more.MenuItems.Clear();
@@ -215,8 +216,16 @@ public sealed partial class MainWindow : Window
             Nav.MenuItems.Add(_more);
         }
 
-        Nav.SelectedItem = selected;
+        if (_current is { } current)
+        {
+            Nav.SelectedItem = NavItem(current);
+        }
     }
+
+    // The item that shows the current-screen indicator: in Top mode an upkeep screen's is "More" (WinUI does not mark a
+    // collapsed parent in Top mode); selecting "More" in code navigates nowhere (OnNavSelectionChanged needs a Screen tag).
+    private NavigationViewItem NavItem(Screen screen) =>
+        Nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Top && Screens.Of(screen).Upkeep ? _more : _items[screen];
 
     // design/board.md keyboard map: Ctrl+1 to Ctrl+6 for the daily screens, Ctrl+, for Settings, Ctrl+K the palette.
     private void AddShortcuts()
