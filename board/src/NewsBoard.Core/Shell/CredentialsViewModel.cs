@@ -167,8 +167,8 @@ public sealed partial class CredentialsViewModel : ObservableObject
                 {
                     var set = item.GetProperty("set").GetBoolean();
                     reported &= item.TryGetProperty("last_used_at", out _);
-                    var (used, accepted, error) = Usage(item, set);
-                    rows.Add(Row(name, Text(item, "label") ?? name, Text(item, "used_by") ?? "", set, Text(item, "changed_at"), used, accepted, error));
+                    var (used, accepted, refusal) = Usage(item, set);
+                    rows.Add(Row(name, Text(item, "label") ?? name, Text(item, "used_by") ?? "", set, Text(item, "changed_at"), used, accepted, refusal));
                 }
             }
 
