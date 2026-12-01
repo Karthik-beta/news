@@ -176,7 +176,7 @@ public sealed class SettingsTests
         vm.Settings[0].ValueText = "50";
         await vm.SaveAsync();
 
-        Assert.Contains(""base_version":8", service.Sent.Last(s => s.Command == "standing.set").Args, StringComparison.Ordinal);
+        Assert.Contains("\"base_version\":8", service.Sent.Last(s => s.Command == "standing.set").Args, StringComparison.Ordinal);
         Assert.Equal("", vm.Refusal);
     }
 
