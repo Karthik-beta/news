@@ -186,7 +186,7 @@ async fn connect(
         match news_store::connect(&opts.db, 16).await {
             Ok(p) => break p,
             Err(e) => {
-                bureau.set_reason(Some(e.message.clone()));
+                bureau.set_reason(Some(news_win::redact_urls(&e.message)));
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
         }
@@ -234,7 +234,7 @@ async fn connect(
         emit,
     );
     if let Err(e) = rota.tick().await {
-        say("warn", &format!("first Rota tick failed: {e}"));
+        say("warn", &format!("first Rota tick failed: {}", redacted(&e)));
     }
     let (stop_worker, mut rx) = watch::channel(false);
     let mut wo = WorkOptions::new(
