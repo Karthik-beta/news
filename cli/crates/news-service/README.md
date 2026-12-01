@@ -36,6 +36,16 @@ If the first start fails with error 1069 or 1326 and passwordless sign-in is on,
 
 `news service run` is the SCM entry point; from a terminal it falls back to console mode (`--console` forces it), Ctrl-C stops it.
 
+## Updating from CI (no local build)
+
+CI builds the release `news.exe` on Windows after every green push to `main` (`.github/workflows/release-exe.yml`) and signs a build-provenance attestation for it. To update without compiling on this laptop, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/update-bureau.ps1
+```
+
+It downloads the latest build, refuses it unless the recorded SHA-256 matches and `gh attestation verify` proves it came from that workflow on `main` at the run's own commit (GitHub-hosted runner), then stages it through the installed `news.exe` (one UAC prompt) and checks the staged copy's hash. Press Update in Board (Settings, Service) to swap it in and restart, then restart Board. The downloaded file is never run elevated. `-VerifyOnly` downloads and checks without staging.
+
 ## Updates (`news service stage`, then `service.update` from Board)
 
 `news service stage <path>` (elevated) copies the new build to `%ProgramFiles%\News\news.exe.new`, sets the same access list on it, and writes its SHA-256 to `news.exe.new.sha256` beside it; the service downloads nothing. From Board, `service.update` refuses unless the service runs the installed binary and the staged file matches its recorded hash; it then stops new `ai` and `publish` claims, waits until no AI call or publish is in flight, checks the hash again, renames `news.exe` to `news.exe.old` and the staged file into place, deletes the hash file, and exits with code 75, which the SCM's failure actions turn into a start of the new build. A run keeps its steps in PostgreSQL, so Chief's recovery continues it at the next unfinished step. Board compares `service.ping`'s `build` with its own and asks for a restart before it sends another H-tier command.
