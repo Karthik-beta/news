@@ -23,7 +23,7 @@
     <StackPanel Margin="24,24,24,24" MaxWidth="{StaticResource NewsLayoutContainer}" HorizontalAlignment="Stretch" Spacing="4">
       <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Usage" />
       <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ZoneLine, Mode=OneWay}" />
-      <TextBlock IsTextSelectable="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" />
+      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" />
 
       <!-- Three figures for the window. -->
       <StackPanel Margin="0,16,0,0" Orientation="Horizontal" Spacing="40">
