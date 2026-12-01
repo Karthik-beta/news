@@ -34,6 +34,9 @@
     <None Include="..\..\..\contracts\hotline\fixtures\form.submit.json" Link="hotline\form.submit.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\eval.items.json" Link="hotline\eval.items.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\eval.label.json" Link="hotline\eval.label.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Settings screen's commands: Standing (the recorded reply is the one with data) and the service log. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\standing.get.json" Link="hotline\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\recorded\standing.get.json" Link="hotline\recorded\standing.get.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Home versions and Docker screens' commands. -->
     <None Include="..\..\..\contracts\hotline\fixtures\docker.status.json" Link="hotline\docker.status.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\docker.start.json" Link="hotline\docker.start.json" CopyToOutputDirectory="PreserveNewest" />

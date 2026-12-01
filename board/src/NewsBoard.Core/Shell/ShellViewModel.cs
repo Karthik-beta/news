@@ -25,6 +25,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Usage = new UsageViewModel(hotline);
         StartRun = new StartRunViewModel(hotline, time, Guard, () => Zone);
         Labelling = new LabellingViewModel(hotline, Guard);
+        Settings = new SettingsViewModel(hotline, time, Guard, () => Zone);
         HomeVersions = new HomeVersionsViewModel(hotline, Guard);
         Docker = new DockerViewModel(hotline, time, Guard, () => Zone);
         StatusWords = "Connecting";
@@ -54,6 +55,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Labelling screen's view model.</summary>
     public LabellingViewModel Labelling { get; }
+
+    /// <summary>The Settings screen's view model.</summary>
+    public SettingsViewModel Settings { get; }
 
     /// <summary>The Home versions screen's view model.</summary>
     public HomeVersionsViewModel HomeVersions { get; }
