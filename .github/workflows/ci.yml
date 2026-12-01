@@ -25,6 +25,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which parts of the repo a PR touches; a push to main runs everything. A skipped job counts as passed for a
+  # required check, so the skipped ones never block a merge. Docs are docs/ and Markdown files at the root.
+  #   rust: anything but docs and workers/ (news-fixer's fixture test renders through the site, so site/ counts)
+  #   rust_native: anything but docs, site/ and workers/ (Windows and PostgreSQL jobs, cargo deny)
+  #   web: anything but docs and cli/ (site and Workers jobs)
+  changes:
+    name: Changed areas
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.areas.outputs.rust }}
+      rust_native: ${{ steps.areas.outputs.rust_native }}
+      web: ${{ steps.areas.outputs.web }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: areas
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            { echo rust=true; echo rust_native=true; echo web=true; } >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$BASE...$HEAD")
+          echo "$files"
+          # true when some changed file is outside the pattern
+          any() { if echo "$files" | grep -Evq "$1"; then echo true; else echo false; fi; }
+          docs='^docs/|^[^/]+\.md$'
+          {
+            echo "rust=$(any "$docs|^workers/")"
+            echo "rust_native=$(any "$docs|^workers/|^site/")"
+            echo "web=$(any "$docs|^cli/")"
+          } | tee -a "$GITHUB_OUTPUT"
+
   js:
     name: JS (lint, typecheck, unit tests)
     runs-on: ubuntu-latest
@@ -43,11 +81,17 @@ jobs:
       # The setup and test scripts in scripts/ (not a workspace, so `bun run test` does not reach them).
       - run: bun test scripts/tests
 
-  site-smoke:
-    name: Site smoke (Chromium, 360/1440, light/dark)
+  # Four parallel shards (one job took ~10 min); the required check is the `site-smoke` job below.
+  site-smoke-shard:
+    name: Site smoke shard ${{ matrix.shard }}/4
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: js
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,23 +104,39 @@ jobs:
       - run: bun run test:integration
         working-directory: site
       # Smoke subset only (Chromium, 360/1440, light/dark), against the dist/ built above.
-      - run: bun run test:e2e
+      - run: bun run test:e2e -- --shard=${{ matrix.shard }}/4 --workers=4
         working-directory: site
         env:
           E2E_SKIP_BUILD: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: site-smoke-report
+          name: site-smoke-report-${{ matrix.shard }}
           path: |
             site/playwright-report/
             site/test-results/
           retention-days: 7
 
+  # The required check's name; it passes only when every shard passed.
+  site-smoke:
+    name: Site smoke (Chromium, 360/1440, light/dark)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [changes, site-smoke-shard]
+    if: always()
+    steps:
+      # Also fails when the changes job failed, which would otherwise skip (and so pass) the gated checks.
+      - run: test "$CHANGES" = success && { test "$SHARDS" = success || test "$SHARDS" = skipped; }
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SHARDS: ${{ needs.site-smoke-shard.result }}
+
   # The image must match the locked @playwright/test exactly (site/TESTING.md, "Screenshots"), so its tag is read
   # from bun.lock (as in nightly.yml), not pinned by digest.
   playwright-version:
     name: Playwright version
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -97,6 +157,7 @@ jobs:
     name: Site screenshots (smoke, Playwright image)
     runs-on: ubuntu-latest
     needs: playwright-version
+    if: needs.playwright-version.result == 'success'
     timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
@@ -126,6 +187,8 @@ jobs:
 
   workers-integration:
     name: Workers integration (DynamoDB Local)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -158,6 +221,8 @@ jobs:
 
   workers-e2e:
     name: Workers E2E (Wrangler harness)
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -170,6 +235,8 @@ jobs:
 
   rust:
     name: Rust (fmt, clippy, tests)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -198,6 +265,8 @@ jobs:
   # Ghost's Low-integrity spawn, Credential Manager. On Linux these crates compile to stubs. Not required yet.
   rust-windows:
     name: Rust Windows (pipe, jobs, Low integrity)
+    needs: changes
+    if: needs.changes.outputs.rust_native == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -217,6 +286,8 @@ jobs:
 
   rust-postgres:
     name: Rust PostgreSQL (pgvector)
+    needs: changes
+    if: needs.changes.outputs.rust_native == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -262,6 +333,8 @@ jobs:
 
   cargo-deny:
     name: Dependencies (cargo deny)
+    needs: changes
+    if: needs.changes.outputs.rust_native == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
