@@ -20,6 +20,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _time = time;
         Guard = new HTierGuard(time);
         Desk = new DeskViewModel();
+        Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
         Usage = new UsageViewModel(hotline);
         StartRun = new StartRunViewModel(hotline, time, Guard, () => Zone);
@@ -33,6 +34,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Desk screen's view model.</summary>
     public DeskViewModel Desk { get; }
+
+    /// <summary>The Hotline every screen's view model reads through.</summary>
+    public IHotline Hotline => _hotline;
+
+    /// <summary>The Credentials screen's view model.</summary>
+    public CredentialsViewModel Credentials { get; }
 
     /// <summary>The Sources screen's view model.</summary>
     public SourcesViewModel Sources { get; }
