@@ -20,6 +20,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <!-- AOT: without this, x:Bind ItemsSource = ObservableCollection<string> fails with E_INVALIDARG (no CCW vtable). -->
+    <CsWinRTAotOptimizerEnabled>true</CsWinRTAotOptimizerEnabled>
   </PropertyGroup>
   <ItemGroup>
     <Content Include="Assets\*.png" />
