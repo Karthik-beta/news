@@ -415,18 +415,18 @@ async fn a_failed_run_is_superseded_only_by_a_later_success_of_the_same_preset()
     let now = t("2026-11-12T13:40:00Z");
     let at = |h: i64| t("2026-11-12T00:00:00Z") + chrono::Duration::hours(h);
     // edition failed at 01:00, then succeeded at 02:00: superseded.
-    insert_run(&f, "r_ed1", "edition", "failed", at(0), Some(at(1))).await;
-    insert_run(&f, "r_ed2", "edition", "succeeded", at(1), Some(at(2))).await;
+    insert_run(&f, "r_ed01", "edition", "failed", at(0), Some(at(1))).await;
+    insert_run(&f, "r_ed02", "edition", "succeeded", at(1), Some(at(2))).await;
     // rollcall failed twice and never succeeded: both stay open (a later failure does not supersede).
-    insert_run(&f, "r_rc1", "rollcall", "failed", at(2), Some(at(3))).await;
-    insert_run(&f, "r_rc2", "rollcall", "failed", at(4), Some(at(5))).await;
+    insert_run(&f, "r_rc01", "rollcall", "failed", at(2), Some(at(3))).await;
+    insert_run(&f, "r_rc02", "rollcall", "failed", at(4), Some(at(5))).await;
     // frontpage failed at 06:00; edition succeeded at 07:00, a different preset: still open.
-    insert_run(&f, "r_fp1", "frontpage", "failed", at(5), Some(at(6))).await;
-    insert_run(&f, "r_ed3", "edition", "succeeded", at(6), Some(at(7))).await;
+    insert_run(&f, "r_fp01", "frontpage", "failed", at(5), Some(at(6))).await;
+    insert_run(&f, "r_ed03", "edition", "succeeded", at(6), Some(at(7))).await;
     // salvage skipped at 08:00, then succeeded twice: the newest later success is reported.
-    insert_run(&f, "r_sv1", "salvage", "skipped", at(7), Some(at(8))).await;
-    insert_run(&f, "r_sv2", "salvage", "succeeded", at(8), Some(at(9))).await;
-    insert_run(&f, "r_sv3", "salvage", "succeeded", at(9), Some(at(10))).await;
+    insert_run(&f, "r_sv01", "salvage", "skipped", at(7), Some(at(8))).await;
+    insert_run(&f, "r_sv02", "salvage", "succeeded", at(8), Some(at(9))).await;
+    insert_run(&f, "r_sv03", "salvage", "succeeded", at(9), Some(at(10))).await;
 
     let board = news_chief::board::status(&f.pool, ServiceState::Up, None, None, now)
         .await
@@ -444,14 +444,14 @@ async fn a_failed_run_is_superseded_only_by_a_later_success_of_the_same_preset()
             .clone()
     };
     assert_eq!(
-        superseded_by("r_ed1"),
-        json!({"run": "r_ed2", "finished_at": at(2)})
+        superseded_by("r_ed01"),
+        json!({"run": "r_ed02", "finished_at": at(2)})
     );
-    assert_eq!(superseded_by("r_rc1"), Value::Null);
-    assert_eq!(superseded_by("r_rc2"), Value::Null);
-    assert_eq!(superseded_by("r_fp1"), Value::Null);
+    assert_eq!(superseded_by("r_rc01"), Value::Null);
+    assert_eq!(superseded_by("r_rc02"), Value::Null);
+    assert_eq!(superseded_by("r_fp01"), Value::Null);
     assert_eq!(
-        superseded_by("r_sv1"),
-        json!({"run": "r_sv3", "finished_at": at(10)})
+        superseded_by("r_sv01"),
+        json!({"run": "r_sv03", "finished_at": at(10)})
     );
 }
