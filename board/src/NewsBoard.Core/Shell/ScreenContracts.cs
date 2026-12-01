@@ -67,7 +67,15 @@ public sealed record UsageData(
     long? ReserveDailyTokens,
     IReadOnlyList<UsageDay> Items,
     UsageTotals Totals,
-    IReadOnlyList<UsagePreset> ByPreset);
+    IReadOnlyList<UsagePreset> ByPreset,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsageModel>? ByModel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<UsageStep>? ByStep = null);
+
+/// <summary>One model's figures over the window (added within protocol v1; absent from older services).</summary>
+public sealed record UsageModel(string Model, long Calls, long TokensIn, long TokensOut, long CacheRead, long TokensCounted, double EstCostUsd);
+
+/// <summary>One AI step's figures over the window (added within protocol v1; absent from older services).</summary>
+public sealed record UsageStep(string Step, long Calls, long TokensIn, long TokensOut, long CacheRead, long TokensCounted, double EstCostUsd);
 
 /// <summary><c>usage.history</c> input.</summary>
 public sealed record UsageArgs(int Days);
