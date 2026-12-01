@@ -63,7 +63,7 @@ public sealed class HotlineTests
             Assert.True(reply.Ok);
             var data = reply.Data.Deserialize(HotlineJson.Default.PingData);
             Assert.NotNull(data);
-            Assert.DoesNotContain(null, new string?[] { data.Service, data.State, data.Version, data.Build, data.StartedAt, data.TimeZone, data.Text });
+            Assert.All(new string?[] { data.Service, data.State, data.Version, data.Build, data.StartedAt, data.TimeZone, data.Text }, v => Assert.NotNull(v));
 
             // Written back, PingData must give the contract's data exactly: a field renamed, added or dropped fails.
             using var back = JsonDocument.Parse(JsonSerializer.SerializeToUtf8Bytes(data, HotlineJson.Default.PingData));
