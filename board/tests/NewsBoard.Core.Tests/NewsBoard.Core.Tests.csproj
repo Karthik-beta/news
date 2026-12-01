@@ -34,6 +34,11 @@
     <None Include="..\..\..\contracts\hotline\fixtures\form.submit.json" Link="hotline\form.submit.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\eval.items.json" Link="hotline\eval.items.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\eval.label.json" Link="hotline\eval.label.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Home versions and Docker screens' commands. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\docker.status.json" Link="hotline\docker.status.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\docker.start.json" Link="hotline\docker.start.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\docker.stop.json" Link="hotline\docker.stop.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\home.rollback.json" Link="hotline\home.rollback.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <!-- The replies the Runs screen reads. -->
