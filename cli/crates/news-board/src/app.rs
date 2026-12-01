@@ -25,10 +25,10 @@ pub fn own_build() -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Conn {
     Connecting,
-    /// The reason, and what the Service Control Manager says (stopped, last error), when known.
+    /// Why the Hotline did not connect, and what the Service Control Manager says about the service.
     Offline {
         reason: String,
-        scm: Option<String>,
+        scm: Scm,
     },
     Online {
         /// False after an update: Board must be restarted before it sends another H-tier command.
@@ -37,10 +37,177 @@ pub enum Conn {
     },
 }
 
+/// What the Service Control Manager says about the Bureau service while Board cannot reach it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Scm {
+    /// Windows could not be asked.
+    Unknown,
+    NotInstalled,
+    Running,
+    /// `stopped`, `startpending`, `paused`…, with the last stop's error explained when it was not clean.
+    NotRunning {
+        state: String,
+        last_error: Option<String>,
+    },
+}
+
+/// The line above every screen while Board cannot act. Each state says one thing: Start is offered
+/// only when the service is stopped, never while Windows reports it running.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Banner {
+    Connecting,
+    OtherBuild,
+    NotInstalled,
+    /// Stopped: Board offers Start.
+    Stopped {
+        last_error: Option<String>,
+    },
+    /// Starting, stopping, pausing or paused: Board waits.
+    Changing {
+        state: String,
+    },
+    /// Running (or Windows could not be asked) but the Hotline did not connect: the reason, no Start.
+    Unreachable {
+        reason: String,
+        running: bool,
+    },
+}
+
+impl Banner {
+    pub fn of(conn: &Conn) -> Option<Self> {
+        Some(match conn {
+            Conn::Online { build_ok: true, .. } => return None,
+            Conn::Online { .. } => Self::OtherBuild,
+            Conn::Connecting => Self::Connecting,
+            Conn::Offline { reason, scm } => match scm {
+                Scm::NotInstalled => Self::NotInstalled,
+                Scm::NotRunning { state, last_error } if state == "stopped" => Self::Stopped {
+                    last_error: last_error.clone(),
+                },
+                Scm::NotRunning { state, .. } => Self::Changing {
+                    state: state_words(state).to_owned(),
+                },
+                Scm::Running | Scm::Unknown => Self::Unreachable {
+                    reason: reason.clone(),
+                    running: *scm == Scm::Running,
+                },
+            },
+        })
+    }
+
+    /// The heading and the lines under it; Copy puts all of them on the clipboard.
+    pub fn lines(&self) -> (String, Vec<String>) {
+        let (head, lines): (&str, Vec<String>) = match self {
+            Self::Connecting => ("Connecting to the Bureau service…", vec![]),
+            Self::OtherBuild => (
+                "Board and the service are different builds",
+                vec!["Restart Board before you act.".to_owned()],
+            ),
+            Self::NotInstalled => (
+                "The Bureau service is not installed",
+                vec!["Run news service install in an administrator terminal.".to_owned()],
+            ),
+            Self::Stopped { last_error } => (
+                "The Bureau service is stopped",
+                last_error
+                    .iter()
+                    .map(|e| format!("Last error: {e}"))
+                    .collect(),
+            ),
+            Self::Changing { state } => (
+                "The Bureau service is not up yet",
+                vec![format!(
+                    "Windows reports it as {state}. Board connects when it is up."
+                )],
+            ),
+            Self::Unreachable { reason, running } => (
+                "Board cannot reach the Bureau service",
+                vec![
+                    if *running {
+                        "Windows reports the service as running, but the connection failed."
+                    } else {
+                        "Board could not ask Windows whether the service is running."
+                    }
+                    .to_owned(),
+                    reason.clone(),
+                    "Board tries again every 2 seconds.".to_owned(),
+                ],
+            ),
+        };
+        (head.to_owned(), lines)
+    }
+
+    /// Only a stopped service can be started from here.
+    pub fn offers_start(&self) -> bool {
+        matches!(self, Self::Stopped { .. })
+    }
+}
+
+/// A Service Control Manager state in words.
+fn state_words(state: &str) -> &str {
+    match state {
+        "startpending" => "starting",
+        "stoppending" => "stopping",
+        "pausepending" => "pausing",
+        "continuepending" => "resuming",
+        other => other,
+    }
+}
+
+/// The compact status at the right of the top bar: `Service up · Docker healthy`.
+pub fn status_line(conn: &Conn, docker: &Value) -> String {
+    let service = match conn {
+        Conn::Connecting => return "Connecting".to_owned(),
+        Conn::Online { build_ok, ping } => {
+            let state = ping["state"].as_str().unwrap_or("up");
+            if *build_ok {
+                format!("Service {state}")
+            } else {
+                format!("Service {state}, other build")
+            }
+        }
+        Conn::Offline { scm, .. } => {
+            return match scm {
+                Scm::Running => "Service unreachable",
+                Scm::NotInstalled => "Service not installed",
+                Scm::NotRunning { state, .. } if state == "stopped" => "Service stopped",
+                Scm::NotRunning { .. } => "Service not up",
+                Scm::Unknown => "Service offline",
+            }
+            .to_owned();
+        }
+    };
+    if docker.is_null() {
+        return service;
+    }
+    if docker["engine"]["reachable"] == false {
+        return format!("{service} · Docker unreachable");
+    }
+    let all = docker["containers"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let unwell = all
+        .iter()
+        .filter(|c| {
+            c["state"] != "running"
+                || !matches!(c["health"].as_str(), Some("healthy" | "none") | None)
+        })
+        .count();
+    if unwell == 0 {
+        format!("{service} · Docker healthy")
+    } else {
+        format!("{service} · Docker: {unwell} of {} not healthy", all.len())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Feedback {
     pub ok: bool,
     pub text: String,
+    /// What it is about (`run:r_51d2`, `start`), so the Runs screen shows it next to that; `None`
+    /// shows it only in the bottom bar.
+    pub about: Option<String>,
 }
 
 /// A destructive click waiting for its second click.
@@ -135,6 +302,8 @@ pub struct Board {
     pub docker: Value,
     pub detail: Option<Value>,
     pub selected_run: Option<String>,
+    /// The right pane of Runs shows "Start a run" (and no run is selected).
+    pub start_open: bool,
     pub feedback: Option<Feedback>,
     pub confirm: Option<Confirm>,
     pub offer: Option<Offer>,
@@ -170,6 +339,7 @@ impl Board {
             docker: Value::Null,
             detail: None,
             selected_run: None,
+            start_open: false,
             feedback: None,
             confirm: None,
             offer: None,
@@ -218,9 +388,9 @@ impl Board {
             if due || now.duration_since(self.last_status) > Duration::from_secs(15) {
                 self.refresh_status();
             }
-            if self.screen == Screen::Docker
-                && now.duration_since(self.last_docker) > Duration::from_secs(8)
-            {
+            // The top bar's Docker status needs a reading on every screen; the Docker screen a fresh one.
+            let every = if self.screen == Screen::Docker { 8 } else { 60 };
+            if now.duration_since(self.last_docker) > Duration::from_secs(every) {
                 self.refresh_docker();
             }
         }
@@ -274,19 +444,19 @@ impl Board {
                 let first = !self.online();
                 self.conn = Conn::Online { build_ok, ping };
                 if !build_ok {
-                    self.feedback = Some(Feedback {
-                        ok: false,
-                        text: "Board and the service are different builds. Restart Board before \
-                               sending anything."
-                            .to_owned(),
-                    });
+                    self.say(
+                        false,
+                        "Board and the service are different builds. Restart Board before sending \
+                         anything.",
+                        None,
+                    );
                 }
                 if first {
                     self.refresh_all();
                 }
             }
             Msg::Link(LinkState::Offline(reason)) => {
-                let scm = scm_note();
+                let scm = scm_state();
                 self.conn = Conn::Offline { reason, scm };
                 self.in_flight = 0;
                 self.status_out = false;
@@ -311,8 +481,9 @@ impl Board {
     }
 
     fn reply(&mut self, tag: &str, cmd: &str, result: Result<Value, ErrorInfo>) {
-        if let Some(c) = tag.strip_prefix("act:") {
-            return self.acted(c, cmd, result);
+        if let Some(about) = tag.strip_prefix("act:") {
+            let about = (!about.is_empty()).then(|| about.to_owned());
+            return self.acted(about, cmd, result);
         }
         if tag == "status" {
             self.status_out = false;
@@ -350,12 +521,13 @@ impl Board {
         }
     }
 
-    fn acted(&mut self, _action: &str, cmd: &str, result: Result<Value, ErrorInfo>) {
+    fn acted(&mut self, about: Option<String>, cmd: &str, result: Result<Value, ErrorInfo>) {
         match result {
             Ok(d) => {
                 self.feedback = Some(Feedback {
                     ok: true,
                     text: d["text"].as_str().unwrap_or("Done.").to_owned(),
+                    about,
                 });
                 self.offer = None;
                 self.confirm = None;
@@ -402,9 +574,18 @@ impl Board {
                 self.feedback = Some(Feedback {
                     ok: false,
                     text: e.shown().to_owned(),
+                    about,
                 });
             }
         }
+    }
+
+    fn say(&mut self, ok: bool, text: impl Into<String>, about: Option<&str>) {
+        self.feedback = Some(Feedback {
+            ok,
+            text: text.into(),
+            about: about.map(str::to_owned),
+        });
     }
 
     // ---- Opening ---------------------------------------------------------------------------------
@@ -420,6 +601,10 @@ impl Board {
     }
 
     pub fn select_run(&mut self, short_id: &str) {
+        if self.selected_run.as_deref() == Some(short_id) && !self.start_open {
+            return;
+        }
+        self.start_open = false;
         self.selected_run = Some(short_id.to_owned());
         self.detail = None;
         if self.online() {
@@ -437,28 +622,34 @@ impl Board {
         }
     }
 
-    pub fn close_detail(&mut self) {
+    /// Show "Start a run" in the right pane, with `preset` chosen when given.
+    pub fn open_start(&mut self, preset: Option<&str>) {
+        self.start_open = true;
         self.selected_run = None;
         self.detail = None;
+        if let Some(p) = preset
+            && p != self.forms.preset
+        {
+            p.clone_into(&mut self.forms.preset);
+            self.forms.args.clear();
+        }
     }
 
     // ---- Actions (H tier: each is one click) -----------------------------------------------------
 
-    /// `false` when nothing was sent: Board is offline or is not the service's build.
-    fn send_h(&mut self, cmd: &str, args: Value) -> bool {
+    /// `false` when nothing was sent: Board is offline or is not the service's build. `about` is
+    /// where the answer is shown (see [`Feedback::about`]).
+    fn send_h(&mut self, cmd: &str, args: Value, about: Option<&str>) -> bool {
         if !self.can_act() {
-            self.feedback = Some(Feedback {
-                ok: false,
-                text: if self.online() {
-                    "Restart Board: it is not the same build as the service."
-                } else {
-                    "The service is offline."
-                }
-                .to_owned(),
-            });
+            let text = if self.online() {
+                "Restart Board: it is not the same build as the service."
+            } else {
+                "Nothing was sent: Board is not connected to the service."
+            };
+            self.say(false, text, about);
             return false;
         }
-        self.ask(&format!("act:{cmd}"), cmd, args);
+        self.ask(&format!("act:{}", about.unwrap_or_default()), cmd, args);
         true
     }
 
@@ -467,11 +658,16 @@ impl Board {
             return;
         };
         match logic::start_args(&decl, &self.forms.args) {
-            Err(e) => {
-                self.feedback = Some(Feedback { ok: false, text: e });
-            }
+            Err(e) => self.say(false, e, Some("start")),
             Ok(args) => self.start_with(preset, args, if_busy),
         }
+    }
+
+    /// The status board's suggestion ("Rollcall is due and not scheduled"): start it with the
+    /// arguments the service suggested, in the Start pane so its answer shows there.
+    pub fn start_suggested(&mut self, preset: &str, args: Value) {
+        self.open_start(Some(preset));
+        self.start_with(preset, args, None);
     }
 
     fn start_with(&mut self, preset: &str, args: Value, if_busy: Option<&str>) {
@@ -480,7 +676,7 @@ impl Board {
         if let Some(b) = if_busy {
             req["if_busy"] = json!(b);
         }
-        self.send_h("run.start", req);
+        self.send_h("run.start", req, Some("start"));
     }
 
     /// The offer's "Queue it".
@@ -496,24 +692,23 @@ impl Board {
             self.send_h(
                 "run.start_after_pause",
                 json!({"preset": o.preset, "args": o.args, "pause_run": o.blocking}),
+                Some("start"),
             );
         }
     }
 
     /// Answer an open gate (`gate` is the `gateOpen` Board shows): bound to its hash and round.
     pub fn answer_gate(&mut self, gate: &Value, decision: &str) {
-        let key = format!(
-            "{}.{}",
-            gate["short_id"].as_str().unwrap_or_default(),
-            gate["gate"].as_str().unwrap_or_default()
-        );
+        let run = gate["short_id"].as_str().unwrap_or_default();
+        let key = format!("{run}.{}", gate["gate"].as_str().unwrap_or_default());
+        let about = format!("run:{run}");
         let note = self.forms.gate_notes.get(&key).cloned().unwrap_or_default();
         match logic::gate_answer(gate, decision, &note) {
             Ok((cmd, args)) => {
                 self.forms.gate_notes.remove(&key);
-                self.send_h(&cmd, args);
+                self.send_h(&cmd, args, Some(&about));
             }
-            Err(e) => self.feedback = Some(Feedback { ok: false, text: e }),
+            Err(e) => self.say(false, e, Some(&about)),
         }
     }
 
@@ -540,19 +735,17 @@ impl Board {
     /// Send the answers as `form.submit`, bound to the round and the hash of the form as shown.
     pub fn submit_form(&mut self) {
         let Some(open) = self.open_form() else {
-            self.feedback = Some(Feedback {
-                ok: false,
-                text: "No form is waiting for you here.".to_owned(),
-            });
+            self.say(false, "No form is waiting for you here.", None);
             return;
         };
         self.sync_form(&open);
+        let about = format!("run:{}", open.run);
         let h = &self.forms.huddle;
         match logic::form_submit(&open, &h.picks, &h.search_console, &h.reading) {
             Ok(args) => {
-                self.send_h("form.submit", args);
+                self.send_h("form.submit", args, Some(&about));
             }
-            Err(e) => self.feedback = Some(Feedback { ok: false, text: e }),
+            Err(e) => self.say(false, e, Some(&about)),
         }
     }
 
@@ -595,7 +788,7 @@ impl Board {
             }
             LabelMode::Pairs => json!({"kind": "pair", "item": item, "same": verdict}),
         };
-        if self.send_h("eval.label", args)
+        if self.send_h("eval.label", args, None)
             && let Some(items) = self.labelling.data["items"].as_array_mut()
         {
             items.remove(0);
@@ -621,7 +814,7 @@ impl Board {
             });
             return;
         }
-        self.send_h(cmd, json!({"run": run}));
+        self.send_h(cmd, json!({"run": run}), Some(&format!("run:{run}")));
     }
 
     pub fn remove_from_lineup(&mut self, run: &str, confirmed: bool) {
@@ -633,13 +826,18 @@ impl Board {
             });
             return;
         }
-        self.send_h("lineup.cancel", json!({"run": run}));
+        self.send_h(
+            "lineup.cancel",
+            json!({"run": run}),
+            Some(&format!("run:{run}")),
+        );
     }
 
     /// The second click of a confirmation.
     pub fn confirmed(&mut self) {
         if let Some(c) = self.confirm.take() {
-            self.send_h(&c.cmd, c.args);
+            let about = c.args["run"].as_str().map(|r| format!("run:{r}"));
+            self.send_h(&c.cmd, c.args, about.as_deref());
         }
     }
 
@@ -649,15 +847,12 @@ impl Board {
         let changes = match logic::standing_changes(&items, &self.forms.edits) {
             Ok(c) => c,
             Err(e) => {
-                self.feedback = Some(Feedback { ok: false, text: e });
+                self.say(false, e, None);
                 return;
             }
         };
         if changes.is_empty() {
-            self.feedback = Some(Feedback {
-                ok: true,
-                text: "Nothing changed.".to_owned(),
-            });
+            self.say(true, "Nothing changed.", None);
             return;
         }
         let base = self.standing["version"].as_i64().unwrap_or(0);
@@ -666,7 +861,7 @@ impl Board {
         if !note.is_empty() {
             args["note"] = json!(note);
         }
-        self.send_h("standing.set", args);
+        self.send_h("standing.set", args, None);
     }
 
     pub fn show_history(&mut self, key: Option<String>) {
@@ -676,12 +871,12 @@ impl Board {
 
     pub fn docker_control(&mut self, name: &str, start: bool) {
         let cmd = if start { "docker.start" } else { "docker.stop" };
-        self.send_h(cmd, json!({"container": name}));
+        self.send_h(cmd, json!({"container": name}), None);
     }
 
     /// `service.update`: wait for a safe point, swap the binary, restart.
     pub fn update_service(&mut self) {
-        self.send_h("service.update", json!({}));
+        self.send_h("service.update", json!({}), None);
     }
 
     // ---- Secrets (Credential Manager, never the pipe) --------------------------------------------
@@ -692,54 +887,51 @@ impl Board {
         };
         let entry = self.forms.secrets.entry(secret.name).or_default();
         let r = secrets::save(self.store.as_ref(), secret, entry);
-        self.feedback = Some(match r {
-            Ok(text) => Feedback { ok: true, text },
-            Err(text) => Feedback { ok: false, text },
-        });
+        let (ok, text) = match r {
+            Ok(t) => (true, t),
+            Err(t) => (false, t),
+        };
+        self.say(ok, text, None);
     }
 
     pub fn remove_secret(&mut self, name: &str) {
         let Some(secret) = SECRETS.iter().find(|s| s.name == name) else {
             return;
         };
-        self.feedback = Some(match secrets::remove(self.store.as_ref(), secret) {
-            Ok(text) => Feedback { ok: true, text },
-            Err(text) => Feedback { ok: false, text },
-        });
+        let (ok, text) = match secrets::remove(self.store.as_ref(), secret) {
+            Ok(t) => (true, t),
+            Err(t) => (false, t),
+        };
+        self.say(ok, text, None);
     }
 
     // ---- The offline banner ----------------------------------------------------------------------
 
     /// "Start service": ask the Service Control Manager (not the Hotline: there is none yet).
     pub fn start_service(&mut self) {
-        self.feedback = Some(match news_win::scm::start(news_win::SERVICE_NAME) {
-            Ok(()) => Feedback {
-                ok: true,
-                text: "Starting the Bureau service.".to_owned(),
-            },
-            Err(e) => Feedback {
-                ok: false,
-                text: format!(
-                    "Could not start the service: {e}. Run `news service install` if it is not installed."
-                ),
-            },
-        });
+        match news_win::scm::start(news_win::SERVICE_NAME) {
+            Ok(()) => self.say(true, "Starting the Bureau service.", Some("banner")),
+            Err(e) => self.say(
+                false,
+                format!("Could not start the service: {e}."),
+                Some("banner"),
+            ),
+        }
     }
 }
 
 /// What the Service Control Manager says about the service, for the offline banner.
-fn scm_note() -> Option<String> {
+fn scm_state() -> Scm {
     match news_win::scm::status(news_win::SERVICE_NAME) {
-        Ok(None) => Some("The service is not installed. Run `news service install`.".to_owned()),
-        Ok(Some(s)) => Some(match s.exit_code {
-            Some(c) if !s.running => format!(
-                "The service is {}. Last error: {}",
-                s.state,
-                news_win::explain_service_exit(c, news_win::recorded_root().as_deref())
-            ),
-            _ => format!("The service is {}.", s.state),
-        }),
-        Err(_) => None,
+        Ok(None) => Scm::NotInstalled,
+        Ok(Some(s)) if s.running => Scm::Running,
+        Ok(Some(s)) => Scm::NotRunning {
+            last_error: s
+                .exit_code
+                .map(|c| news_win::explain_service_exit(c, news_win::recorded_root().as_deref())),
+            state: s.state,
+        },
+        Err(_) => Scm::Unknown,
     }
 }
 
@@ -1122,6 +1314,135 @@ mod tests {
         assert!(!b.can_act());
         b.run_control("run.pause", "r_1", true);
         assert!(!b.feedback.as_ref().unwrap().ok);
+    }
+
+    #[test]
+    fn the_banner_offers_start_only_for_a_stopped_service_and_never_while_it_runs() {
+        let offline = |scm: Scm| Conn::Offline {
+            reason: "The Hotline pipe is not open.".to_owned(),
+            scm,
+        };
+        let stopped = Banner::of(&offline(Scm::NotRunning {
+            state: "stopped".into(),
+            last_error: Some("log-on failure".into()),
+        }))
+        .unwrap();
+        assert!(stopped.offers_start());
+        assert!(
+            stopped
+                .lines()
+                .1
+                .iter()
+                .any(|l| l.contains("log-on failure"))
+        );
+        for scm in [
+            Scm::Running,
+            Scm::Unknown,
+            Scm::NotInstalled,
+            Scm::NotRunning {
+                state: "startpending".into(),
+                last_error: None,
+            },
+        ] {
+            let b = Banner::of(&offline(scm.clone())).unwrap();
+            assert!(!b.offers_start(), "{scm:?}");
+            let (head, lines) = b.lines();
+            let all = format!("{head} {}", lines.join(" "));
+            assert!(!all.contains("is stopped"), "{scm:?}: {all}");
+            if scm == Scm::Running {
+                assert!(all.contains("reports the service as running"));
+                assert!(
+                    all.contains("The Hotline pipe is not open."),
+                    "the reason is shown"
+                );
+            }
+        }
+        assert_eq!(
+            Banner::of(&offline(Scm::NotRunning {
+                state: "stoppending".into(),
+                last_error: None
+            })),
+            Some(Banner::Changing {
+                state: "stopping".into()
+            })
+        );
+        assert_eq!(Banner::of(&Conn::Connecting), Some(Banner::Connecting));
+        let up = |build_ok| Conn::Online {
+            build_ok,
+            ping: ping(),
+        };
+        assert_eq!(Banner::of(&up(true)), None);
+        assert_eq!(Banner::of(&up(false)), Some(Banner::OtherBuild));
+    }
+
+    #[test]
+    fn the_status_line_names_the_service_and_dockers_health() {
+        let up = Conn::Online {
+            build_ok: true,
+            ping: ping(),
+        };
+        let docker = |containers: Value| json!({"engine": {"reachable": true, "reason": null}, "containers": containers});
+        let healthy = docker(json!([
+            {"name": "a", "state": "running", "health": "healthy"},
+            {"name": "b", "state": "running", "health": "none"}]));
+        assert_eq!(status_line(&up, &healthy), "Service up · Docker healthy");
+        let one_down = docker(json!([
+            {"name": "a", "state": "running", "health": "unhealthy"},
+            {"name": "b", "state": "exited", "health": "none"},
+            {"name": "c", "state": "running", "health": "healthy"}]));
+        assert_eq!(
+            status_line(&up, &one_down),
+            "Service up · Docker: 2 of 3 not healthy"
+        );
+        assert_eq!(
+            status_line(&up, &json!({"engine": {"reachable": false}})),
+            "Service up · Docker unreachable"
+        );
+        assert_eq!(status_line(&up, &Value::Null), "Service up");
+        let gone = Conn::Offline {
+            reason: String::new(),
+            scm: Scm::NotRunning {
+                state: "stopped".into(),
+                last_error: None,
+            },
+        };
+        assert_eq!(
+            status_line(&gone, &healthy),
+            "Service stopped",
+            "no stale Docker"
+        );
+        assert_eq!(status_line(&Conn::Connecting, &healthy), "Connecting");
+    }
+
+    #[test]
+    fn an_answer_is_shown_next_to_what_it_is_about() {
+        let svc = Fake::new();
+        svc.on(
+            "run.pause",
+            Err(NewsError::conflict("not running").with_text("r_51d2 is not running.")),
+        );
+        let mut b = board_on(&svc, Peer::board());
+        wait(&mut b, "online with presets", |b| {
+            b.can_act() && !b.presets.is_empty()
+        });
+        b.run_control("run.pause", "r_51d2", true);
+        wait(&mut b, "the refusal", |b| b.feedback.is_some());
+        let f = b.feedback.clone().unwrap();
+        assert_eq!((f.ok, f.about.as_deref()), (false, Some("run:r_51d2")));
+        // A form error is anchored too, before anything is sent.
+        b.forms.args.insert("pages".into(), "zero".into());
+        b.open_start(Some("edition"));
+        b.forms.args.insert("pages".into(), "zero".into());
+        b.start_run("edition", None);
+        let f = b.feedback.clone().unwrap();
+        assert_eq!((f.ok, f.about.as_deref()), (false, Some("start")));
+        assert!(svc.sent("run.start").is_empty());
+        // Selecting a run closes the Start pane; opening Start clears the selection.
+        b.select_run("r_51d2");
+        assert!(!b.start_open && b.selected_run.is_some());
+        b.open_start(None);
+        assert!(b.start_open && b.selected_run.is_none());
+        assert_eq!(b.forms.preset, "edition");
     }
 
     #[test]

@@ -168,6 +168,20 @@ The fixed base from the PRD appears on every article page: fly title, headline, 
 
 A short form on its own page: what is wrong (required), where on the page (optional), email (optional). See [components.md](components.md#forms-textfield-textarea-select-checkbox).
 
+### Board (the desktop app)
+
+Board (`cli/crates/news-board/`) is not a page of the site, but it uses the same tokens and rules. Decided 1 Dec 2026 (layout B, approved by Karthik).
+
+- **Top bar** on every screen: the "News Board" wordmark in crimson, the four screens (Runs, Settings, Docker, Labelling) with the current one underlined in crimson, the theme picker, and a compact status at the right ("Service up · Docker healthy").
+- **Banner** under the top bar only while Board cannot act. It states one thing: connecting; the service is stopped (offers Start service); starting or stopping (Board waits); running but unreachable (the reason and Copy, no Start); not installed; or a different build. Start is never offered while Windows reports the service running.
+- **Runs is two panes.** The left pane (38% of the window, at least `layout.rail`) is an inbox in attention order: the status board's next action as one line with its button, "Start a run", then the groups Needs you (gates, forms, paused runs; oldest first), Running (stalled first), Lineup and Recent (failed or skipped runs of the last 7 days), then Problems (red sources, refused control attempts). Empty groups are left out; when all are empty, one quiet line says so. Each row is one target: the run in bold, what it is doing or waits for below, a hairline under it; the selected row sits on `color.wash`; a Needs you row has a 2px crimson rule at its left edge, and its group heading says so in words.
+- **The right pane** (at most `layout.article` wide) shows the selected item. A gate: what is being approved as the heading, a meta line (preset and run, gate, round, how long it has waited), the hash its answer is bound to in source-size type, the preview as rows (nested values indented, lists of records as tables, every value shown) with "Show raw" for the JSON, the note, then Approve, Request changes and Reject. A run: its step and progress (a 2px rule, ink on the hairline colour), Pause and Cancel, then its steps with their status; the run's failure reason sits under the step that failed, with Copy. "Start a run": each preset with one line on what it does, marked "due" and "heavy" in words, then the chosen preset's form and Start.
+- **Answers sit next to what was done.** The service's reply to an action shows under the control that sent it (a refusal in `color.error`, in words, with Copy); the bottom bar shows only answers that have no place on the screen.
+- **Crimson** in Board: the wordmark, the current-screen underline, the Needs you rule and form errors. Nothing else; stalled runs, refusals and Docker trouble are written in bold ink.
+- Rules and spacing only, no boxes; radius 0 on content and 5px on controls; every target at least 24px high.
+- **Narrow windows** (fix round, 1 Dec 2026): nothing is drawn past the window. The panes are at most `layout.article` or `layout.container` wide and never wider than the window; the left pane is never more than half of it; a preview table wider than the pane scrolls sideways inside its own area. When the top bar is short of room, the status (then the theme picker) moves to a second line under the nav instead of over it. Bars and panes keep a 16px gutter at both sides.
+- **Bold** is Fira Sans 600 (`ui::strong`), never egui's `strong()`, which only recolours. A chosen item in a row of choices (the screens, label modes, Huddle answers) is plain text with a 2px underline (crimson for the current screen, ink otherwise), never a filled box. Keyboard focus on any control draws the 2px `color.focus` ring.
+
 ## Print
 
 - Hide masthead navigation, the rail, search, the region filter and the footer links.
