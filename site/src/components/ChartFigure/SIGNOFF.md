@@ -111,3 +111,49 @@ Open exception (minor, sent back): 572-581px screens at 100% text, ColumnChart `
 Runs (1 worker): Chromium light 320-768, every label, overlap and @zoom test of data-charts*, charts-2*, charts-3* and x-label-plan: 733 run, 2 failed: DC-2 LineChart/default at 390 and 100% text, `equal` end label 3px below the plot (phone labels before and after this change; the same key is a known case at 320, 360 and 430; left open, not recorded) and one harness error (a trace file removed by a concurrent run). Chromium light 980, 1120, 1440 and dark 360, 1440, XL and DC-2: 180 passed, 113 skipped by design, 2 failed at 980 (the 1440 value-label cases; recorded, and 1120 passed with them). XL at 360, 430, 768, 1440: 108 passed, 80 skipped. Firefox and WebKit light 360 and 1440, XL-1 to XL-5 (200% text and the heatmap at 1440 included): 75 passed, 68 skipped, 1 failed (Firefox 360, charts article: context teardown over 60s under load; its assertions ran). Not run (time box): Vitest, Chromium 980-1440 for the charts-2/charts-3 label tests, the dark sweep beyond 360 and 1440, 1920, landscape, print, forced colours, DC-2 and XL-6 in Firefox and WebKit.
 
 Signed: Opus 5.5 component tester, 22 November 2026
+
+## Re-test: `withScale` replaces a subtitle's other scale word (PR #131, 1 December 2026)
+
+Tester: Opus 5.5 component tester (did not build #131) · Commit tested: `1b8aebc` (`phase-4/site/scale-and-keyfigure`).
+The change: when the bare labels are shown in another scale than the subtitle names, `withScale` (`scale.ts:136`)
+replaces the scale word in the same form ("US$ m" → "US$ trn", "Millions of US$" → "Billions of US$"); a subtitle
+already naming the right scale is untouched; with none, ", billions" is appended. Callers: ColumnChart, LineChart,
+StepLineChart, SmallMultiples, Heatmap (`seriesSubtitle`), Histogram, ChoroplethMap.
+
+Tests: `site/tests/unit/scale-keyfigure.tester.test.ts`, "withScale" (36 cases pass: appending; already right in any
+case and form, "US$bn", "€bn", "billions of yen", "USD mn"; replaced in the same form with brackets, attached symbols,
+mid-sentence; "Bank", "km", "Billionaires'", "Millionth", "1m users" and "Mumbai, Kolkata and Bangalore" left alone;
+exponent 0 never touched; idempotent). ChoroplethMap/edge-cases: the HTML subtitle "Synthetic amounts, 2024, US$ trn"
+sits over legend edges 0.002, 0.02 and 1 (trn); both tables in the figure carry their own "US$ millions" unit and the
+source values; index.md keeps "US$ m" over its "(US$ millions)" table of source values. Consistent and not misleading:
+each format's subtitle agrees with the numbers under it, and every table states its unit. Browser: the subtitle whole
+and on screen at every width (`scale-keyfigure.tester.spec.ts`).
+
+Issues found (sent back to the builder; each has an `it.fails` test that turns red when fixed):
+
+| # | Severity | Problem | Repro (`withScale(subtitle, exponent)`) | Expected |
+|---|---|---|---|---|
+| WS-1 | **major** | `SCALE_WORD` (`scale.ts:158`) matches the abbreviations `k`, `m`, `mn` case-insensitively wherever they stand alone, so the writer's own words are rewritten. Before #131 a false match only stopped ", billions" being appended; now it publishes nonsense | "10-K filings, US$ m", 9 → "10-bn filings, US$ bn"; "M&A deal value, US$ m" → "bn&A deal value…"; "Sales in MN and WI, US$ m" → "Sales in bn and WI…"; "M-Pesa flows, KES m" → "bn-Pesa…"; "Vitamin K sales" → "Vitamin bn sales"; "Floor area, million m²" → "billion bn²"; "Distance flown, m" (metres) → "Distance flown, bn" | Only the scale word of the unit is replaced: for example, abbreviations only in lower case and only next to a currency (code or symbol) or at the end of the subtitle, never before "&", "-", "²" or after a digit-hyphen; otherwise append |
+| WS-2 | minor | Every scale word is replaced, not only the unit's | "Revenue, US$ m; staff, thousands", 9 → "…; staff, billions"; "Thousand Oaks home sales, US$ m" → "Billion Oaks…"; "…to firms with over a thousand staff" → "…a billion staff" | Replace one word, the unit's; leave the rest |
+| WS-3 | minor | All-capitals long form keeps one capital | "MILLIONS OF US$", 9 → "BillionS OF US$" | "BILLIONS OF US$" (or lower case) |
+
+None of the three occurs on any fixture page or component fixture today (every fixture subtitle was checked by the
+existing charts-3 and fixture-page tests, and the HTML of six of the seven fixture pages is byte-identical apart
+from the version stamp). Observation, not a defect: Indian scale words are unknown, so "₹ crore" over labels in bn
+would read "₹ crore, billions"; no source uses crore yet.
+
+Screenshot baselines (`ChoroplethMap-edge-cases.png`, 6 screens): **accepted.** At 360 and 1440, light and dark, the
+only changed pixels are the 14 rows of the "sizes" subtitle, which reads "US$ trn". At 768 and 980 light the images
+also gained the byline and "Data as of" lines (the page is 88px taller): those baselines predated the FP-6 page head
+(#117 re-made only 360 and 1440), so the builder's note "nothing else on the page moved" is not quite right there,
+but the new images are the correct ones. Not part of #131: the other 19 chart baselines at 768 and 980 still lack the
+FP-6 head (checked ChoroplethMap/default at 768), so the nightly `@visual` run on those two screens should fail until
+they are re-made in Docker.
+
+Runs (one heavy job at a time; the laptop shut down mid-run once and the interrupted run was discarded and repeated):
+Vitest unit file 61 passed, 12 expected failures (KF-1, WS-1 ×7, WS-2 ×3, WS-3), 0 failed. Playwright, built once with
+`NEWS_FIXTURES=1`: Chromium every project (20 widths, 2 landscape, print, forced colours light and dark): 182 passed,
+0 failed. Firefox and WebKit, every project of each (22 screens, print): 356 run, 352 passed, 4 failed: the seven-page hydration test in WebKit at light 1920, dark 320, dark 1120 and light landscape timed out waiting for news-story's `load` under two workers, as in the third fixture re-test; re-run alone (one worker) all 4 passed in 36 s. Load, not product. Builder's and earlier testers' unit files touched by #131 (`scale.test.ts`, charts-3, data-charts, data-charts.tester, choropleth.tester, fixture-pages.tester) with the new file: 745 passed, 12 expected failures. SourceRef and KeyFigure component tests: 54 passed. `bun run typecheck`: 0 errors. Biome on the new test files: clean. Not run: the whole `bun run test`, integration, SSR and the visual Docker job (no product code changed by this test round; baselines reviewed as images instead).
+
+Signed: Opus 5.5 component tester (#131), 1 December 2026. `withScale` **fails** on WS-1 (major); WS-2 and WS-3 are
+minor. The ChoroplethMap baselines are accepted.

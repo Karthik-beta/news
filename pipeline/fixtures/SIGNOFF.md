@@ -2,7 +2,7 @@
 
 Status after the third re-test (30 November 2026): **signed off.** All seven pages pass. FP-7, FP-8 and FP-10 are
 closed (commit `f713dd2`, tested below); FP-1 to FP-6 stay closed and FP-9 is the orchestrator's baseline regeneration.
-Open, minor, not blocking: O-1, O-2, O-5, O-6 (accepted), the deferred `withScale` conflicting-scale-word case and
+Open, minor, not blocking: O-2, O-5, O-6 (accepted; O-1 and the deferred `withScale` case closed in #131, see the last section) and
 two new observations (O-7, O-8). O-4 (relative links on a bare article URL) still needs a decision before the first
 page is published; it does not affect the fixture pages. See "Third re-test" below; the earlier records follow it unchanged. Karthik's
 side-by-side approval of the seven pages (#17, the Phase 3 exit) is a separate step.
@@ -361,3 +361,23 @@ Opus 5.5 component tester (re-test), 29 November 2026
 **Third re-test sign-off (30 November 2026).** ☑ Every area and every screen above is passed or has an accepted
 exception. FP-7, FP-8 and FP-10 are closed; all seven pages pass. O-7 and O-8 are minor and can follow in any later PR.
 Opus 5.5 component tester (third re-test), 30 November 2026
+
+## Re-test for #131 (renderer 1.2.3: signed key figures, `withScale`)
+
+Tester: Opus 5.5 component tester (did not build #131) · Date: 1 December 2026 · Commit tested: `1b8aebc`.
+
+- **Content.** Compared with `main`, index.html and index.md of earnings, explainer, major-report, news-story,
+  policy-decision and science are byte-identical once the version stamp is ignored; their chart files changed only in
+  the stamp. macro-release differs only in its two payroll key figures: "+0.1%" and "+0.6%" in the trigger, the
+  popover's name and index.md. **O-1 is closed** (`site/tests/unit/scale-keyfigure.tester.test.ts`, "fixture pages at
+  renderer 1.2.3"). On all seven pages every key figure reads the same in HTML and Markdown, a "+" appears only on a
+  positive change and every `dv_` change is signed; stamps are 1.2.3 in HTML, Markdown and meta.json.
+- **Hydration.** All seven pages, every visible island hydrates with no console error, the island version guard sees
+  `news-renderer 1.2.3`: every Chromium screen, Firefox and WebKit (see `ChartFigure/SIGNOFF.md` for the run counts).
+- macro-release in context: the signed figures are ink, whole (the sign stays with its digits at 320 and at 200%
+  text), axe-clean, and their popovers open and close as before.
+- Not touched: O-2, O-5, O-6 (accepted), O-4, O-7, O-8. The `withScale` case deferred in round two is now handled;
+  its new findings (WS-1 to WS-3) do not occur on any of the seven pages.
+
+**Sign-off (1 December 2026).** ☑ All seven pages pass at 1.2.3.
+Opus 5.5 component tester (#131), 1 December 2026
