@@ -111,6 +111,16 @@ jobs:
         if: steps.aot.outcome == 'success'
         continue-on-error: true
         run: ./board/spike/measure.ps1 -Exe out/aot/BoardSpike.exe -Label aot
+      - name: Diagnose AOT crash (cdb)
+        if: steps.aotrun.outcome == 'failure'
+        continue-on-error: true
+        env:
+          _NT_SYMBOL_PATH: srv*${{ runner.temp }}\sym*https://msdl.microsoft.com/download/symbols
+        run: |
+          $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction Ignore | Select-Object -First 1
+          if (-not $cdb) { Write-Host 'cdb not on the image'; exit 0 }
+          & $cdb.FullName -g -G -logo out/logs/aot-cdb.txt -c ".lastevent; !analyze -v; .ecxr; kc 40; q" out/aot/BoardSpike.exe
+          Select-String -Path out/logs/aot-cdb.txt -Pattern 'STOWED|ERROR_CODE|EXCEPTION_CODE_STR|FAILURE_BUCKET|SYMBOL_NAME|Error message|PROCESS_NAME|XamlParse|0x8' | Select-Object -First 40 | ForEach-Object Line
 
       # Throwaway self-signed certificate, made here and never stored: Subject = manifest Publisher.
       - name: Package MSIX (AOT if it runs, else R2R) and sign
@@ -146,11 +156,25 @@ jobs:
           </AppInstaller>
           "@
           $xml.Replace('__BASE__', $base) | Set-Content out/msix/BoardSpike.appinstaller
-          # Local copy pointing at the file on disk, to prove the .appinstaller path installs.
-          $xml.Replace('__BASE__', ([uri]"$PWD/out/msix").AbsoluteUri) | Set-Content out/msix/local.appinstaller
-          Get-Content out/msix/local.appinstaller
-          Add-AppxPackage -AppInstallerFile out/msix/local.appinstaller
-          "App Installer install (local file URI): ok`n" >> $env:GITHUB_STEP_SUMMARY
+          # Copy served from a local HTTP listener, standing in for GitHub release assets (a file:/// URI gave 404).
+          $xml.Replace('__BASE__', 'http://localhost:8765') | Set-Content out/msix/local.appinstaller
+          $dir = "$PWD/out/msix"
+          $job = Start-Job {
+            $l = [Net.HttpListener]::new(); $l.Prefixes.Add('http://localhost:8765/'); $l.Start()
+            while ($true) {
+              $c = $l.GetContext(); $f = Join-Path $using:dir $c.Request.Url.LocalPath.TrimStart('/')
+              if (Test-Path $f) {
+                $b = [IO.File]::ReadAllBytes($f)
+                $c.Response.ContentType = if ($f -like '*.appinstaller') { 'application/appinstaller' } else { 'application/msix' }
+                $c.Response.OutputStream.Write($b, 0, $b.Length)
+              } else { $c.Response.StatusCode = 404 }
+              $c.Response.Close()
+            }
+          }
+          Start-Sleep 2
+          try { Add-AppxPackage -AppInstallerFile http://localhost:8765/local.appinstaller } finally { Receive-Job $job; Stop-Job $job }
+          Get-AppxPackage NewsBoardSpike | Format-List Name, Version, PackageFullName
+          "App Installer install (http://localhost): ok`n" >> $env:GITHUB_STEP_SUMMARY
 
       - name: Install MSIX and cold start (packaged)
         if: steps.msix.outcome == 'success'
@@ -163,9 +187,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: board-spike-${{ env.TFM }}
+          name: board-spike-logs-${{ env.TFM }}
+          path: out/logs
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: board-spike-msix-${{ env.TFM }}
           path: |
-            out/logs
             out/msix/BoardSpike.msix
             out/msix/BoardSpike.cer
             out/msix/BoardSpike.appinstaller
