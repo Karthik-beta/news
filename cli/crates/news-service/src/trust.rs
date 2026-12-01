@@ -230,17 +230,17 @@ impl<P: Platform> Classifier<P> {
             .as_deref()
             .filter(|n| is_package_name(n))
             .ok_or(Refusal::NotInstalledPackage)?;
-        let want = self
-            .program_files
-            .join("WindowsApps")
-            .join(full)
-            .join(BOARD_EXE);
+        // Spelled with `\` (not `Path::join`) so the rule reads the same in the Linux tests.
+        let want = format!(
+            r"{}\WindowsApps\{full}\{BOARD_EXE}",
+            self.program_files.display()
+        );
         let (handle, img) = self
             .platform
             .open(Path::new(&f.image))
             .map_err(|_| Refusal::NotInstalledPackage)?;
         let got = img.final_path.to_string_lossy();
-        if img.is_link || !news_win::same_image(&got, &want.to_string_lossy()) {
+        if img.is_link || !news_win::same_image(&got, &want) {
             return Err(Refusal::NotInstalledPackage);
         }
         let key = (img.volume, img.file_id, got.to_lowercase());
