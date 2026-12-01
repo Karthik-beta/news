@@ -6,6 +6,10 @@ using NewsBoard.Core.Hotline;
 
 namespace NewsBoard.Core.Shell;
 
+// The row types are XAML x:DataType targets: the XAML compiler writes setters for their properties in
+// XamlTypeInfo.g.cs, so each positional parameter is redeclared { get; set; } in place of a record's init-only
+// property (CS8852).
+
 /// <summary>One row of the runs table, as finished strings (design/board.md W13).</summary>
 /// <param name="Id">The short run id the detail and Cancel are asked with.</param>
 /// <param name="Run">"Edition r_a7k2".</param>
@@ -15,6 +19,24 @@ namespace NewsBoard.Core.Shell;
 /// <param name="ResultStrong">The status in words when it failed (bold ink, never crimson); empty otherwise.</param>
 public sealed record RunRow(string Id, string Run, string Started, string Took, string Result, string ResultStrong)
 {
+    /// <summary>The short run id.</summary>
+    public string Id { get; set; } = Id;
+
+    /// <summary>"Edition r_a7k2".</summary>
+    public string Run { get; set; } = Run;
+
+    /// <summary>The start time; empty while queued.</summary>
+    public string Started { get; set; } = Started;
+
+    /// <summary>How long it took, or has taken so far.</summary>
+    public string Took { get; set; } = Took;
+
+    /// <summary>The status in words; empty when it failed.</summary>
+    public string Result { get; set; } = Result;
+
+    /// <summary>The status in words when it failed; empty otherwise.</summary>
+    public string ResultStrong { get; set; } = ResultStrong;
+
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Run + ", " + Result + ResultStrong + (Started.Length > 0 ? ", started " + Started + ", took " + Took : "");
 }
@@ -26,6 +48,18 @@ public sealed record RunRow(string Id, string Run, string Started, string Took, 
 /// <param name="Took">Start to finish, or start to now while it runs.</param>
 public sealed record StepRow(string Name, string Status, string StatusStrong, string Took)
 {
+    /// <summary>The step's title.</summary>
+    public string Name { get; set; } = Name;
+
+    /// <summary>Status and progress in words; empty when it failed.</summary>
+    public string Status { get; set; } = Status;
+
+    /// <summary>Status and progress when it failed; empty otherwise.</summary>
+    public string StatusStrong { get; set; } = StatusStrong;
+
+    /// <summary>How long it took, or has taken so far.</summary>
+    public string Took { get; set; } = Took;
+
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Name + ", " + Status + StatusStrong + (Took.Length > 0 ? ", " + Took : "");
 }
@@ -36,6 +70,15 @@ public sealed record StepRow(string Name, string Status, string StatusStrong, st
 /// <param name="Message">The line as the service logged it.</param>
 public sealed record LogRow(string Time, string Level, string Message)
 {
+    /// <summary>When, in the service's zone.</summary>
+    public string Time { get; set; } = Time;
+
+    /// <summary>"Warning" or "Error"; empty for information.</summary>
+    public string Level { get; set; } = Level;
+
+    /// <summary>The line as the service logged it.</summary>
+    public string Message { get; set; } = Message;
+
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Time + ", " + (Level.Length > 0 ? Level + ", " : "") + Message;
 }
