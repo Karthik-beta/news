@@ -170,6 +170,8 @@ A short form on its own page: what is wrong (required), where on the page (optio
 
 ### Board (the desktop app)
 
+**The new WinUI 3 Board is specified in [board.md](board.md)** (backdrop, controls, crimson's jobs, the Desk, every screen's layout, keyboard map, XAML tokens). The rules below are for the egui Board and stay until it is removed at switch-over.
+
 Board (`cli/crates/news-board/`) is not a page of the site, but it uses the same tokens and rules. Decided 1 Dec 2026 (layout B, approved by Karthik).
 
 - **Top bar** on every screen: the "News Board" wordmark in crimson, the four screens (Runs, Settings, Docker, Labelling) with the current one underlined in crimson, the theme picker, and a compact status at the right ("Service up · Docker healthy").

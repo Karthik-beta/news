@@ -55,8 +55,8 @@ pub fn shown_summary(g: &GateOpen) -> Value {
     summary
 }
 
-/// The gate's `subject_sha`: [`news_core::tier::gate_sha`] of the shown summary and the preview, the
-/// hash Board recomputes from what it displays.
+/// [`news_core::tier::gate_sha`] of the shown summary and the preview. The stored `subject_sha` is this
+/// hash after the jsonb round trip in [`open`], which is what Board recomputes from what it displays.
 pub fn gate_sha(g: &GateOpen) -> [u8; 32] {
     news_core::tier::gate_sha(&shown_summary(g), g.preview.as_ref())
 }
@@ -90,7 +90,8 @@ pub(crate) async fn latest_round(
     .map_err(map_err)
 }
 
-/// Open `gates` at `round` (idempotent: re-opening after a restart is a no-op).
+/// Open `gates` at `round` (idempotent: re-opening after a restart is a no-op). Returns each gate's
+/// `subject_sha`.
 pub(crate) async fn open(
     conn: &mut PgConnection,
     run_id: Uuid,
@@ -98,8 +99,19 @@ pub(crate) async fn open(
     round: i16,
     gates: &[GateOpen],
     now: DateTime<Utc>,
-) -> Result<(), NewsError> {
+) -> Result<Vec<[u8; 32]>, NewsError> {
+    let mut shas = Vec::with_capacity(gates.len());
     for g in gates {
+        // Hash the summary and preview as jsonb gives them back, which is what Board reads and hashes:
+        // jsonb respells some numbers (`-0.0` as `0.0`, `1e16` as an integer).
+        let (summary, preview): (Value, Option<Value>) =
+            sqlx::query_as("select $1::jsonb, $2::jsonb")
+                .bind(shown_summary(g))
+                .bind(&g.preview)
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(map_err)?;
+        let sha = news_core::tier::gate_sha(&summary, preview.as_ref());
         sqlx::query(
             "insert into gates (run_id, gate, round, step_seq, subject_sha, summary, preview, opened_at)
              values ($1, $2, $3, $4, $5, $6, $7, $8) on conflict do nothing",
@@ -108,15 +120,16 @@ pub(crate) async fn open(
         .bind(&g.gate)
         .bind(round)
         .bind(step_seq)
-        .bind(gate_sha(g).to_vec())
-        .bind(shown_summary(g))
-        .bind(&g.preview)
+        .bind(sha.to_vec())
+        .bind(&summary)
+        .bind(&preview)
         .bind(now)
         .execute(&mut *conn)
         .await
         .map_err(map_err)?;
+        shas.push(sha);
     }
-    Ok(())
+    Ok(shas)
 }
 
 /// Decisions on the gates of `step_seq` in `round`, or `None` while any of them is still open.

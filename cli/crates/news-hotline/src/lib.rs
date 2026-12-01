@@ -646,7 +646,7 @@ mod tests {
     fn every_contract_compiles_and_registers_its_tier() {
         let c = contracts();
         assert!(c.complete());
-        assert_eq!(c.commands().count(), 30);
+        assert_eq!(c.commands().count(), 32);
         for (name, tier) in [
             ("status", Tier::R),
             ("standing.get", Tier::R),
@@ -658,6 +658,8 @@ mod tests {
             ("huddle.questions", Tier::R),
             ("form.submit", Tier::H),
             ("eval.items", Tier::R),
+            ("sources.list", Tier::R),
+            ("usage.history", Tier::R),
             ("eval.label", Tier::H),
             ("home.rollback", Tier::H),
         ] {

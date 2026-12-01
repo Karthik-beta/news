@@ -62,8 +62,16 @@ fn forbidden() -> Vec<String> {
     .collect()
 }
 
+/// Tests that drive the live key-carrying clients against loopback listeners only (ADR 0019 §9.5,
+/// hostile proxy settings and redirects); a fake transport cannot show what reqwest itself does.
+const LOOPBACK_ONLY: &[&str] = &["news-wire/tests/keyed_client.rs"];
+
 /// Every forbidden pattern a file's test code contains.
 fn offenders(path: &Path, text: &str) -> Vec<String> {
+    let slashed = path.to_string_lossy().replace('\\', "/");
+    if LOOPBACK_ONLY.iter().any(|f| slashed.ends_with(f)) {
+        return vec![];
+    }
     let code = test_code(path, text);
     forbidden()
         .into_iter()

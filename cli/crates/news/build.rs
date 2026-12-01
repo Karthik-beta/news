@@ -8,6 +8,10 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for e in std::fs::read_dir(dir)? {
         let p = e?.path();
         if p.is_dir() {
+            // `golden/` holds test vectors for other clients, not contracts the binary serves.
+            if p.file_name().is_some_and(|n| n == "golden") {
+                continue;
+            }
             walk(&p, out)?;
         } else if p.extension().is_some_and(|x| x == "json") {
             out.push(p);

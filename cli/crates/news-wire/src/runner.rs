@@ -17,6 +17,7 @@ use std::time::Duration;
 use chrono::{DateTime, NaiveDate, Utc};
 use news_connectors::Request;
 use news_core::job::{ErrorClass, JobFailure};
+use reqwest::Url;
 use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
@@ -43,6 +44,8 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
     pub timeout: Duration,
+    /// The URL carries a source key: the transport sends it only through [`keyed_client`].
+    pub keyed: bool,
 }
 
 pub trait Body: Send {
@@ -83,22 +86,63 @@ pub fn install_tls_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 
-/// The live transport: reqwest with rustls, gzip and brotli, 10 s connect timeout.
+/// The one builder for every HTTP client that carries a key (ADR 0019 §9.5): the write API (Press,
+/// Errata, `home.rollback`) and the Runner's keyed requests. No proxy (reqwest would otherwise follow
+/// `HTTP(S)_PROXY`, `ALL_PROXY` and the Windows system proxy, all of which unelevated processes can
+/// set); only the bundled Mozilla roots, never the platform verifier, which trusts `CurrentUser\Root`;
+/// and redirects only to the same host over https ([`keyed_redirect_ok`]). Clients that must never
+/// follow one set `Policy::none()` on top.
+pub fn keyed_client() -> reqwest::ClientBuilder {
+    install_tls_provider();
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .filter_map(|c| reqwest::Certificate::from_der(c).ok());
+    reqwest::Client::builder()
+        .no_proxy()
+        .tls_certs_only(roots)
+        .redirect(reqwest::redirect::Policy::custom(|a| {
+            if !keyed_redirect_ok(a.url(), a.previous()) {
+                a.error("refused a redirect to another host or to http: the request carries a key")
+            } else if a.previous().len() > 5 {
+                a.error("too many redirects")
+            } else {
+                a.follow()
+            }
+        }))
+}
+
+/// A keyed request follows a redirect only over https to the host and port it was first sent to.
+pub fn keyed_redirect_ok(next: &Url, previous: &[Url]) -> bool {
+    previous.first().is_some_and(|first| {
+        next.scheme() == "https"
+            && next.host_str() == first.host_str()
+            && next.port_or_known_default() == first.port_or_known_default()
+    })
+}
+
+/// The live transport: reqwest with rustls, gzip and brotli, 10 s connect timeout. Requests that
+/// carry a key go through a second client from [`keyed_client`].
 pub struct ReqwestTransport {
     client: reqwest::Client,
+    keyed: reqwest::Client,
 }
 
 impl ReqwestTransport {
     pub fn new() -> Result<Self, TransportError> {
         install_tls_provider();
+        let err = |e: reqwest::Error| TransportError {
+            message: e.to_string(),
+        };
         let client = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .redirect(reqwest::redirect::Policy::limited(5))
             .build()
-            .map_err(|e| TransportError {
-                message: e.to_string(),
-            })?;
-        Ok(Self { client })
+            .map_err(err)?;
+        let keyed = keyed_client()
+            .connect_timeout(CONNECT_TIMEOUT)
+            .build()
+            .map_err(err)?;
+        Ok(Self { client, keyed })
     }
 }
 
@@ -121,7 +165,8 @@ impl Body for ReqwestBody {
 impl Transport for ReqwestTransport {
     fn get(&self, req: HttpRequest) -> BoxFut<'_, Result<HttpResponse, TransportError>> {
         Box::pin(async move {
-            let mut b = self.client.get(&req.url).timeout(req.timeout);
+            let client = if req.keyed { &self.keyed } else { &self.client };
+            let mut b = client.get(&req.url).timeout(req.timeout);
             for (k, v) in &req.headers {
                 b = b.header(k, v);
             }
@@ -252,6 +297,24 @@ pub fn host_of(url: &str) -> Option<&str> {
     let rest = url.split_once("://")?.1;
     let host = rest.split(['/', '?', '#']).next()?;
     (!host.is_empty()).then_some(host)
+}
+
+/// `Ok` when `url` is `https://<the key's compiled host>/…` with no user, password or port; else
+/// `Err(the host it names)`.
+fn key_host_ok(env: &str, url: &str) -> Result<(), String> {
+    let parsed = Url::parse(url).map_err(|_| "an unparsable URL".to_owned())?;
+    let host = parsed.host_str().unwrap_or("no host");
+    let allowed = news_core::secrets::source_key_host(env);
+    if parsed.scheme() == "https"
+        && parsed.username().is_empty()
+        && parsed.password().is_none()
+        && parsed.port().is_none()
+        && Some(host) == allowed
+    {
+        Ok(())
+    } else {
+        Err(format!("{}://{host}", parsed.scheme()))
+    }
 }
 
 fn path_of(url: &str) -> &str {
@@ -452,6 +515,7 @@ impl Runner {
             url: url.to_owned(),
             headers: vec![("User-Agent".into(), self.user_agent(policy)?)],
             timeout: TOTAL_TIMEOUT,
+            keyed: false,
         };
         let _permit = self.net.acquire().await;
         let unavailable = |why: String, wait: Option<Duration>| {
@@ -510,6 +574,17 @@ impl Runner {
         }
         let mut url = req.url.clone();
         if let Some(s) = &req.secret {
+            key_host_ok(&s.env, &req.url).map_err(|host| {
+                FetchError::new(
+                    ErrorClass::Bug,
+                    format!(
+                        "{} asked to send {} to {host}; it goes only to {}",
+                        policy.source_id,
+                        s.env,
+                        news_core::secrets::source_key_host(&s.env).unwrap_or("no host")
+                    ),
+                )
+            })?;
             let value = (self.config.secret)(&s.env).ok_or_else(|| {
                 FetchError::new(
                     ErrorClass::Bug,
@@ -519,7 +594,13 @@ impl Runner {
             url.push(if url.contains('?') { '&' } else { '?' });
             url.push_str(&s.param);
             url.push('=');
-            url.push_str(&value);
+            // Encoded, so a stored value like `x&series_id=OTHER` cannot add parameters.
+            url.extend(value.bytes().map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    (b as char).to_string()
+                }
+                _ => format!("%{b:02X}"),
+            }));
         }
         self.spend_quota(policy)?;
         // Slot first, then the token: with one slot, requests stay spaced by the bucket.
@@ -545,6 +626,7 @@ impl Runner {
                 url,
                 headers,
                 timeout: TOTAL_TIMEOUT,
+                keyed: req.secret.is_some(),
             })
             .await
             .map_err(|e| FetchError::new(ErrorClass::Transient, e.message))?;
@@ -648,6 +730,7 @@ impl Runner {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -672,5 +755,41 @@ mod tests {
         assert!(!valid_email("no-at-sign"));
         assert!(!valid_email("a@b"));
         assert!(!valid_email("(a)@b.org"));
+    }
+
+    #[test]
+    fn a_source_key_goes_only_to_its_compiled_host_over_https() {
+        assert!(key_host_ok("FRED_API_KEY", "https://api.stlouisfed.org/fred/series?x=1").is_ok());
+        assert!(key_host_ok("FRED_API_KEY", "https://API.stlouisfed.org/fred/").is_ok());
+        for bad in [
+            "https://api.bls.gov/x",
+            "http://api.stlouisfed.org/fred/",
+            "https://api.stlouisfed.org:8443/fred/",
+            "https://api.stlouisfed.org.evil.example/fred/",
+            "https://api.stlouisfed.org@evil.example/fred/",
+            "https://x:y@api.stlouisfed.org/fred/",
+            "not a url",
+        ] {
+            assert!(key_host_ok("FRED_API_KEY", bad).is_err(), "{bad}");
+        }
+        // A variable with no compiled host goes nowhere.
+        assert!(key_host_ok("PATH", "https://api.stlouisfed.org/fred/").is_err());
+    }
+
+    #[test]
+    fn keyed_redirects_stay_on_the_same_host_over_https() {
+        let u = |s: &str| Url::parse(s).unwrap();
+        let from = [u("https://api.bls.gov/a?registrationkey=K")];
+        assert!(keyed_redirect_ok(&u("https://api.bls.gov/b"), &from));
+        assert!(keyed_redirect_ok(&u("https://api.bls.gov:443/b"), &from));
+        for bad in [
+            "https://evil.example/b",
+            "http://api.bls.gov/b",
+            "https://api.bls.gov:8443/b",
+            "https://data.bls.gov/b",
+        ] {
+            assert!(!keyed_redirect_ok(&u(bad), &from), "{bad}");
+        }
+        assert!(!keyed_redirect_ok(&u("https://api.bls.gov/b"), &[]));
     }
 }

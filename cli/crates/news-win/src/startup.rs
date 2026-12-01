@@ -236,8 +236,10 @@ pub fn explain_service_exit(code: u32, root: Option<&Path>) -> String {
 }
 
 /// `scheme://user:password@host` becomes `scheme://user:***@host`, and `scheme://token@host` becomes
-/// `scheme://***@host`, for every URL in `s`; every `password=`, `passwd=` or `pwd=` value (a URL
-/// query or a connection string, any case, spaces allowed around `=`) becomes `***`. The userinfo
+/// `scheme://***@host`, for every URL in `s`; the value of every parameter whose name contains
+/// `pass`, `pwd`, `key`, `token`, `secret`, `sig` or `userid` (a URL query or a connection string,
+/// any case, spaces allowed around `=`: `password=`, FRED's `api_key=`, BLS's `registrationkey=`,
+/// BEA's `UserID=`) becomes `***` (ADR 0019 §9.6). The userinfo
 /// runs to the last `@` before white space, so a password holding `/`, `?`, `#` or `@` is still
 /// hidden (and so is a path with an `@` in it).
 pub fn redact_urls(s: &str) -> String {
@@ -266,11 +268,15 @@ pub fn redact_urls(s: &str) -> String {
     redact_password_params(&out)
 }
 
-/// Every `password=value` (also `passwd=` and `pwd=`, with spaces around `=`) becomes
-/// `password=***`; the value ends at `&`, `;` or white space, or at its closing quote when quoted (a
-/// quote escaped with `\` or doubled does not close it).
+/// Every `name=value` whose name contains one of `KEYS` (`password=`, `api_key=`, with spaces around
+/// `=`) becomes `name=***`; the value ends at `&`, `;` or white space, or at its closing quote when
+/// quoted (a quote escaped with `\` or doubled does not close it).
 fn redact_password_params(s: &str) -> String {
-    const KEYS: [&[u8]; 3] = [b"password", b"passwd", b"pwd"];
+    const KEYS: [&[u8]; 7] = [
+        b"pass", b"pwd", b"key", b"token", b"secret", b"sig", b"userid",
+    ];
+    // The rest of the name after a key word (`api_key_v2`, `signature`).
+    let name = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.');
     // ASCII lower-casing keeps every byte offset; every offset cut at below follows an ASCII byte.
     let lower = s.to_ascii_lowercase();
     let b = lower.as_bytes();
@@ -283,11 +289,14 @@ fn redact_password_params(s: &str) -> String {
             continue;
         };
         let mut j = i + key.len();
+        while b.get(j).is_some_and(|&c| name(c)) {
+            j += 1;
+        }
         while blank(j) {
             j += 1;
         }
         if b.get(j) != Some(&b'=') {
-            i += key.len();
+            i = j;
             continue;
         }
         j += 1;
@@ -391,8 +400,50 @@ mod tests {
             redact_urls(r#"password='it''s here' next password="a\"b c" end"#),
             "password=*** next password=*** end"
         );
-        assert_eq!(redact_urls("pwd: x, passwords=y"), "pwd: x, passwords=y");
+        // A name that only contains `pass` is masked too: the safe side.
+        assert_eq!(redact_urls("pwd: x, passwords=y"), "pwd: x, passwords=***");
         assert_eq!(redact_urls("é password=ü€ é"), "é password=*** é");
+    }
+
+    #[test]
+    fn source_keys_and_tokens_in_urls_are_redacted() {
+        // Each keyed source's real parameter (ADR 0019 §9.6), in any case and position.
+        let s = "SENTINEL-9b1";
+        for (url, kept) in [
+            (
+                format!("https://api.stlouisfed.org/fred/series?series_id=CPI&api_key={s}"),
+                "series_id=CPI&api_key=***",
+            ),
+            (
+                format!("https://api.bls.gov/publicAPI/v2/x?registrationkey={s}&a=1"),
+                "registrationkey=***&a=1",
+            ),
+            (
+                format!("https://apps.bea.gov/api/data/?UserID={s}&method=GetData"),
+                "UserID=***&method=GetData",
+            ),
+            (
+                format!("https://api.openalex.org/works?filter=x&api_key={s}"),
+                "filter=x&api_key=***",
+            ),
+            (format!("https://h/x?access_token={s}"), "access_token=***"),
+            (
+                format!("https://h/x?client_secret={s}"),
+                "client_secret=***",
+            ),
+            (
+                format!("https://h/x?signature={s}&sig={s}"),
+                "signature=***&sig=***",
+            ),
+            (format!("https://h/x?API_KEY_V2 = {s}"), "API_KEY_V2 = ***"),
+        ] {
+            let out = redact_urls(&format!("GET {url} failed"));
+            assert!(!out.contains(s), "{out}");
+            assert!(out.contains(kept), "{out}");
+        }
+        // Names without a key word, and key words without `=`, are left alone.
+        let plain = "https://h/x?series_id=CPI&mode=1 the key is";
+        assert_eq!(redact_urls(plain), plain);
     }
 
     #[test]

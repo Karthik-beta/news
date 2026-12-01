@@ -320,12 +320,24 @@ pub fn write_key() -> Result<String, NewsError> {
     news_core::secrets::write_api_key()
 }
 
+/// `<origin><path>`, refused unless it is still on the pinned origin (a path not starting with `/`
+/// could change the host): the write key goes nowhere else (ADR 0019 §9.5).
+fn url_on(origin: &str, path: &str) -> Result<String, ApiError> {
+    let url = format!("{origin}{path}");
+    match reqwest::Url::parse(&url) {
+        Ok(u) if path.starts_with('/') && u.origin().ascii_serialization() == origin => Ok(url),
+        _ => Err(ApiError(
+            "refused: the request is not for the write API's origin".into(),
+        )),
+    }
+}
+
 impl ReqwestApi {
     pub fn from_credentials(origin: &str) -> Result<Self, NewsError> {
         let origin = checked_origin(origin)?;
         let key = news_core::secrets::write_api_key()?;
-        news_wire::runner::install_tls_provider();
-        let http = reqwest::Client::builder()
+        // No proxy and only the bundled roots (ADR 0019 §9.5); and no redirects at all.
+        let http = news_wire::runner::keyed_client()
             .connect_timeout(Duration::from_secs(10))
             .timeout(TOTAL_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
@@ -343,7 +355,7 @@ impl ReqwestApi {
         bearer.set_sensitive(true);
         let resp = self
             .http
-            .get(format!("{}{path}", self.origin))
+            .get(url_on(&self.origin, path)?)
             .header(reqwest::header::AUTHORIZATION, bearer)
             .send()
             .await
@@ -370,7 +382,7 @@ impl ReqwestApi {
 impl Api for ReqwestApi {
     fn send(&self, req: ApiRequest) -> BoxFut<'_, Result<ApiResponse, ApiError>> {
         Box::pin(async move {
-            let url = format!("{}{}", self.origin, req.path);
+            let url = url_on(&self.origin, &req.path)?;
             let mut bearer =
                 reqwest::header::HeaderValue::from_str(&format!("Bearer {}", self.key))
                     .map_err(|_| ApiError("the write key is not a valid header value".into()))?;
@@ -431,5 +443,24 @@ mod tests {
         // Not pinned (the CLI, tests): the environment.
         assert_eq!(origin_from(None, env).unwrap(), "https://attacker.example");
         assert!(origin_from(None, || Some(" ".into())).is_err());
+    }
+
+    #[test]
+    fn the_write_key_goes_only_to_the_pinned_origin() {
+        let o = "https://api.example.com";
+        assert_eq!(
+            url_on(o, "/v1/pages/p1").unwrap(),
+            "https://api.example.com/v1/pages/p1"
+        );
+        assert!(url_on(o, "/v1/pages/x@evil.example").is_ok());
+        for path in [
+            ".evil.example/v1",
+            "@evil.example/v1",
+            ":8443/v1",
+            "",
+            "evil",
+        ] {
+            assert!(url_on(o, path).is_err(), "{path}");
+        }
     }
 }
