@@ -19,13 +19,14 @@
   updates an existing install.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\update-bureau.ps1
+  pwsh -ExecutionPolicy Bypass -File scripts\update-bureau.ps1
 #>
 [CmdletBinding()]
 param(
     # Download and verify only; don't stage.
     [switch]$VerifyOnly
 )
+#Requires -Version 7
 $ErrorActionPreference = 'Stop'
 $repo = 'Karthik-beta/news'
 $workflow = "$repo/.github/workflows/release-exe.yml"
