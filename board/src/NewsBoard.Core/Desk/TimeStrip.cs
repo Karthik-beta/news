@@ -112,7 +112,7 @@ public sealed record TimeStripModel(IReadOnlyList<StripMark> Marks, IReadOnlyLis
         var description = "Today, times in " + NewsFormat.ZoneLabel(zone) + ". Now " + NewsFormat.Clock(status.AsOf, zone) + ". "
             + NewsFormat.Whole(running) + " running, " + NewsFormat.Whole(failed) + " failed, " + NewsFormat.Whole(gates)
             + (gates == 1 ? " gate" : " gates") + " waiting, " + NewsFormat.Whole(status.Schedules.Count) + " scheduled.";
-        return new TimeStripModel(marks, Hours(start, zone), Before / Span, description);
+        return new TimeStripModel(marks, HourLines(start, zone), Before / Span, description);
 
         StripLane Lane(string id) => preset(id).Heavy ? StripLane.Heavy : StripLane.Light;
 
@@ -130,7 +130,7 @@ public sealed record TimeStripModel(IReadOnlyList<StripMark> Marks, IReadOnlyLis
     }
 
     // Local hours on a 3-hour boundary, found in 15-minute steps so zones at :30 and :45 offsets line up too.
-    private static List<StripHour> Hours(DateTimeOffset start, TimeZoneInfo zone)
+    private static List<StripHour> HourLines(DateTimeOffset start, TimeZoneInfo zone)
     {
         var hours = new List<StripHour>();
         var step = TimeSpan.FromMinutes(15);
