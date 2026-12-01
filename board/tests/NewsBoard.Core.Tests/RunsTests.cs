@@ -145,10 +145,61 @@ public sealed class RunsTests
         Assert.Contains(("run.cancel", """{"run":"r_a7k2"}"""), hotline.Sent);
         Assert.Equal(3, vm.Runs.Count);
 
+        hotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
         hotline.Replies["run.cancel"] = Reply("run.cancel.json", "wrong_state");
+        await vm.OpenAsync("r_f4v8", TestContext.Current.CancellationToken);
         await vm.CancelAsync("r_f4v8", TestContext.Current.CancellationToken);
         Assert.Equal("", vm.Answer);
         Assert.Equal("r_f4v8 is waiting_approval; run.cancel does not apply", vm.AnswerStrong);
+    }
+
+    [Fact]
+    public async Task CancelWhileTheNextRunIsLoadingSendsNothing()
+    {
+        var (vm, hotline, time) = Make();
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        hotline.Replies["service.log"] = Reply("service.log.json", "newest_lines");
+        hotline.Replies["run.cancel"] = Reply("run.cancel.json", "running_run_is_stopping");
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+        time.EndHold();
+        Assert.True(vm.CanCancel);
+        Assert.True(vm.Guard.IsArmed);
+
+        // Karthik selects the next run; its run.show has not answered, so the detail on screen is still r_a7k2's.
+        hotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
+        var hold = new TaskCompletionSource();
+        hotline.Hold = hold;
+        var opening = vm.OpenAsync("r_f4v8", TestContext.Current.CancellationToken);
+        Assert.False(vm.CanCancel);
+        Assert.False(vm.Guard.IsArmed);
+        Assert.Equal("r_a7k2", vm.ShownRun);
+
+        await vm.CancelAsync("r_f4v8", TestContext.Current.CancellationToken);
+        await vm.CancelAsync(vm.ShownRun, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "run.cancel");
+        Assert.Equal("The run on screen changed, so nothing was sent.", vm.AnswerStrong);
+
+        hold.SetResult();
+        await opening;
+        Assert.Equal("r_f4v8", vm.ShownRun);
+        Assert.Equal("Frontpage r_f4v8", vm.Heading);
+        Assert.True(vm.CanCancel);
+    }
+
+    [Fact]
+    public async Task ALogThatCannotBeReadLeavesTheDetailAndCancel()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        hotline.Broken.Add("service.log");
+        await vm.OpenAsync("r_a7k2", TestContext.Current.CancellationToken);
+
+        Assert.True(vm.IsOpen);
+        Assert.Equal("Edition r_a7k2", vm.Heading);
+        Assert.True(vm.CanCancel);
+        Assert.Equal(4, vm.Steps.Count);
+        Assert.Empty(vm.Log);
+        Assert.Equal("The pipe broke.", vm.LogAnswer);
     }
 
     private static (RunsViewModel Vm, FakeHotline Hotline, HeldTime Time) Make()
@@ -192,11 +243,28 @@ public sealed class RunsTests
 
         public List<(string Command, string Args)> Sent { get; } = [];
 
-        public Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
+        /// <summary>Commands whose pipe breaks.</summary>
+        public HashSet<string> Broken { get; } = [];
+
+        /// <summary>When set, the next run.show waits for it.</summary>
+        public TaskCompletionSource? Hold { get; set; }
+
+        public async Task<HotlineReply> RequestAsync(string command, ReadOnlyMemory<byte> args, CancellationToken cancellationToken = default)
         {
             Sent.Add((command, Encoding.UTF8.GetString(args.Span)));
+            if (command == "run.show" && Hold is { } hold)
+            {
+                Hold = null;
+                await hold.Task;
+            }
+
+            if (Broken.Contains(command))
+            {
+                throw new IOException("The pipe broke.");
+            }
+
             var reply = Replies[command];
-            return Task.FromResult(HotlineReply.Parse(Encoding.UTF8.GetBytes(reply.GetRawText()), reply.GetProperty("id").GetString()!));
+            return HotlineReply.Parse(Encoding.UTF8.GetBytes(reply.GetRawText()), reply.GetProperty("id").GetString()!);
         }
     }
 

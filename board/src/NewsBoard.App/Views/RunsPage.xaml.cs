@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -111,13 +112,15 @@ public sealed partial class RunsPage
             return;
         }
 
-        // The dialog names the run it asks about, and the answer goes to that run even if the list refreshes.
-        var run = vm.OpenRun;
+        // The dialog names and sends the run whose detail is on screen (ShownRun and Heading are set together), never
+        // the run just selected, whose detail may not have arrived.
+        var run = vm.ShownRun;
+        var heading = vm.Heading;
         vm.Guard.Disarm();
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Cancel " + vm.Heading + "?",
+            Title = "Cancel " + heading + "?",
             Content = "A queued or waiting run ends at once. A running run stops its work, then ends cancelled. This cannot be undone.",
             PrimaryButtonText = "Cancel run",
             CloseButtonText = "Keep running",
@@ -147,6 +150,7 @@ public sealed partial class RunsPage
             var on = tab == chosen;
             tab.BorderThickness = on ? underline : default;
             tab.FontFamily = (FontFamily)Application.Current.Resources[on ? "NewsFontSans600" : "NewsFontSans400"];
+            AutomationProperties.SetItemStatus(tab, on ? "Chosen" : "");
             panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
     }

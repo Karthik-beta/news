@@ -128,6 +128,7 @@ public sealed partial class RunsViewModel : ObservableObject
         ZoneLine = "";
         ListAnswer = "";
         OpenRun = "";
+        ShownRun = "";
         Heading = "";
         Meta = "Choose a run to see its steps, log and Wrap.";
         FailureReason = "";
@@ -165,6 +166,13 @@ public sealed partial class RunsViewModel : ObservableObject
     /// <summary>The short id of the open run; empty when none is open.</summary>
     [ObservableProperty]
     public partial string OpenRun { get; private set; }
+
+    /// <summary>
+    /// The short id of the run whose detail is on screen, set with <see cref="Heading"/>; empty when none is. The
+    /// Cancel dialog names and sends this run, never <see cref="OpenRun"/>, which changes before its reply arrives.
+    /// </summary>
+    [ObservableProperty]
+    public partial string ShownRun { get; private set; }
 
     /// <summary>Whether a run's detail is showing.</summary>
     [ObservableProperty]
@@ -278,11 +286,15 @@ public sealed partial class RunsViewModel : ObservableObject
         var generation = ++_generation;
         if (run != OpenRun)
         {
+            // Until run.show answers, the detail on screen is the previous run's: Cancel must not act on it (ADR 0019 6.4).
+            Guard.Disarm();
+            CanCancel = false;
             Answer = "";
             AnswerStrong = "";
         }
 
         OpenRun = run;
+        string runId;
         try
         {
             var reply = await _hotline.RequestAsync(RunShow, Args(w => w.WriteString("run", run)), cancellationToken);
@@ -297,8 +309,22 @@ public sealed partial class RunsViewModel : ObservableObject
                 return;
             }
 
-            var runId = ShowDetail(reply.Data);
+            runId = ShowDetail(reply.Data);
             Guard.Disarm();
+        }
+        catch (Exception e) when (IsServiceProblem(e))
+        {
+            if (generation == _generation)
+            {
+                Close(e.Message);
+            }
+
+            return;
+        }
+
+        // The log is read on its own: a log that cannot be read leaves a good detail, and Cancel, in place.
+        try
+        {
             var log = await _hotline.RequestAsync(ServiceLog, Args(w => w.WriteNumber("limit", LogLimit)), cancellationToken);
             if (generation == _generation)
             {
@@ -309,16 +335,26 @@ public sealed partial class RunsViewModel : ObservableObject
         {
             if (generation == _generation)
             {
-                Close(e.Message);
+                Log.Clear();
+                LogAnswer = e.Message;
             }
         }
     }
 
-    /// <summary>Sends <c>run.cancel</c> for <paramref name="run"/> once (the dialog has asked), then reads the list again.</summary>
+    /// <summary>
+    /// Sends <c>run.cancel</c> for <paramref name="run"/> once (the dialog has asked), then reads the list again. Sends
+    /// nothing unless <paramref name="run"/> is the run shown and Cancel still applies to it.
+    /// </summary>
     public async Task CancelAsync(string run, CancellationToken cancellationToken = default)
     {
         Answer = "";
         AnswerStrong = "";
+        if (!CanCancel || run != ShownRun)
+        {
+            AnswerStrong = "The run on screen changed, so nothing was sent.";
+            return;
+        }
+
         try
         {
             var reply = await _hotline.RequestAsync(RunCancel, Args(w => w.WriteString("run", run)), cancellationToken);
@@ -370,7 +406,8 @@ public sealed partial class RunsViewModel : ObservableObject
         var now = _time.GetUtcNow();
         var run = data.GetProperty("run");
         var status = Text(run, "status");
-        Heading = Text(run, "preset_name") + " " + Text(run, "short_id");
+        ShownRun = Text(run, "short_id");
+        Heading = Text(run, "preset_name") + " " + ShownRun;
         Meta = Text(data, "text");
         CanCancel = status is not ("succeeded" or "failed" or "cancelled" or "skipped");
 
@@ -430,6 +467,7 @@ public sealed partial class RunsViewModel : ObservableObject
     private void Close(string why)
     {
         IsOpen = false;
+        ShownRun = "";
         Heading = "";
         Meta = why;
         HasFailure = false;

@@ -28,8 +28,10 @@
       <Setter Property="VerticalContentAlignment" Value="Stretch" />
     </Style>
     <!-- A chosen item in a row of choices: words, a 2 epx ink underline and Fira Sans 600 when chosen (set in
-         ShowTab); never a filled segmented control. -->
-    <Style x:Key="RunsTabStyle" TargetType="Button">
+         ShowTab, which also tells UI Automation through ItemStatus); never a filled segmented control. Based on the
+         default button so keyboard focus draws the system focus ring (W7). -->
+    <Style x:Key="RunsTabStyle" BasedOn="{StaticResource DefaultButtonStyle}" TargetType="Button">
+      <Setter Property="UseSystemFocusVisuals" Value="True" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{ThemeResource NewsInkBrush}" />
       <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}" />
