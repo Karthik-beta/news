@@ -2,7 +2,7 @@
 title: "KeyFigures: edge-cases"
 fly_title: "Component fixture"
 summary: "The KeyFigures component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.2"
+generator: "news-renderer 1.2.3"
 ---
 
 Component fixture

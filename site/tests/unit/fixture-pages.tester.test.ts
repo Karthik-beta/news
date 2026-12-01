@@ -215,9 +215,9 @@ describe.each(PAGES)("fixture page %s", (page) => {
       if (/^Up\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeGreaterThan(0);
       if (/^Down\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeLessThan(0);
       if (/^Unchanged\b/.test(text)) expect(v.value, `${ref}: "${text}"`).toBe(0);
-      // So does a sign (a key figure whose value is a change: "+0.1%").
+      // So does a plus sign (a key figure whose value is a change: "+0.1%"). A minus is not checked: a page may
+      // show a cost as a deduction ("−$210.4bn" for costs of 210,352,000,000).
       if (/^\+/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeGreaterThan(0);
-      if (/^−/.test(text)) expect(v.value, `${ref}: "${text}"`).toBeLessThan(0);
     }
   });
 
