@@ -2,11 +2,412 @@
   x:Class="NewsBoard.Desktop.Views.DeskPage"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
-  <!-- The Desk as far as the shell goes. The Desk screen PR adds the time strip, spend, inbox and detail. -->
-  <StackPanel Margin="24,24,24,24" Spacing="4">
-    <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Desk" />
-    <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.DateLine, Mode=OneWay}" />
-    <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.ServiceText, Mode=OneWay}" />
-  </StackPanel>
+  xmlns:desk="using:NewsBoard.Core.Desk"
+  xmlns:views="using:NewsBoard.Desktop.Views"
+  Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+  NavigationCacheMode="Required"
+  PreviewKeyDown="OnDeskKeyDown"
+  SizeChanged="OnSizeChanged">
+  <!-- design/board.md, "The Desk": heading, Today band, inbox and detail, answer line. Every string comes finished from
+       DeskViewModel; every colour, face and size from NewsTokens.g.xaml. -->
+  <Grid x:Name="Sheet" Padding="24,20,24,0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Swatches: the brushes and styles the time strip draws with in code, resolved here by ThemeResource (so they
+         follow the theme, high contrast included) and read through typed properties, which Native AOT can marshal. -->
+    <StackPanel Visibility="Collapsed">
+      <Rectangle x:Name="PaperSwatch" Fill="{ThemeResource NewsPaperBrush}" />
+      <Rectangle x:Name="RuleSwatch" Fill="{ThemeResource NewsRuleBrush}" />
+      <Rectangle x:Name="InkSwatch" Fill="{ThemeResource NewsInkBrush}" />
+      <Rectangle x:Name="Ink2Swatch" Fill="{ThemeResource NewsInk2Brush}" />
+      <Rectangle x:Name="Ink3Swatch" Fill="{ThemeResource NewsInk3Brush}" />
+      <Rectangle x:Name="ContextSwatch" Fill="{ThemeResource NewsChartContextBrush}" />
+      <Rectangle x:Name="NeutralSwatch" Fill="{ThemeResource NewsChartNeutralBrush}" />
+      <Rectangle x:Name="BrandSwatch" Fill="{ThemeResource NewsBrandBrush}" />
+      <TextBlock x:Name="CaptionSwatch" Style="{StaticResource CaptionTextBlockStyle}" />
+      <TextBlock x:Name="LabelSwatch" Style="{StaticResource NewsLabelTextStyle}" />
+      <TextBlock x:Name="StrongSwatch" Style="{StaticResource BodyStrongTextBlockStyle}" />
+    </StackPanel>
+
+    <StackPanel Spacing="2">
+      <TextBlock AutomationProperties.HeadingLevel="Level1" Style="{StaticResource TitleTextBlockStyle}" Text="Desk" />
+      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.DateLine, Mode=OneWay}" />
+    </StackPanel>
+
+    <!-- Today band: the time strip and spend side by side, a hairline under them. In a short window (below 640 epx
+         high, DeskPage.xaml.cs) it folds into the one line after it so the inbox keeps three rows in view. -->
+    <Grid
+      x:Name="Band"
+      Grid.Row="1"
+      Margin="0,12,0,0"
+      Padding="0,0,0,12"
+      BorderBrush="{ThemeResource NewsRuleBrush}"
+      BorderThickness="0,0,0,1"
+      ColumnSpacing="24">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition x:Name="SpendColumn" Width="280" />
+      </Grid.ColumnDefinitions>
+
+      <!-- The time strip is an interface control, not a chart (no rule and tag). Lanes are 22 epx and the hour row
+           20 epx; DeskPage.xaml.cs draws the marks with the same numbers. -->
+      <Grid AutomationProperties.Name="{x:Bind ViewModel.Strip.Description, Mode=OneWay}" ColumnSpacing="8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="22" />
+          <RowDefinition Height="22" />
+          <RowDefinition Height="22" />
+          <RowDefinition Height="20" />
+        </Grid.RowDefinitions>
+        <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Heavy" />
+        <TextBlock Grid.Row="1" VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Light" />
+        <TextBlock Grid.Row="2" VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Releases" />
+        <Canvas x:Name="StripCanvas" Grid.RowSpan="4" Grid.Column="1" SizeChanged="OnStripSizeChanged" />
+      </Grid>
+
+      <StackPanel Grid.Column="1" Spacing="2" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
+        <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="AI tokens today" />
+        <TextBlock Style="{StaticResource NewsFigureTextStyle}" Text="{x:Bind ViewModel.TokensFigure, Mode=OneWay}" />
+        <!-- A 6 epx meter, ink on rule, with a 1 epx ink-2 tick where the gate reserve starts. -->
+        <Grid
+          Height="6"
+          Margin="0,4,0,4"
+          AutomationProperties.Name="{x:Bind ViewModel.SpendLine, Mode=OneWay}"
+          Background="{ThemeResource NewsRuleBrush}"
+          Visibility="{x:Bind ViewModel.HasMeter, Mode=OneWay}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="{x:Bind views:BindFunctions.Star(ViewModel.MeterFraction), Mode=OneWay}" />
+              <ColumnDefinition Width="{x:Bind views:BindFunctions.Rest(ViewModel.MeterFraction), Mode=OneWay}" />
+            </Grid.ColumnDefinitions>
+            <Rectangle Fill="{ThemeResource NewsInkBrush}" />
+          </Grid>
+          <Grid Visibility="{x:Bind ViewModel.HasReserve, Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="{x:Bind views:BindFunctions.Star(ViewModel.ReserveFraction), Mode=OneWay}" />
+              <ColumnDefinition Width="{x:Bind views:BindFunctions.Rest(ViewModel.ReserveFraction), Mode=OneWay}" />
+            </Grid.ColumnDefinitions>
+            <Rectangle
+              Grid.Column="1"
+              Width="{StaticResource NewsBorderHairline}"
+              HorizontalAlignment="Left"
+              Fill="{ThemeResource NewsInk2Brush}" />
+          </Grid>
+        </Grid>
+        <TextBlock Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.SpendLine, Mode=OneWay}" TextWrapping="Wrap" />
+        <TextBlock x:Name="ReserveText" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.ReserveLine, Mode=OneWay}" TextWrapping="Wrap" />
+        <TextBlock Margin="0,4,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.CostLine, Mode=OneWay}" />
+        <TextBlock x:Name="CostNoteText" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.CostNote, Mode=OneWay}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Grid>
+    <Border
+      x:Name="CompactBand"
+      Grid.Row="1"
+      Margin="0,8,0,0"
+      Padding="0,0,0,8"
+      BorderBrush="{ThemeResource NewsRuleBrush}"
+      BorderThickness="0,0,0,1"
+      Visibility="Collapsed">
+      <TextBlock
+        Foreground="{ThemeResource NewsInk2Brush}"
+        Style="{StaticResource NewsLabelTextStyle}"
+        Text="{x:Bind ViewModel.SpendSummary, Mode=OneWay}"
+        TextTrimming="CharacterEllipsis" />
+    </Border>
+
+    <!-- Inbox (left) and detail (right), a hairline between. Below 960 epx they stack (DeskPage.xaml.cs). -->
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="InboxColumn" Width="360" />
+        <ColumnDefinition x:Name="RuleColumn" Width="Auto" />
+        <ColumnDefinition x:Name="DetailColumn" Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel Padding="0,12,16,8" Spacing="4" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
+          <TextBlock x:Name="NextCaption" Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource CaptionTextBlockStyle}" Text="Next" />
+          <TextBlock
+            x:Name="NextText"
+            MaxLines="2"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Text="{x:Bind ViewModel.NextLine, Mode=OneWay}"
+            TextTrimming="CharacterEllipsis"
+            TextWrapping="Wrap" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Click="OnOpenNext" Content="{x:Bind ViewModel.NextRunLabel, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasNextRun, Mode=OneWay}" />
+            <Button Click="OnStartRun" Content="Start a run" />
+          </StackPanel>
+        </StackPanel>
+
+        <TextBlock
+          Grid.Row="1"
+          Margin="0,8,16,0"
+          Foreground="{ThemeResource NewsInk2Brush}"
+          Style="{StaticResource BodyTextBlockStyle}"
+          Text="{x:Bind ViewModel.InboxNote, Mode=OneWay}"
+          TextWrapping="Wrap"
+          Visibility="{x:Bind views:BindFunctions.Hidden(ViewModel.IsLoaded), Mode=OneWay}" />
+
+        <!-- One virtualizing list, every row 56 epx (board.row-double), headings included; no item transitions. -->
+        <ListView
+          x:Name="Inbox"
+          Grid.Row="1"
+          AutomationProperties.Name="Inbox"
+          ContainerContentChanging="OnInboxContainerChanging"
+          IsItemClickEnabled="True"
+          ItemClick="OnInboxItemClick"
+          ItemsSource="{x:Bind ViewModel.Rows}"
+          SelectedItem="{x:Bind ViewModel.Selected, Mode=OneWay}"
+          SelectionChanged="OnInboxSelectionChanged"
+          SelectionMode="Single"
+          Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
+          <ListView.Resources>
+            <!-- Headings are disabled containers so they take no focus or selection; they must not fade. -->
+            <x:Double x:Key="ListViewItemDisabledThemeOpacity">1</x:Double>
+          </ListView.Resources>
+          <ListView.ItemContainerTransitions>
+            <TransitionCollection />
+          </ListView.ItemContainerTransitions>
+          <ListView.ItemContainerStyle>
+            <Style BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Margin" Value="0" />
+              <Setter Property="MinHeight" Value="0" />
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              <Setter Property="CornerRadius" Value="{StaticResource NewsRadiusNone}" />
+            </Style>
+          </ListView.ItemContainerStyle>
+          <ListView.ItemTemplate>
+            <DataTemplate x:DataType="desk:InboxRow">
+              <Grid Height="{StaticResource NewsBoardRowDouble}" AutomationProperties.Name="{x:Bind Spoken}">
+                <!-- A heading sits under a 2 epx ink rule; every item has a hairline under it, and a running run draws
+                     its progress as a 2 epx ink rule in the hairline's place. -->
+                <Rectangle
+                  Height="{StaticResource NewsBorderSection}"
+                  VerticalAlignment="Top"
+                  Fill="{ThemeResource NewsInkBrush}"
+                  Visibility="{x:Bind IsHeading}" />
+                <Rectangle
+                  Height="{StaticResource NewsBorderHairline}"
+                  VerticalAlignment="Bottom"
+                  Fill="{ThemeResource NewsRuleBrush}"
+                  Visibility="{x:Bind IsItem}" />
+                <Grid
+                  Height="{StaticResource NewsBorderSection}"
+                  VerticalAlignment="Bottom"
+                  Visibility="{x:Bind HasProgress}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="{x:Bind views:BindFunctions.Star(Progress)}" />
+                    <ColumnDefinition Width="{x:Bind views:BindFunctions.Rest(Progress)}" />
+                  </Grid.ColumnDefinitions>
+                  <Rectangle Fill="{ThemeResource NewsInkBrush}" />
+                </Grid>
+                <!-- Selected: a 2 epx ink rule at the left edge. Needs you: the crimson rule, drawn over it. -->
+                <Rectangle
+                  Width="{StaticResource NewsBorderSection}"
+                  HorizontalAlignment="Left"
+                  Fill="{ThemeResource NewsInkBrush}"
+                  Visibility="{x:Bind IsSelected, Mode=OneWay}" />
+                <Rectangle
+                  Width="{StaticResource NewsBorderSection}"
+                  HorizontalAlignment="Left"
+                  Fill="{ThemeResource NewsBrandBrush}"
+                  Visibility="{x:Bind NeedsYou}" />
+                <StackPanel Margin="12,8,12,0">
+                  <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                      Foreground="{ThemeResource NewsInkBrush}"
+                      Style="{StaticResource BodyStrongTextBlockStyle}"
+                      Text="{x:Bind Title}"
+                      TextTrimming="CharacterEllipsis"
+                      TextWrapping="NoWrap" />
+                    <TextBlock
+                      Grid.Column="1"
+                      VerticalAlignment="Center"
+                      Foreground="{ThemeResource NewsInk3Brush}"
+                      Style="{StaticResource CaptionTextBlockStyle}"
+                      Text="{x:Bind When, Mode=OneWay}" />
+                  </Grid>
+                  <TextBlock
+                    Foreground="{ThemeResource NewsInk2Brush}"
+                    Style="{StaticResource NewsLabelTextStyle}"
+                    Text="{x:Bind Line}"
+                    TextTrimming="CharacterEllipsis"
+                    TextWrapping="NoWrap" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListView.ItemTemplate>
+        </ListView>
+      </Grid>
+
+      <Rectangle
+        Grid.Column="1"
+        Width="{StaticResource NewsBorderHairline}"
+        Fill="{ThemeResource NewsRuleBrush}" />
+
+      <ScrollViewer Grid.Column="2" Padding="24,12,0,16" Visibility="{x:Bind ViewModel.HasDetail, Mode=OneWay}">
+        <StackPanel MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="8">
+          <Button x:Name="BackButton" Click="OnBack" Content="Back to the inbox" Visibility="Collapsed" />
+          <TextBlock
+            AutomationProperties.HeadingLevel="Level2"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            Text="{x:Bind ViewModel.DetailHeading, Mode=OneWay}"
+            TextWrapping="Wrap" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.DetailMeta, Mode=OneWay}" TextWrapping="Wrap" />
+
+          <!-- A failure, stall or refused subject: bold ink under a 2 epx ink left rule, with Copy. Never crimson. -->
+          <Grid
+            Padding="12,0,0,0"
+            BorderBrush="{ThemeResource NewsInkBrush}"
+            BorderThickness="2,0,0,0"
+            ColumnSpacing="8"
+            Visibility="{x:Bind ViewModel.HasReason, Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock
+              IsTextSelectionEnabled="True"
+              Style="{StaticResource BodyStrongTextBlockStyle}"
+              Text="{x:Bind ViewModel.DetailReason, Mode=OneWay}"
+              TextWrapping="Wrap" />
+            <Button Grid.Column="1" VerticalAlignment="Top" Click="OnCopyReason" Content="Copy" />
+          </Grid>
+
+          <TextBlock
+            Style="{StaticResource NewsReadingTextStyle}"
+            Text="{x:Bind ViewModel.DetailBody, Mode=OneWay}"
+            TextWrapping="Wrap"
+            Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.DetailBody), Mode=OneWay}" />
+
+          <!-- Everything the hash covers, so nothing hashed is hidden (ADR 0019 section 6.4). -->
+          <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
+            <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
+            <!-- Capped with its own scroll so Approve stays in view without scrolling the pane (design/board.md, 1100). -->
+            <ScrollViewer MaxHeight="108" AutomationProperties.Name="What your answer covers">
+              <TextBlock
+                IsTextSelectionEnabled="True"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Text="{x:Bind ViewModel.SubjectText, Mode=OneWay}"
+                TextWrapping="Wrap" />
+            </ScrollViewer>
+          </StackPanel>
+
+          <!-- The decision block. High-tier controls: never default, never first focus, held for 1 s (HTierGuard). -->
+          <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
+            <TextBlock
+              Foreground="{ThemeResource NewsInk3Brush}"
+              IsTextSelectionEnabled="True"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Text="{x:Bind ViewModel.HashLine, Mode=OneWay}"
+              TextWrapping="Wrap" />
+            <TextBox
+              x:Name="NoteBox"
+              MinHeight="64"
+              AcceptsReturn="True"
+              Header="Note"
+              MaxLength="4000"
+              PlaceholderText="Say what to change (Request changes needs a note)"
+              Text="{x:Bind ViewModel.Note, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              TextWrapping="Wrap" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button
+                AutomationProperties.AcceleratorKey="A"
+                AutomationProperties.Name="Approve and go to next"
+                Click="OnApprove"
+                IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}"
+                Style="{StaticResource AccentButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="Approve and go to next" />
+                  <Border Style="{StaticResource NewsKeyChipStyle}">
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="A" />
+                  </Border>
+                </StackPanel>
+              </Button>
+              <Button
+                AutomationProperties.AcceleratorKey="C"
+                AutomationProperties.Name="Request changes"
+                Click="OnRequestChanges"
+                IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="Request changes" />
+                  <Border Style="{StaticResource NewsKeyChipStyle}">
+                    <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="C" />
+                  </Border>
+                </StackPanel>
+              </Button>
+              <Button Click="OnReject" Content="Reject…" IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}" />
+            </StackPanel>
+            <!-- The service's answer stays under the controls until the next action. -->
+            <Grid ColumnSpacing="8" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.DecisionAnswer), Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock
+                x:Name="DecisionText"
+                AutomationProperties.LiveSetting="Polite"
+                IsTextSelectionEnabled="True"
+                Style="{x:Bind views:BindFunctions.AnswerStyle(ViewModel.DecisionIsRefusal), Mode=OneWay}"
+                Text="{x:Bind ViewModel.DecisionAnswer, Mode=OneWay}"
+                TextWrapping="Wrap" />
+              <Button
+                Grid.Column="1"
+                VerticalAlignment="Top"
+                Click="OnCopyDecision"
+                Content="Copy"
+                Visibility="{x:Bind ViewModel.DecisionIsRefusal, Mode=OneWay}" />
+            </Grid>
+            <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.GateCountLine, Mode=OneWay}" />
+          </StackPanel>
+
+          <Button Click="OnOpenCredentials" Content="Open its row in Credentials" Visibility="{x:Bind ViewModel.IsCredentialDetail, Mode=OneWay}" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- The answer line: one line at the foot of the sheet, for answers whose control has gone. Hidden while empty, so a
+         short window gives the inbox its height. -->
+    <Grid
+      Grid.Row="3"
+      Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.AnswerLine), Mode=OneWay}"
+      Padding="0,6,0,6"
+      BorderBrush="{ThemeResource NewsRuleBrush}"
+      BorderThickness="0,1,0,0"
+      ColumnSpacing="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock
+        x:Name="AnswerText"
+        AutomationProperties.LiveSetting="Polite"
+        IsTextSelectionEnabled="True"
+        Style="{x:Bind views:BindFunctions.AnswerStyle(ViewModel.AnswerIsRefusal), Mode=OneWay}"
+        Text="{x:Bind ViewModel.AnswerLine, Mode=OneWay}"
+        TextTrimming="CharacterEllipsis" />
+      <Button
+        Grid.Column="1"
+        Click="OnCopyAnswer"
+        Content="Copy"
+        Visibility="{x:Bind ViewModel.AnswerIsRefusal, Mode=OneWay}" />
+    </Grid>
+  </Grid>
 </Page>

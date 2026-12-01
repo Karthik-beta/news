@@ -20,6 +20,11 @@
     <!-- The frozen Hotline contract (#147): frame bytes and the service.ping replies the shell reads. -->
     <None Include="..\..\..\contracts\hotline\fixtures\framing.json" Link="hotline\framing.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\fixtures\service.ping.json" Link="hotline\service.ping.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Desk's other cases (DeskTests): the status board's error, and the gate answers. -->
+    <None Include="..\..\..\contracts\hotline\fixtures\status.json" Link="hotline\status.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\gate.approve.json" Link="hotline\gate.approve.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\gate.changes.json" Link="hotline\gate.changes.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\contracts\hotline\fixtures\gate.reject.json" Link="hotline\gate.reject.json" CopyToOutputDirectory="PreserveNewest" />
     <!-- The Credentials screen's commands, and the credentialName enum the screen must match. -->
     <None Include="..\..\..\contracts\hotline\fixtures\credential.*.json" Link="hotline\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\..\contracts\hotline\common.schema.json" Link="hotline\common.schema.json" CopyToOutputDirectory="PreserveNewest" />

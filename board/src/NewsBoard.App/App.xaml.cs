@@ -24,6 +24,12 @@ public partial class App : Application
             e.Handled = true;
             Fail(e.Exception);
         };
+        // Fixture only (the screenshot harness): the theme is fixed before any window exists.
+        if (options.Theme is { } theme)
+        {
+            RequestedTheme = theme == "dark" ? ApplicationTheme.Dark : ApplicationTheme.Light;
+        }
+
         InitializeComponent();
     }
 
@@ -44,7 +50,7 @@ public partial class App : Application
             IHotline hotline = _options.SelfTest ? new BuiltInFixture() : new HotlineClient(connect);
             _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System), _options);
             _window.Activate();
-            if (!_options.SelfTest)
+            if (!_options.Automated)
             {
                 var current = AppInstance.GetCurrent();
                 Open(current.GetActivatedEventArgs());

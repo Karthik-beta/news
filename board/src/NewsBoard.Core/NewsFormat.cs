@@ -48,6 +48,21 @@ public static class NewsFormat
         return local.ToString(local.Year == today.Year ? "d MMM HH:mm" : "d MMM yyyy HH:mm", Culture);
     }
 
+    /// <summary>The clock time in <paramref name="zone"/> whatever the day: <c>09:00</c> (time strip labels).</summary>
+    public static string Clock(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", Culture);
+
+    /// <summary>Day and month in <paramref name="zone"/>: <c>2 Dec</c> (the time strip's midnight label).</summary>
+    public static string DayMonth(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("d MMM", Culture);
+
+    /// <summary>The local date in <paramref name="zone"/> as <c>usage.history</c> names its days: <c>2026-12-01</c>.</summary>
+    public static string IsoDay(DateTimeOffset at, TimeZoneInfo zone) =>
+        TimeZoneInfo.ConvertTime(at, zone).ToString("yyyy-MM-dd", Culture);
+
+    /// <summary>A US dollar figure with cents, as the provider bills: <c>$1.92</c>.</summary>
+    public static string Dollars(decimal value) => "$" + Number(value, 2);
+
     /// <summary>A full date for headings, no comma: <c>Tuesday 1 December 2026</c>.</summary>
     public static string FullDate(DateTimeOffset at, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(at, zone).ToString("dddd d MMMM yyyy", Culture);

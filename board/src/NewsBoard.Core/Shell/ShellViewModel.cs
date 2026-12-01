@@ -1,5 +1,6 @@
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
+using NewsBoard.Core.Desk;
 using NewsBoard.Core.Hotline;
 
 namespace NewsBoard.Core.Shell;
@@ -11,15 +12,13 @@ namespace NewsBoard.Core.Shell;
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
     private readonly IHotline _hotline;
-    private readonly TimeProvider _time;
 
     /// <summary>A shell that reads the service through <paramref name="hotline"/>.</summary>
     public ShellViewModel(IHotline hotline, TimeProvider time)
     {
         _hotline = hotline;
-        _time = time;
         Guard = new HTierGuard(time);
-        Desk = new DeskViewModel();
+        Desk = new DeskViewModel(hotline, Guard);
         Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone);
         Usage = new UsageViewModel(hotline);
@@ -88,7 +87,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial TimeZoneInfo Zone { get; private set; }
 
-    /// <summary>Asks the service how it is and updates the title bar, the banner and the Desk.</summary>
+    /// <summary>Asks the service how it is and updates the title bar and the banner; when it is up, the Desk too.</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         try
@@ -103,11 +102,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             var ping = reply.Data.Deserialize(HotlineJson.Default.PingData)
                 ?? throw new InvalidDataException("The service sent an empty status.");
             Zone = NewsFormat.Zone(ping.TimeZone);
-            Desk.Update(ping, _time.GetUtcNow(), Zone);
             if (ping.State == "up")
             {
                 StatusWords = "Service up";
                 IsBannerOpen = false;
+                await Desk.RefreshAsync(cancellationToken);
                 return;
             }
 

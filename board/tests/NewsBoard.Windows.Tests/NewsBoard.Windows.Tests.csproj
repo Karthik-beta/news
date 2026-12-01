@@ -13,6 +13,7 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\src\NewsBoard.Core\NewsBoard.Core.csproj" />
     <ProjectReference Include="..\..\src\NewsBoard.Platform\NewsBoard.Platform.csproj" />
   </ItemGroup>
 </Project>

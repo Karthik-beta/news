@@ -23,8 +23,13 @@
       <TitleBar.Content>
         <AutoSuggestBox x:Name="Palette" MaxWidth="440" VerticalAlignment="Center" PlaceholderText="Search runs, pages and commands" />
       </TitleBar.Content>
+      <!-- The status in words. The Fixture build says so here, before the status, instead of opening a second bar:
+           "Fixture data: Service up" is the fake Bureau's state, never the real one's (ADR 0019 section 6.5). -->
       <TitleBar.RightHeader>
-        <TextBlock Margin="16,0,16,0" VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Shell.StatusWords, Mode=OneWay}" />
+        <StackPanel Margin="16,0,16,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="4">
+          <TextBlock x:Name="FixtureWords" Foreground="{ThemeResource NewsInkBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="Fixture data, not the Bureau:" Visibility="Collapsed" />
+          <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Shell.StatusWords, Mode=OneWay}" />
+        </StackPanel>
       </TitleBar.RightHeader>
     </TitleBar>
 
@@ -48,26 +53,30 @@
       <Grid Background="{ThemeResource NewsPaperBrush}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <!-- The one state banner, only while Board cannot act. Never for success. -->
-        <InfoBar
-          IsClosable="False"
-          IsIconVisible="False"
-          IsOpen="{x:Bind Shell.IsBannerOpen, Mode=OneWay}"
-          Message="{x:Bind Shell.BannerMessage, Mode=OneWay}"
-          Severity="Informational"
-          Title="{x:Bind Shell.BannerTitle, Mode=OneWay}" />
-        <InfoBar
-          x:Name="FixtureBar"
-          Grid.Row="1"
-          IsClosable="False"
-          IsIconVisible="False"
-          IsOpen="False"
-          Severity="Informational"
-          Title="Fixture data: not connected to the Bureau" />
-        <Frame x:Name="ContentFrame" Grid.Row="2" />
+        <!-- The one state banner, only while Board cannot act; never for success (design/board.md "The state banner"):
+             docked, wash, a 2 epx ink rule along its top, radius 0, no icon, the state in words and one standard button.
+             The title-bar status words come from the same state, so the two always agree. -->
+        <Grid
+          Padding="24,8,24,8"
+          AutomationProperties.LiveSetting="Polite"
+          Background="{ThemeResource NewsWashBrush}"
+          BorderBrush="{ThemeResource NewsInkBrush}"
+          BorderThickness="0,2,0,0"
+          ColumnSpacing="12"
+          Visibility="{x:Bind Shell.IsBannerOpen, Mode=OneWay}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel>
+            <TextBlock Foreground="{ThemeResource NewsInkBrush}" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Shell.BannerTitle, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock Foreground="{ThemeResource NewsInkBrush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Shell.BannerMessage, Mode=OneWay}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1" VerticalAlignment="Center" Click="OnCopyBanner" Content="Copy" />
+        </Grid>
+        <Frame x:Name="ContentFrame" Grid.Row="1" />
       </Grid>
     </NavigationView>
   </Grid>
