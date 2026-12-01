@@ -576,8 +576,8 @@ jobs:
         if: steps.board.outputs.sln != ''
         run: dotnet publish src/NewsBoard.App/NewsBoard.App.csproj --configuration Release --no-restore -warnaserror -o "$RUNNER_TEMP/board-aot"
         working-directory: board
-      # ADR 0019 11.2, the #137 guard: launch the Release AOT build. --self-test renders the Desk from built-in data,
-      # opens no pipe and exits 0; AOT failures only show at run time. The Release binary must not know the fixture
+      # ADR 0019 11.2, the #137 guard: launch the Release AOT build. --self-test renders every screen from built-in
+      # data, times a warm switch to each (fails at 200 ms), opens no pipe and exits 0; AOT failures only show at run time. The Release binary must not know the fixture
       # pipe prefix (section 6.5).
       - name: Launch Release NewsBoard.exe --self-test
         if: steps.board.outputs.sln != ''
@@ -599,6 +599,8 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "NewsBoard.exe --self-test exited $($p.ExitCode)" }
           $line = Select-String -Path $out -Pattern 'first-frame-ms (\d+)' | Select-Object -First 1
           if ($line) { "Release AOT first frame: $($line.Matches[0].Groups[1].Value) ms" >> $env:GITHUB_STEP_SUMMARY }
+          $switches = Select-String -Path $out -Pattern 'switch-ms (\S+) ([\d.]+)' | ForEach-Object { "| $($_.Matches[0].Groups[1].Value) | $($_.Matches[0].Groups[2].Value) |" }
+          if ($switches) { "`nRelease AOT warm screen switch (budget 100 ms, fails at 200):`n`n| Screen | ms |`n|---|---|`n$($switches -join "`n")`n" >> $env:GITHUB_STEP_SUMMARY }
       - if: failure() && steps.board.outputs.sln != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

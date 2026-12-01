@@ -1,5 +1,4 @@
 #if FIXTURE
-using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
@@ -14,29 +13,26 @@ namespace NewsBoard.Desktop;
 
 /// <summary>
 /// The screenshot harness's side of the window (Fixture configuration only, never published): times a warm switch
-/// to the Desk, waits for the high-tier hold to end, writes a PNG of the window and exits.
+/// to the screen, waits for the high-tier hold to end, checks the screen is not empty, writes a PNG of the window and
+/// exits.
 /// </summary>
 public sealed partial class MainWindow
 {
-    private async Task CaptureAsync(Task firstRefresh, string path)
+    private async Task CaptureAsync(Task firstRefresh, string path, ScreenInfo screen)
     {
 #pragma warning disable CA1031 // The harness must exit with a code whatever went wrong.
         try
         {
             await firstRefresh;
 
-            // Screen switch, warm (the budget is 100 ms; CI fails at twice that): Desk to Runs and back once, then timed.
-            Go(Screen.Runs);
+            // Screen switch, warm (the budget is 100 ms; CI fails at twice that): to the screen and away once, then timed.
+            var away = screen.Screen == Screen.Desk ? Screen.Runs : Screen.Desk;
+            Go(screen.Screen);
             await NextFrameAsync();
-            Go(Screen.Desk);
+            Go(away);
             await NextFrameAsync();
-            Go(Screen.Runs);
-            await NextFrameAsync();
-            var watch = Stopwatch.StartNew();
-            Go(Screen.Desk);
-            await NextFrameAsync();
-            watch.Stop();
-            await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-switch-ms {watch.Elapsed.TotalMilliseconds:F1}"));
+            var ms = await TimeSwitchAsync(screen.Screen);
+            await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"switch-ms {screen.Slug} {ms:F1}"));
 
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
@@ -46,6 +42,7 @@ public sealed partial class MainWindow
             await NextFrameAsync();
             await NextFrameAsync();
 
+            await Console.Out.WriteLineAsync("screen-check " + (EmptyReason(screen.Screen) ?? "ok"));
             if (ContentFrame.Content is DeskPage desk)
             {
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
@@ -78,19 +75,6 @@ public sealed partial class MainWindow
             Environment.Exit(3);
         }
 #pragma warning restore CA1031
-    }
-
-    private static Task NextFrameAsync()
-    {
-        var done = new TaskCompletionSource();
-        EventHandler<object>? onFrame = null;
-        onFrame = (_, _) =>
-        {
-            CompositionTarget.Rendering -= onFrame;
-            done.TrySetResult();
-        };
-        CompositionTarget.Rendering += onFrame;
-        return done.Task;
     }
 }
 #endif

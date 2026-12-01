@@ -61,6 +61,13 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
+    <!-- Swatches: the tab faces ShowTab sets, read through typed properties, which Native AOT can marshal (a cast of a
+         resource lookup throws there). -->
+    <StackPanel Visibility="Collapsed">
+      <TextBlock x:Name="Sans400Swatch" FontFamily="{StaticResource NewsFontSans400}" />
+      <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
+    </StackPanel>
+
     <StackPanel Spacing="4">
       <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Runs" />
       <StackPanel Orientation="Horizontal" Spacing="16">

@@ -41,7 +41,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 - No `(Brush)` cast of a resource lookup in code (see Tokens below); `Style` lookups work.
 - Do not bind `Command` to a Core `RelayCommand` (an external type across the ABI): call view-model methods from Click handlers.
 - No reflection, no `JsonSerializer` without a source-generated context, no `dynamic`. CsWinRT1028 and CsWinRT1030 are errors.
-- The Release `--self-test` renders the Desk from `BuiltInFixture` under AOT and fails if its rows are missing. If your screen binds new types, make the self-test reach them.
+- The Release `--self-test` renders every screen from `BuiltInFixture` under AOT and fails if one throws, looks empty or reads something with no built-in answer. A new screen with a list goes in `MainWindow.ListScreens`; a new read is embedded (below).
 
 ## Tokens only
 
@@ -82,8 +82,7 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 
 ## Screenshots and the perf budget
 
-- `board/tools/screens.ps1` (run by CI's Board (Windows) job) starts the fake per scenario and runs the Fixture `NewsBoard.exe --pipe news-hotline-test-<id> --theme light|dark --size WxH --screenshot <png>`, at 1280×800 and 720×480. The PNGs and `perf.json` are the `board-screens` artifact of the run.
-- To screenshot a screen other than the Desk, extend `MainWindow.CaptureAsync` and `screens.ps1` with a `--screen <slug>` rather than copying them.
+- `board/tools/screens.ps1` (run by CI's Board (Windows) job) starts the fake per scenario and runs the Fixture `NewsBoard.exe --pipe news-hotline-test-<id> --screen <slug> --theme light|dark --size WxH --screenshot <png>`, at 1280×800 and 720×480. Its `$Plan` says which screens each scenario shoots (every screen in `needs-you`); add a scenario for a new screen's empty or failed state. The PNGs and `perf.json` are the `board-screens` artifact of the run.
 - Budget: a warm screen switch under 100 ms (CI fails at 200). Pages are cached (`NavigationCacheMode="Required"`), navigation has no transitions, and refreshes never rebuild a list.
 - The harness prints `desk-rows-in-view`; at 720×480 a loaded Desk must show at least three whole rows, or the job fails. A new screen with a list gets the same check. Below 640 epx of height, fold bands and fine print away rather than squeezing the list.
 - Look at your screenshots in the artifact before asking for review: both themes, both sizes, every scenario.
