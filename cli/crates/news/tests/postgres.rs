@@ -44,6 +44,8 @@ mod fixture;
 mod ghost;
 #[path = "postgres/home.rs"]
 mod home;
+#[path = "postgres/hotline_contract.rs"]
+mod hotline_contract;
 #[path = "postgres/huddle.rs"]
 mod huddle;
 #[path = "postgres/labels.rs"]

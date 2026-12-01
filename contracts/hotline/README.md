@@ -25,7 +25,7 @@ Annotations on each command (ignored by validators, read by the service and test
 | --- | --- |
 | `x-news-tier` | `R` (any same-user client at Medium integrity or above, including processes the service spawned) or `H` (Board only, never from a process in the service's AI job) |
 | `x-hotline-from` | `["board", "terminal"]` or `["board"]` |
-| `x-news-status` | The issue that implements the handler. The service registers every contracted command; one whose issue has not landed answers `precondition` naming it |
+| `x-news-status` | The issue that implements the handler. Informational. Every contracted command must have a handler in the service (`handlers.rs`, `reads.rs`): the `hotline_contract` PostgreSQL test fails otherwise |
 | `x-news-cli` | The terminal command that returns the same `data` in-process, or null |
 | `x-news-errors` | Error codes the command can return besides `usage` and `internal` from the frame layer |
 
@@ -114,17 +114,21 @@ A fake service matches requests on `cmd` and `args` and ignores `id` (it echoes 
 - a command lacks a success fixture, a failing command lacks an error fixture, or an H-tier command lacks its refusal;
 - a gate's `subject_sha` is not the hash of what the fixture shows, or a framing golden changed.
 
-`cargo test -p news-service contract::` checks the service's real output (`service.ping` in every state, `service.log` pages, `run.presets`, `standing.get`) against the schemas and the recorded fixtures. The commands that read PostgreSQL are checked by `cargo test -p news --test postgres -- --ignored`, which validates each reply with `check_output`. A change to the service's output that the contract does not allow fails one of these; a change to the contract that the service does not produce fails the others.
+`cargo test -p news-service contract::` checks the service's real output (`service.ping` in every state, `service.log` pages, `run.presets`, `standing.get`) against the schemas and the recorded fixtures.
+
+`cargo test -p news --test postgres -- --ignored hotline_contract` (CI's PostgreSQL job) is the other direction. The server's command table comes from `commands/*.schema.json`, not from the handlers, so a schema and fixture with no handler would pass every test above while the service answered `usage: unknown command`. This test sends every fixture request, all 30 commands, through `serve_conn` as Board to a test Bureau on a real database, and fails when a reply is `unknown command`, when an `ok` reply breaks its `$defs/output`, or when an error code is not declared in `x-news-errors`. The fixtures' ids do not exist in the test database, so most replies are `not_found` or `precondition`: it proves a handler ran and failed in a declared way, not that its success shape is right. `docker.*` runs against a stub `docker` command line; `service.update` answers `precondition` (the test binary is not the installed `news.exe`).
+
+The other 22 commands' success shapes are also checked from real data by the other PostgreSQL tests (`check_output` on a handler's reply). Not yet checked from real data by any test (the `run.cancel` check in `chief.rs` validates a hand-built object): `run.pause`, `run.resume`, `run.cancel`, `run.start_after_pause`, `gate.changes`, `gate.reject`, `service.update` and `docker.stop`. Their success fixtures are hand-written from the handlers (`handlers.rs`) and only prove they fit the schema.
 
 ## Updating the contract
 
 1. Change `commands/<cmd>.schema.json` (and `common.schema.json`, `events/`, `forms/` as needed) in the same PR as the code. Within protocol `v` 1, only additive changes: new optional properties, new commands, new enum values Board can ignore.
-2. A new command also needs: a `cmd` entry and an `if/then` block in `request.schema.json`, its tier annotations, and a handler (an unbuilt one answers `precondition` naming `x-news-status`).
+2. A new command also needs: a `cmd` entry and an `if/then` block in `request.schema.json`, its tier annotations, and a handler in `handlers.rs` or `reads.rs` (a contracted command without one answers `usage: unknown command`, and `hotline_contract` fails).
 3. `node contracts/hotline/generate.mjs index` rewrites `index.json`.
 4. Edit `fixtures/<cmd>.json`: add the new cases and fix the ones the change breaks. Keep the story consistent (the same run ids across commands). If a gate's summary or preview changes, recompute its `subject_sha`: the test prints the hash it expects.
 5. `NEWS_HOTLINE_RECORD=1 cargo test -p news-service contract::` re-records `fixtures/recorded/`.
 6. `node_modules/.bin/biome format --write contracts/hotline` (CI's lint fails on formatting; the generator and the recorder write unformatted JSON).
-7. `cargo test -p news-hotline --test fixtures` and `cargo test -p news-service`; the PostgreSQL tests run in CI.
+7. `cargo test -p news-hotline --test fixtures` and `cargo test -p news-service`; the PostgreSQL tests (`hotline_contract` among them) run in CI.
 8. Tell the Board (C#) side: its generated types and the fake service's fixtures come from these files.
 
 Re-recording the read-only commands from a running service (the numbers there are then real, so check the files before committing them): `node contracts/hotline/record.mjs <dir>` writes `status`, `run.list`, `lineup.list`, `standing.get`, `standing.history`, `docker.status`, `service.ping` and `service.log` replies from `\\.\pipe

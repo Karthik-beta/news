@@ -484,6 +484,26 @@
                     "type": "null"
                   }
                 ]
+              },
+              "superseded_by": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "run": {
+                        "$ref": "../common.schema.json#/$defs/shortId"
+                      },
+                      "finished_at": {
+                        "$ref": "../common.schema.json#/$defs/timestamp"
+                      }
+                    },
+                    "required": ["run", "finished_at"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": ["run_id", "short_id", "preset", "status", "finished_at", "reason"],

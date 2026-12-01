@@ -216,7 +216,8 @@
                   "preset": "flash",
                   "status": "failed",
                   "finished_at": "2026-11-30T21:14:55.000000Z",
-                  "reason": "source sec-edgar returned 429 for 3 attempts"
+                  "reason": "source sec-edgar returned 429 for 3 attempts",
+                  "superseded_by": null
                 }
               ],
               "refused_control": [
