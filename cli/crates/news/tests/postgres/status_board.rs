@@ -445,7 +445,8 @@ async fn a_failed_run_is_superseded_only_by_a_later_success_of_the_same_preset()
     };
     assert_eq!(
         superseded_by("r_ed01"),
-        json!({"run": "r_ed02", "finished_at": at(2)})
+        // the newest later success of the preset (r_ed03 at 07:00), not the first one
+        json!({"run": "r_ed03", "finished_at": at(7)})
     );
     assert_eq!(superseded_by("r_rc01"), Value::Null);
     assert_eq!(superseded_by("r_rc02"), Value::Null);
