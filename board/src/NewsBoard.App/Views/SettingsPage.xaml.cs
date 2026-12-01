@@ -28,9 +28,9 @@ public sealed partial class ServiceLogRows : ObservableCollection<ServiceLogRow>
 /// <summary><c>ApplicationData.LocalSettings</c>: packaged runs only (unpackaged there is no ApplicationData).</summary>
 internal sealed class AppDataStore : ILocalStore
 {
-    public string? Get(string key) => ApplicationData.Current.LocalSettings.Values[key] as string;
+    public string? Load(string key) => ApplicationData.Current.LocalSettings.Values[key] as string;
 
-    public void Set(string key, string value) => ApplicationData.Current.LocalSettings.Values[key] = value;
+    public void Save(string key, string value) => ApplicationData.Current.LocalSettings.Values[key] = value;
 
     public void Remove(string key) => ApplicationData.Current.LocalSettings.Values.Remove(key);
 }

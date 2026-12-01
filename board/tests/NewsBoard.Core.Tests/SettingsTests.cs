@@ -210,7 +210,7 @@ public sealed class SettingsTests
         vm.SetTheme("dark");
         vm.SetTheme("neon"); // not a theme: ignored
         vm.Notifications[1].IsOn = false;
-        store.Set(SettingsViewModel.WindowPlacementKey, "1,2,3,4,normal");
+        store.Save(SettingsViewModel.WindowPlacementKey, "1,2,3,4,normal");
 
         var again = new SettingsViewModel(new FakeHotline(_ => throw new InvalidOperationException()), new FixedTime(Now), guard, () => TimeZoneInfo.Utc);
         again.UseStore(store);
@@ -219,7 +219,7 @@ public sealed class SettingsTests
         Assert.True(again.Notifications[0].IsOn);
 
         again.ForgetWindowPlacement();
-        Assert.Null(store.Get(SettingsViewModel.WindowPlacementKey));
+        Assert.Null(store.Load(SettingsViewModel.WindowPlacementKey));
         Assert.StartsWith("The saved window position is forgotten", again.Answer, StringComparison.Ordinal);
     }
 

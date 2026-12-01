@@ -10,10 +10,10 @@ namespace NewsBoard.Core.Shell;
 public interface ILocalStore
 {
     /// <summary>The saved text, or null.</summary>
-    string? Get(string key);
+    string? Load(string key);
 
     /// <summary>Saves <paramref name="value"/>.</summary>
-    void Set(string key, string value);
+    void Save(string key, string value);
 
     /// <summary>Forgets <paramref name="key"/>.</summary>
     void Remove(string key);
@@ -25,10 +25,10 @@ public sealed class MemoryLocalStore : ILocalStore
     private readonly Dictionary<string, string> _values = new();
 
     /// <inheritdoc/>
-    public string? Get(string key) => _values.GetValueOrDefault(key);
+    public string? Load(string key) => _values.GetValueOrDefault(key);
 
     /// <inheritdoc/>
-    public void Set(string key, string value) => _values[key] = value;
+    public void Save(string key, string value) => _values[key] = value;
 
     /// <inheritdoc/>
     public void Remove(string key) => _values.Remove(key);
@@ -154,7 +154,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public void UseStore(ILocalStore store)
     {
         _store = store;
-        var saved = store.Get("theme");
+        var saved = store.Load("theme");
         Theme = saved is "light" or "dark" ? saved : "system";
         Notifications =
         [
@@ -171,7 +171,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (theme is "system" or "light" or "dark")
         {
-            _store.Set("theme", theme);
+            _store.Save("theme", theme);
             Theme = theme;
         }
     }
@@ -252,7 +252,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     internal void Touch() => Recompute();
 
-    internal void SetNotify(NotifyRow row) => _store.Set("notify." + row.Key, row.IsOn ? "on" : "off");
+    internal void SetNotify(NotifyRow row) => _store.Save("notify." + row.Key, row.IsOn ? "on" : "off");
 
     private static byte[] Args(long version, List<(string Key, string Json)> changes)
     {
@@ -281,7 +281,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private static bool IsServiceFailure(Exception e) =>
         e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException or FormatException;
 
-    private NotifyRow Notify(string key, string title) => new(this, key, title, _store.Get("notify." + key) != "off");
+    private NotifyRow Notify(string key, string title) => new(this, key, title, _store.Load("notify." + key) != "off");
 
     // Null when a value cannot be sent; each bad row says why under its own field.
     private List<(string Key, string Json)>? Collect()
