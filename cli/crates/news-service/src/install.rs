@@ -7,7 +7,7 @@
 //! administrators can write, grants his account the "Log on as a service" right, registers that path
 //! under his own account with a delayed automatic start, restart on failure and only the privileges
 //! the service needs, lets his account start and stop it (so Board's "Start service" needs no
-//! elevation), and adds Board's log-on entry for the installed binary. `--dry-run` prints the plan and
+//! elevation), and adds Board's log-on entry for the installed binary and a "News Board" Start menu shortcut. `--dry-run` prints the plan and
 //! changes nothing. Running `install` again updates the registration and the installed binary, which
 //! keeps the stored password when the service already logs on as his account; after changing his
 //! Windows password he runs `install --new-password`.
@@ -113,6 +113,7 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
              in %USERPROFILE%\\.local\\bin) in the install folder: the service runs those, never a \
              PATH lookup",
             "add Board's log-on entry for the account: the installed binary, board --minimized",
+            "add \"News Board\" to the all-users Start menu (the installed binary, board)",
         ],
         "text": format!(
             "Would copy {} to {} and register service {} under {} (delayed automatic start, restart \
@@ -480,6 +481,8 @@ fn install_elevated(
         .map_err(|e| io("cannot set the service's access list", e))?;
     news_win::set_logon_entry(Some(&board_command(&paths.exe)))
         .map_err(|e| io("cannot add Board's log-on entry", e))?;
+    news_win::set_start_menu_shortcut(Some(&paths.exe))
+        .map_err(|e| io("cannot add Board's Start menu shortcut", e))?;
     Ok(
         json!({"installed": true, "service": spec.name, "account": spec.account, "binary": spec.exe,
         "tools": tools, "database": database,
@@ -591,6 +594,10 @@ pub fn uninstall(elevated: bool) -> Result<Value, NewsError> {
         .map_err(|e| io("cannot remove the service", e))
         .and_then(|()| {
             news_win::set_logon_entry(None).map_err(|e| io("cannot remove Board's log-on entry", e))
+        })
+        .and_then(|()| {
+            news_win::set_start_menu_shortcut(None)
+                .map_err(|e| io("cannot remove Board's Start menu shortcut", e))
         })
         .map(|()| {
             // Best effort: a binary still running (this one, say) stays until it exits.
