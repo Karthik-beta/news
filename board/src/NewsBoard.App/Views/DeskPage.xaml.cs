@@ -85,7 +85,7 @@ public sealed partial class DeskPage
 
     // A live region is announced only when told (WinUI does not watch the text).
     private static void Announce(UIElement element) =>
-        FrameworkElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        FrameworkElementAutomationPeer.CreatePeerForElement(element).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     // Single keys act only outside text fields and without Ctrl or Alt (design/board.md, "Keyboard map").
     private void OnDeskKeyDown(object sender, KeyRoutedEventArgs e)
@@ -201,6 +201,7 @@ public sealed partial class DeskPage
     }
 
     // Headings are disabled containers: they take no focus and no selection, and J, K and the arrows pass over them.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "XAML wires event handlers to instance methods.")]
     private void OnInboxContainerChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.Item is InboxRow row)
@@ -338,7 +339,7 @@ public sealed partial class DeskPage
         }
     }
 
-    private Rectangle Box(double x, double y, double width, double height, Brush fill) =>
+    private static Rectangle Box(double x, double y, double width, double height, Brush fill) =>
         Place(new Rectangle { Width = width, Height = height, Fill = fill }, x, y);
 
     private TextBlock Words(string text, double x, double y, string style, string brush) =>
