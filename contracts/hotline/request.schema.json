@@ -39,6 +39,12 @@
         "docker.stop",
         "service.log",
         "service.update",
+        "huddle.questions",
+        "huddle.answer",
+        "eval.items",
+        "eval.label",
+        "form.submit",
+        "home.rollback",
         "subscribe"
       ]
     },
@@ -413,6 +419,102 @@
         "properties": {
           "args": {
             "$ref": "commands/service.update.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "huddle.questions"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/huddle.questions.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "huddle.answer"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/huddle.answer.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "eval.items"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/eval.items.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "eval.label"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/eval.label.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "form.submit"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/form.submit.schema.json#/$defs/input"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "home.rollback"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "args": {
+            "$ref": "commands/home.rollback.schema.json#/$defs/input"
           }
         }
       }

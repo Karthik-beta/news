@@ -1,0 +1,87 @@
+{
+  "cases": [
+    {
+      "name": "quiet_hours_keys",
+      "note": "Recorded from Standing::items: two keys set, the rest at their defaults.",
+      "reply": {
+        "envelope": {
+          "data": {
+            "created_at": "2026-11-30T21:05:12Z",
+            "items": [
+              {
+                "choices": null,
+                "default": 1,
+                "doc": "AI slots during quiet hours in reduced mode",
+                "is_set": false,
+                "key": "quiet_hours.ai_slots",
+                "max": 32,
+                "min": 0,
+                "type": "integer",
+                "value": 1
+              },
+              {
+                "choices": null,
+                "default": false,
+                "doc": "Quiet hours on or off",
+                "is_set": true,
+                "key": "quiet_hours.enabled",
+                "max": null,
+                "min": null,
+                "type": "boolean",
+                "value": true
+              },
+              {
+                "choices": null,
+                "default": "07:00",
+                "doc": "Quiet hours end (local time)",
+                "is_set": false,
+                "key": "quiet_hours.end",
+                "max": null,
+                "min": null,
+                "type": "time_of_day",
+                "value": "07:00"
+              },
+              {
+                "choices": ["dont_start", "reduced"],
+                "default": "dont_start",
+                "doc": "dont_start holds heavy starts; reduced starts them with fewer AI slots",
+                "is_set": false,
+                "key": "quiet_hours.mode",
+                "max": null,
+                "min": null,
+                "type": "enum",
+                "value": "dont_start"
+              },
+              {
+                "choices": null,
+                "default": "23:00",
+                "doc": "Quiet hours start (local time; may wrap midnight)",
+                "is_set": true,
+                "key": "quiet_hours.start",
+                "max": null,
+                "min": null,
+                "type": "time_of_day",
+                "value": "22:30"
+              }
+            ],
+            "version": 7
+          },
+          "ok": true,
+          "truncated": false,
+          "warnings": []
+        },
+        "id": "b-1",
+        "v": 1
+      },
+      "request": {
+        "args": {
+          "prefix": "quiet_hours."
+        },
+        "cmd": "standing.get",
+        "id": "b-1",
+        "v": 1
+      }
+    }
+  ],
+  "cmd": "standing.get"
+}

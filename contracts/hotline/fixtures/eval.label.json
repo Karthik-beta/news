@@ -1,0 +1,198 @@
+{
+  "cmd": "eval.label",
+  "cases": [
+    {
+      "name": "judge_pass",
+      "request": {
+        "v": 1,
+        "id": "b-4401",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "judge",
+          "judge": "wrong_direction",
+          "item": "a12:7731",
+          "pass": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4401",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "judge",
+            "item": "a12:7731",
+            "labelled": 35,
+            "target": 50,
+            "text": "Labelled a12:7731 (wrong_direction): 35 of 50."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "pair_same",
+      "request": {
+        "v": 1,
+        "id": "b-4402",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "pair",
+          "item": "g3:2210",
+          "same": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4402",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "kind": "pair",
+            "item": "g3:2210",
+            "labelled": 19,
+            "target": 60,
+            "text": "Labelled pair g3:2210: 19 of 60."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "item_gone",
+      "request": {
+        "v": 1,
+        "id": "b-4403",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "pair",
+          "item": "g3:9999",
+          "same": false
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4403",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no pair g3:9999",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "already_labelled",
+      "request": {
+        "v": 1,
+        "id": "b-4404",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "pair",
+          "item": "g3:2210",
+          "same": false
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4404",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "pair g3:2210 is already labelled",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-44",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "pair",
+          "item": "g3:2210",
+          "same": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-44",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "eval.label is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4405",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "pair",
+          "item": "g3:2210",
+          "same": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4405",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "a_judge_label_needs_a_judge",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4406",
+        "cmd": "eval.label",
+        "args": {
+          "kind": "judge",
+          "item": "a12:7731",
+          "pass": true
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4406",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "eval.label: invalid args: {\"item\":\"a12:7731\",\"kind\":\"judge\",\"pass\":true} is not valid under any of the schemas listed in the 'oneOf' keyword at ",
+            "retryable": false,
+            "details": {
+              "schema_error": "not valid under any of the schemas listed in the 'oneOf' keyword at "
+            }
+          }
+        }
+      }
+    }
+  ]
+}

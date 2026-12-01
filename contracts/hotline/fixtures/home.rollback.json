@@ -1,0 +1,207 @@
+{
+  "cmd": "home.rollback",
+  "cases": [
+    {
+      "name": "rolled_back",
+      "request": {
+        "v": 1,
+        "id": "b-4601",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 12
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4601",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "version": 12,
+            "live_version": 12,
+            "already_live": false,
+            "purged": ["/", "/economy/", "/science/"],
+            "text": "Curation v12 is live again."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "already_live",
+      "request": {
+        "v": 1,
+        "id": "b-4602",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 13
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4602",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "version": 13,
+            "live_version": 13,
+            "already_live": true,
+            "purged": [],
+            "text": "Curation v13 is already live."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
+      "name": "no_such_version",
+      "request": {
+        "v": 1,
+        "id": "b-4603",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 99
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4603",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "not_found",
+            "message": "no curation version 99",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "api_origin_not_set",
+      "request": {
+        "v": 1,
+        "id": "b-4604",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 12
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4604",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "precondition",
+            "message": "NEWS_WRITE_API_ORIGIN is not set",
+            "retryable": false,
+            "hint": "the write API's origin, for example https://api.news.karthik.nz"
+          }
+        }
+      }
+    },
+    {
+      "name": "write_api_changed_underneath",
+      "request": {
+        "v": 1,
+        "id": "b-4605",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 12
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4605",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "conflict",
+            "message": "the live curation changed while rolling back",
+            "retryable": false
+          }
+        }
+      }
+    },
+    {
+      "name": "not_from_board",
+      "request": {
+        "v": 1,
+        "id": "t-46",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 12
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "t-46",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "gated",
+            "message": "home.rollback is accepted only from Board",
+            "retryable": false,
+            "details": {
+              "refusal": "not_board"
+            },
+            "text": "This action can only be taken in Board."
+          }
+        }
+      }
+    },
+    {
+      "name": "service_not_up",
+      "request": {
+        "v": 1,
+        "id": "b-4606",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 12
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4606",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "upstream_unavailable",
+            "message": "the Bureau service is not up yet",
+            "retryable": true,
+            "text": "The Bureau service is starting or waiting for the database; try again shortly."
+          }
+        }
+      }
+    },
+    {
+      "name": "version_zero",
+      "request_invalid": true,
+      "request": {
+        "v": 1,
+        "id": "b-4607",
+        "cmd": "home.rollback",
+        "args": {
+          "version": 0
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-4607",
+        "envelope": {
+          "ok": false,
+          "error": {
+            "code": "usage",
+            "message": "home.rollback: invalid args: 0 is less than the minimum of 1 at /version",
+            "retryable": false,
+            "details": {
+              "schema_error": "0 is less than the minimum of 1 at /version"
+            }
+          }
+        }
+      }
+    }
+  ]
+}
