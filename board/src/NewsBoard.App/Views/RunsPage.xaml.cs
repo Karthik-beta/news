@@ -150,7 +150,7 @@ public sealed partial class RunsPage
         {
             var on = tab == chosen;
             tab.BorderThickness = on ? underline : default;
-            tab.FontFamily = (FontFamily)Application.Current.Resources[on ? "NewsFontSans600" : "NewsFontSans400"];
+            tab.FontFamily = on ? Sans600Swatch.FontFamily : Sans400Swatch.FontFamily;
             AutomationProperties.SetItemStatus(tab, on ? "Chosen" : "");
             panel.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         }
