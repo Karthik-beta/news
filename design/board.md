@@ -166,6 +166,10 @@ Never crimson: counts and badges (the Needs you count is ink), group headings (t
 
 **Not used** (the Board lint rejects the names): `SettingsCard`, `SettingsExpander`, Expander as a card, card borders with a fill around content; `AcrylicBrush`, `DesktopAcrylicBackdrop`; `PersonPicture`, `RatingControl`, coloured `InfoBadge`, `ProgressRing` for loading, `ParallaxView`, `AnimatedVisualPlayer`, `TitleLargeTextBlockStyle`, `DisplayTextBlockStyle`. No middle-dot strings in labels: separate with spacing, commas or line breaks (`content-style.md`).
 
+## App icon
+
+Karthik chose direction B on 2 Dec 2026: paper, the chart's ink hairline with the crimson tag at its left end, and a Literata Bold "N" in ink, the same rule and tag every News chart carries. At 24 px and below the hairline is dropped and the tag and "N" grow, so both still read. `board/tools/icons.py` draws every size from the tokens and the packaged font (`python board/tools/icons.py`); never edit the PNGs by hand.
+
 ## Focus (W7)
 
 - `FocusVisualKind` stays **HighVisibility**: outer rect `color.focus` at `border.focus` (2 epx), inner rect `color.paper` at 1 epx (the site's offset, drawn the Windows way). `FocusStrokeColorOuterBrush` and `FocusStrokeColorInnerBrush` map to them.
