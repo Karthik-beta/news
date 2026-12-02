@@ -112,6 +112,17 @@ async fn scenarios_pick_their_cases() {
     assert!(ok(&ask(&needs, "run.start", start.clone()).await));
     let r = ask(&failures, "run.start", start).await;
     assert_eq!(r["envelope"]["error"]["code"], "conflict", "{r}");
+    // ...but Runs shows the Desk's failed run: the scenario names its run.list and run.show cases.
+    let r = ask(&failures, "run.list", json!({"limit": 100})).await;
+    let items = r["envelope"]["data"]["items"].as_array().unwrap();
+    assert!(
+        items
+            .iter()
+            .any(|i| i["short_id"] == "r_z3t6" && i["status"] == "failed"),
+        "{r}"
+    );
+    let r = ask(&failures, "run.show", json!({"run": "r_z3t6"})).await;
+    assert_eq!(r["envelope"]["data"]["wrap"]["status"], "failed", "{r}");
 
     // A gate hash Board got wrong is not approved: the real service's `gated` (subject_changed).
     let gate =

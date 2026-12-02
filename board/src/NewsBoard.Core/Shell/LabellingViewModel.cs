@@ -282,9 +282,12 @@ public sealed partial class LabellingViewModel : ObservableObject
             _index = 0;
             if (_items.Count == 0)
             {
-                EmptyText = _skipped.Count == 0
-                    ? "Nothing waits in " + set.Title + "."
-                    : "Only skipped items are left in " + set.Title + ". They come back when you open the set again.";
+                // The count and the items come from one reply; when they disagree, say so rather than "nothing waits".
+                EmptyText = _skipped.Count > 0
+                    ? "Only skipped items are left in " + set.Title + ". They come back when you open the set again."
+                    : _waiting > 0
+                        ? "The service counts " + NewsFormat.Whole(_waiting) + " waiting in " + set.Title + " but sent none to label. Open the set again to retry."
+                        : "Nothing waits in " + set.Title + ".";
                 return;
             }
 
@@ -327,7 +330,7 @@ public sealed partial class LabellingViewModel : ObservableObject
     }
 
     private static string ProgressLine(int labelled, int waiting, int target) =>
-        NewsFormat.Whole(labelled) + " of " + NewsFormat.Whole(target) + " labelled, " + NewsFormat.Whole(waiting) + " waiting";
+        NewsFormat.Whole(labelled) + " of " + NewsFormat.Whole(target) + " labelled, " + (waiting == 0 ? "none" : NewsFormat.Whole(waiting)) + " waiting";
 
     // A pair side is a free object (title, source, start of text, member titles): its text fields, one per line.
     private static string Describe(JsonElement? side)

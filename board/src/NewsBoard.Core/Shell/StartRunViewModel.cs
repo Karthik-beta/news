@@ -167,7 +167,7 @@ public sealed partial class ArgField : ObservableObject
 }
 
 /// <summary>One preset in the list: what it does, its markers and its start form.</summary>
-public sealed class PresetRow
+public sealed partial class PresetRow : ObservableObject
 {
     internal PresetRow(PresetDecl decl, string markers, string? formRun)
     {
@@ -224,6 +224,10 @@ public sealed class PresetRow
 
     /// <summary>The short id of this preset's run that waits at a form, from the status reply's <c>waiting</c>.</summary>
     internal string? FormRun { get; }
+
+    /// <summary>Whether this is the chosen preset: the row draws the 2 epx ink rule at its left edge (design/board.md R9).</summary>
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
 }
 
 /// <summary>One pairwise question of an open Huddle form: which story deserved a page first.</summary>
@@ -421,6 +425,12 @@ public sealed partial class StartRunViewModel : ObservableObject
             return;
         }
 
+        if (Selected is { } previous)
+        {
+            previous.IsSelected = false;
+        }
+
+        row.IsSelected = true;
         Selected = row;
         _offer = null;
         QueueName = "";

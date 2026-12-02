@@ -11,6 +11,43 @@
   <SolidColorBrush x:Key="ListViewItemSelectionIndicatorPressedBrush" Color="Transparent" />
   <SolidColorBrush x:Key="ListViewItemSelectionIndicatorDisabledBrush" Color="Transparent" />
 
+  <!-- A table row (W4): full width, no inset margin, radius 0, the content stretched so the item template's Grid shares
+       its column widths with the header's. Hover and selection keep Fluent's presenter (wash); the template draws the
+       hairline, and the 2 epx ink rule where a row can be chosen. -->
+  <Style x:Key="NewsTableRowStyle" BasedOn="{StaticResource DefaultListViewItemStyle}" TargetType="ListViewItem">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="{ThemeResource NewsRadiusNone}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <!-- A chosen item in a row of choices (label sets, Settings sections, Theme): words, a 2 epx ink underline and
+       Fira Sans 600 when chosen, never Fluent's pill. Views/Choices.cs sets the underline and the face on selection. -->
+  <Style TargetType="SelectorBarItem">
+    <Setter Property="Foreground" Value="{ThemeResource NewsInkBrush}" />
+    <Setter Property="FontFamily" Value="{ThemeResource NewsFontSans400}" />
+    <Setter Property="FontSize" Value="{ThemeResource NewsFontSizeUi}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Margin" Value="0,0,16,0" />
+    <Setter Property="UseSystemFocusVisuals" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="SelectorBarItem">
+          <Grid Padding="0,4,0,0" Background="Transparent" RowSpacing="4">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" Foreground="{TemplateBinding Foreground}" Text="{TemplateBinding Text}" />
+            <Border Grid.Row="1" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="{TemplateBinding BorderThickness}" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- A key hint inside a button: "Approve and go to next  A". Radius chip (3), control-border edge. -->
   <Style x:Key="NewsKeyChipStyle" TargetType="Border">
     <Setter Property="BorderBrush" Value="{ThemeResource NewsControlBorderBrush}" />

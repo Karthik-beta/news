@@ -1172,6 +1172,138 @@
       }
     },
     {
+      "name": "failed_flash",
+      "note": "The open failure on the Desk (status's problems.failed_runs); the fake Bureau's failures scenario answers with it.",
+      "request": {
+        "v": 1,
+        "id": "b-2207",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_z3t6"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2207",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run": {
+              "run_id": "9bf31c7f-f035-4e1c-a8d2-4b6f0c3e7a97",
+              "short_id": "r_z3t6",
+              "preset": "flash",
+              "preset_name": "Flash",
+              "heavy": false,
+              "origin": "schedule",
+              "schedule_key": null,
+              "status": "failed",
+              "step": {
+                "seq": 2,
+                "id": "fetch",
+                "title": "Fetch sources",
+                "kind": "code",
+                "status": "failed"
+              },
+              "steps": 3,
+              "progress": null,
+              "queued_at": "2026-11-30T21:00:00.000000Z",
+              "started_at": "2026-11-30T21:00:02.000000Z",
+              "last_seen_at": "2026-11-30T21:14:55.000000Z",
+              "stalled": false,
+              "paused_reason": null,
+              "stop_mode": null,
+              "resume_at": null,
+              "stopping": null
+            },
+            "args": {},
+            "settings_version": 7,
+            "budget": {},
+            "steps": [
+              {
+                "seq": 1,
+                "id": "preflight",
+                "title": "Preflight",
+                "kind": "code",
+                "status": "done",
+                "attempt": 1,
+                "started_at": "2026-11-30T21:00:02.000000Z",
+                "finished_at": "2026-11-30T21:00:05.000000Z",
+                "progress": null,
+                "summary": null
+              },
+              {
+                "seq": 2,
+                "id": "fetch",
+                "title": "Fetch sources",
+                "kind": "code",
+                "status": "failed",
+                "attempt": 3,
+                "started_at": "2026-11-30T21:00:05.000000Z",
+                "finished_at": "2026-11-30T21:14:55.000000Z",
+                "progress": null,
+                "summary": null
+              },
+              {
+                "seq": 3,
+                "id": "write",
+                "title": "Write the flash",
+                "kind": "ai_batch",
+                "status": "pending",
+                "attempt": 0,
+                "started_at": null,
+                "finished_at": null,
+                "progress": null,
+                "summary": null
+              }
+            ],
+            "gates": [],
+            "ai_calls": {
+              "total": 0,
+              "items": []
+            },
+            "wrap": {
+              "run_id": "9bf31c7f-f035-4e1c-a8d2-4b6f0c3e7a97",
+              "short_id": "r_z3t6",
+              "preset": "flash",
+              "status": "failed",
+              "origin": "schedule",
+              "schedule_key": null,
+              "settings_version": 7,
+              "queued_at": "2026-11-30T21:00:00.000000Z",
+              "started_at": "2026-11-30T21:00:02.000000Z",
+              "finished_at": "2026-11-30T21:14:55.000000Z",
+              "reason": "source sec-edgar returned 429 for 3 attempts",
+              "steps": [
+                {
+                  "seq": 1,
+                  "step": "preflight",
+                  "status": "done"
+                },
+                {
+                  "seq": 2,
+                  "step": "fetch",
+                  "status": "failed"
+                },
+                {
+                  "seq": 3,
+                  "step": "write",
+                  "status": "pending"
+                }
+              ],
+              "counts": {},
+              "approvals": [],
+              "tokens": null,
+              "unresolved_publishes": [],
+              "text": "Flash r_z3t6 failed at Fetch sources after 3 attempts."
+            },
+            "text": "Flash r_z3t6 failed at step 2 of 3, Fetch sources: source sec-edgar returned 429 for 3 attempts."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
       "name": "no_such_run",
       "request": {
         "v": 1,

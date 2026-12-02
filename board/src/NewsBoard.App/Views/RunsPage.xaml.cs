@@ -21,6 +21,9 @@ public sealed partial class RunsPage
     // Whether a run is open in the stacked layout (below 960 epx), where the detail replaces the list.
     private bool _drilled;
 
+    // Whether the list shows Took and Tokens: only when it fills the sheet (design/board.md V1).
+    private bool _figures = true;
+
     /// <summary>Builds the page; the shell arrives with the navigation. The page is cached, so the list survives screen switches.</summary>
     public RunsPage()
     {
@@ -48,6 +51,10 @@ public sealed partial class RunsPage
                 new LogRowCollection(),
                 new AiCallRowCollection());
             Bindings.Update();
+            await RefreshAsync();
+            await ViewModel.OpenFirstAsync();
+            Reselect(ViewModel);
+            return;
         }
 
         await RefreshAsync();
@@ -158,6 +165,28 @@ public sealed partial class RunsPage
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e) => Layout();
 
+    private void OnRunContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (args.ItemContainer.ContentTemplateRoot is Grid row)
+        {
+            ShowFigures(row);
+        }
+    }
+
+    // Took and Tokens (columns 2 and 3) in the header and every drawn row; rows drawn later follow in OnRunContainer.
+    private void ShowFigures(Grid row)
+    {
+        row.ColumnDefinitions[2].Width = _figures ? new GridLength(104) : new GridLength(0);
+        row.ColumnDefinitions[3].Width = _figures ? new GridLength(112) : new GridLength(0);
+        foreach (var cell in row.Children.OfType<FrameworkElement>())
+        {
+            if (Grid.GetColumn(cell) is 2 or 3)
+            {
+                cell.Visibility = _figures ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+    }
+
     private void Layout()
     {
         if (XamlRoot is null)
@@ -174,7 +203,20 @@ public sealed partial class RunsPage
         var star = new GridLength(1, GridUnitType.Star);
         ListColumn.Width = stacked
             ? (_drilled ? new GridLength(0) : star)
-            : new GridLength(width < MediumSheet ? 400 : width < WideSheet ? 480 : 560);
+            : new GridLength(width < MediumSheet ? 464 : width < WideSheet ? 500 : 560);
+        if (_figures != stacked)
+        {
+            _figures = stacked;
+            ShowFigures(ListHeader);
+            foreach (var item in RunList.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [])
+            {
+                if (item.ContentTemplateRoot is Grid row)
+                {
+                    ShowFigures(row);
+                }
+            }
+        }
+
         DetailColumn.Width = stacked && !_drilled ? new GridLength(0) : star;
         ListPane.Visibility = stacked && _drilled ? Visibility.Collapsed : Visibility.Visible;
         DetailPane.Visibility = stacked && !_drilled ? Visibility.Collapsed : Visibility.Visible;

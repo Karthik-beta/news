@@ -37,7 +37,7 @@ public sealed class CredentialRow(string name, string label, string usedBy, bool
     /// <summary>When the provider last accepted it; as <see cref="LastUsed"/>.</summary>
     public string LastAccepted { get; } = lastAccepted;
 
-    /// <summary>"Last refusal: http_401" when the provider refused it last time; empty otherwise.</summary>
+    /// <summary>"Refused 1 Dec 09:40: unauthorised (HTTP 401)" when the provider refused it last time; empty otherwise.</summary>
     public string LastError { get; } = lastError;
 }
 
@@ -335,7 +335,30 @@ public sealed partial class CredentialsViewModel : ObservableObject
         }
 
         var error = Text(item, "last_error_code");
-        return (When(Text(item, "last_used_at"), "None yet"), When(Text(item, "last_ok_at"), "None yet"), error is null ? "" : "Last refusal: " + error);
+        var used = When(Text(item, "last_used_at"), "None yet");
+        return (used, When(Text(item, "last_ok_at"), "None yet"), error is null ? "" : "Refused " + used + ": " + RefusalWords(error));
+    }
+
+    /// <summary>A provider's refusal code in words: <c>http_401</c> is "unauthorised (HTTP 401)"; another code keeps its words.</summary>
+    public static string RefusalWords(string code)
+    {
+        if (code.StartsWith("http_", StringComparison.Ordinal)
+            && int.TryParse(code.AsSpan(5), NumberStyles.None, CultureInfo.InvariantCulture, out var status))
+        {
+            var words = status switch
+            {
+                400 => "bad request",
+                401 => "unauthorised",
+                403 => "forbidden",
+                404 => "not found",
+                429 => "too many requests",
+                _ => "",
+            };
+            var http = "HTTP " + status.ToString(CultureInfo.InvariantCulture);
+            return words.Length > 0 ? words + " (" + http + ")" : http;
+        }
+
+        return code.Replace('_', ' ');
     }
 
     private string When(string? timestamp, string none) =>

@@ -546,6 +546,49 @@ jobs:
         if: steps.board.outputs.sln != ''
         run: dotnet build src/NewsBoard.App/NewsBoard.App.csproj --configuration Fixture --no-restore -warnaserror
         working-directory: board
+      # The runner's desktop is 1024x768, which clamps a 1280x800 window to about 1028x779. Make it 1920x1080 first
+      # (Set-DisplayResolution where Windows Server has it, else ChangeDisplaySettings), and say what it became.
+      - name: Display resolution for the screenshots
+        if: steps.board.outputs.sln != ''
+        shell: pwsh
+        run: |
+          $done = $false
+          if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+            try { Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop; $done = $true } catch { Write-Host "Set-DisplayResolution: $_" }
+          }
+          if (-not $done) {
+            Add-Type -TypeDefinition @'
+          using System.Runtime.InteropServices;
+          public static class NewsDisplay {
+            [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+            public struct DevMode {
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+              public short SpecVersion, DriverVersion, Size, DriverExtra;
+              public int Fields, PositionX, PositionY, DisplayOrientation, DisplayFixedOutput;
+              public short Color, Duplex, YResolution, TTOption, Collate;
+              [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+              public short LogPixels;
+              public int BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency, IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+            }
+            [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool EnumDisplaySettings(string device, int mode, ref DevMode devMode);
+            [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern int ChangeDisplaySettings(ref DevMode devMode, int flags);
+            public static int Set(int width, int height) {
+              var mode = new DevMode();
+              mode.Size = (short)Marshal.SizeOf(mode);
+              EnumDisplaySettings(null, -1, ref mode);
+              mode.PelsWidth = width;
+              mode.PelsHeight = height;
+              mode.Fields = 0x80000 | 0x100000;
+              return ChangeDisplaySettings(ref mode, 0);
+            }
+          }
+          '@
+            Write-Host "ChangeDisplaySettings returned $([NewsDisplay]::Set(1920, 1080)) (0 is success)"
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Write-Host "Display now $($bounds.Width)x$($bounds.Height)"
+          "Board screenshots: display $($bounds.Width)x$($bounds.Height)" >> $env:GITHUB_STEP_SUMMARY
       # Screenshots: the Fixture build against news-fake-bureau, each scenario, light and dark, 1280x800 and the
       # 720x480 minimum; the warm screen-switch time goes to perf.json and the job summary (fails at 2x 100 ms).
       - name: Screenshots against the fake Bureau

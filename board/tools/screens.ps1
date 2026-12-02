@@ -5,7 +5,8 @@
 # scenario, and the empty or failed states of the screens that have one.
 # Writes <out>/<screen>-<scenario>-<theme>-<size>.png and a perf.json. Fails when a warm screen switch takes more than
 # twice the 100 ms budget, when a screen looks empty in needs-you (no page, no words, or a list that drew no rows), or
-# when the smallest window shows fewer than three whole inbox rows on a loaded Desk (design/board.md W8, W9 and D8).
+# when the smallest window shows fewer than three whole rows of a loaded list (all of them when it has fewer): the
+# Desk's inbox and each list screen's table (design/board.md W8, W9, D8 and V7). The log also says the window's size.
 #
 #   pwsh board/tools/screens.ps1 -Board <NewsBoard.exe> -Fake <news-fake-bureau.exe> -Out <folder>
 param(
@@ -27,7 +28,10 @@ param(
   # The minimum window must keep this many inbox rows in view, in every scenario where the service answers.
   [string]$MinimumSize = '720x480',
   [int]$MinimumRows = 3,
-  [string[]]$LoadedScenarios = @('needs-you', 'quiet', 'failures')
+  [string[]]$LoadedScenarios = @('needs-you', 'quiet', 'failures'),
+  # List screens whose first list (the table, or Start a run's presets) must keep $MinimumRows rows in view. Usage
+  # opens with its chart, not a list, and Labelling and Settings have none.
+  [string[]]$RowScreens = @('runs', 'start', 'sources', 'home', 'credentials', 'docker')
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -72,6 +76,15 @@ foreach ($scenario in $Plan.Keys) {
             $rows = Select-String -Path $log -Pattern 'desk-rows-in-view (\d+)' | Select-Object -First 1
             $inView = if ($rows) { [int]$rows.Matches[0].Groups[1].Value } else { 0 }
             if ($inView -lt $MinimumRows) { $problems += "$name shows $inView inbox rows, fewer than $MinimumRows" }
+          }
+          if ($RowScreens -contains $screen -and $size -eq $MinimumSize -and $LoadedScenarios -contains $scenario) {
+            $rows = Select-String -Path $log -Pattern '^rows-in-view (\d+) (\d+)' | Select-Object -First 1
+            if (-not $rows) { $problems += "$name did not report its rows in view" }
+            else {
+              $inView = [int]$rows.Matches[0].Groups[1].Value
+              $need = [Math]::Min($MinimumRows, [int]$rows.Matches[0].Groups[2].Value)
+              if ($inView -lt $need) { $problems += "$name shows $inView whole list rows, fewer than $need" }
+            }
           }
         }
       }

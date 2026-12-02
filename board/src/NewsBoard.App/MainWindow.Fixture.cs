@@ -2,10 +2,12 @@
 using System.Globalization;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using NewsBoard.Core.Shell;
 using NewsBoard.Desktop.Views;
+using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
 
@@ -47,6 +49,14 @@ public sealed partial class MainWindow
             {
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
             }
+            else
+            {
+                // A screen whose lists are empty (quiet) has nothing to keep in view: 0 of 0.
+                var rows = ListRowsInView() ?? (0, 0);
+                await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"rows-in-view {rows.InView} {rows.Total}"));
+            }
+
+            await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"window {Root.ActualWidth:F0}x{Root.ActualHeight:F0}"));
 
             var bitmap = new RenderTargetBitmap();
             await bitmap.RenderAsync(Root);
@@ -75,6 +85,58 @@ public sealed partial class MainWindow
             Environment.Exit(3);
         }
 #pragma warning restore CA1031
+    }
+
+    // The screen's first list with items (in tree order: the main table, or Start a run's presets), and how many of
+    // its rows are wholly inside both the list and the window. Null when the screen has no such list.
+    private (int InView, int Total)? ListRowsInView()
+    {
+        if (ContentFrame.Content is not Page page || FirstList(page) is not { } list)
+        {
+            return null;
+        }
+
+        var listBox = list.TransformToVisual(Root).TransformBounds(new Rect(0, 0, list.ActualWidth, list.ActualHeight));
+        var top = Math.Max(0, listBox.Top);
+        var bottom = Math.Min(Root.ActualHeight, listBox.Bottom);
+        var count = 0;
+        for (var i = 0; i < list.Items.Count; i++)
+        {
+            if (list.ContainerFromIndex(i) is FrameworkElement { Visibility: Visibility.Visible, ActualHeight: > 0 } row)
+            {
+                var box = row.TransformToVisual(Root).TransformBounds(new Rect(0, 0, row.ActualWidth, row.ActualHeight));
+                if (box.Top >= top - 0.5 && box.Bottom <= bottom + 0.5)
+                {
+                    count++;
+                }
+            }
+        }
+
+        return (count, list.Items.Count);
+    }
+
+    private static ItemsControl? FirstList(DependencyObject node)
+    {
+        if (node is UIElement { Visibility: Visibility.Collapsed })
+        {
+            return null;
+        }
+
+        if (node is ItemsControl list && (list is ListViewBase || list.GetType() == typeof(ItemsControl)) && list.Items.Count > 0)
+        {
+            return list;
+        }
+
+        var children = VisualTreeHelper.GetChildrenCount(node);
+        for (var i = 0; i < children; i++)
+        {
+            if (FirstList(VisualTreeHelper.GetChild(node, i)) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 }
 #endif

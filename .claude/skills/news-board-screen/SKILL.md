@@ -84,7 +84,8 @@ The shell owns the view models (`ShellViewModel`): construct yours there with th
 
 - `board/tools/screens.ps1` (run by CI's Board (Windows) job) starts the fake per scenario and runs the Fixture `NewsBoard.exe --pipe news-hotline-test-<id> --screen <slug> --theme light|dark --size WxH --screenshot <png>`, at 1280×800 and 720×480. Its `$Plan` says which screens each scenario shoots (every screen in `needs-you`); add a scenario for a new screen's empty or failed state. The PNGs and `perf.json` are the `board-screens` artifact of the run.
 - Budget: a warm screen switch under 100 ms (CI fails at 200). Pages are cached (`NavigationCacheMode="Required"`), navigation has no transitions, and refreshes never rebuild a list.
-- The harness prints `desk-rows-in-view`; at 720×480 a loaded Desk must show at least three whole rows, or the job fails. A new screen with a list gets the same check. Below 640 epx of height, fold bands and fine print away rather than squeezing the list.
+- The harness prints `desk-rows-in-view` for the Desk and `rows-in-view <whole> <total>` for the first list of any other screen, and the window's size; at 720×480 a loaded Desk, and every screen in `screens.ps1`'s `$RowScreens`, must show at least three whole rows (all of them when there are fewer), or the job fails. A new screen with a list goes in `$RowScreens`. Below 640 epx of height, fold bands and fine print away rather than squeezing the list.
+- Tables: header and item template share the same column definitions, rows use `NewsTableRowStyle`, figures never end in an ellipsis, and a table wider than its pane scrolls sideways with its first column fixed (`Views/Choices.cs`, `Sideways`; tag the first cell `FirstCell`). Rows of choices are `SelectorBar`s marked with `Choices.Mark` (design/board.md V1–V11).
 - Look at your screenshots in the artifact before asking for review: both themes, both sizes, every scenario.
 
 ## Review checklist
