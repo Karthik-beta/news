@@ -146,6 +146,16 @@ describe("splitStatements", () => {
     }
   });
 
+  test("004_deployment.sql adds the deployment column to five tables, idempotently, defaulting to live", () => {
+    const parts = splitStatements(readFileSync(join(root, "infra/clickhouse/004_deployment.sql"), "utf8"));
+    expect(parts).toHaveLength(5);
+    for (const part of parts) {
+      expect(part).toMatch(
+        /^ALTER TABLE news\.\w+\s+ADD COLUMN IF NOT EXISTS deployment LowCardinality\(String\) DEFAULT 'live'$/,
+      );
+    }
+  });
+
   test("002_events.sql is a single statement", () => {
     expect(splitStatements(readFileSync(join(root, "infra/clickhouse/002_events.sql"), "utf8"))).toHaveLength(1);
   });

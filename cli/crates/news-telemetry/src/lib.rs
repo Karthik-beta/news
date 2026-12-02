@@ -19,6 +19,8 @@ use chrono::{DateTime, Utc};
 use news_core::job::{Handler, JobFailure, JobFuture, JobInput};
 use serde::Serialize;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::time::Duration;
 
 /// The issue that builds this subsystem (Ticker's data jobs and Board's Analytics screen).
@@ -143,12 +145,42 @@ pub struct CheckResultRow {
     pub message: String,
 }
 
+/// The deployment an event belongs to when none is set: the live one.
+pub const DEFAULT_DEPLOYMENT: &str = "live";
+
+static PINNED: OnceLock<HashMap<String, String>> = OnceLock::new();
+
+/// Pin the telemetry settings `news service install` recorded (`news_store::TELEMETRY_VARS`): from then
+/// on they are read from these only, never from the environment, which the user's unelevated processes
+/// can change (the ClickHouse password goes wherever `NEWS_CH_HTTP` points). Later calls change nothing.
+pub fn pin_settings(recorded: impl IntoIterator<Item = (String, String)>) {
+    let _ = PINNED.set(recorded.into_iter().collect());
+}
+
+/// A telemetry setting: the pinned one in the installed service, else the environment.
+pub fn setting(name: &str) -> Option<String> {
+    match PINNED.get() {
+        Some(map) => map.get(name).cloned(),
+        None => std::env::var(name).ok(),
+    }
+}
+
+/// The deployment tag (`live` or `local`) on every row and span this process writes.
+pub fn deployment(lookup: &impl Fn(&str) -> Option<String>) -> String {
+    lookup("NEWS_DEPLOYMENT")
+        .map(|d| d.trim().to_owned())
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| DEFAULT_DEPLOYMENT.to_owned())
+}
+
 /// Where events go. Built from the environment; `None` when telemetry is off or not configured.
 #[derive(Clone)]
 pub struct ClickHouse {
     url: String,
     user: String,
     password: String,
+    /// Added to every row as `deployment`, so local and live runs never mix in one table.
+    deployment: String,
 }
 
 impl std::fmt::Debug for ClickHouse {
@@ -179,11 +211,12 @@ impl ClickHouse {
                 .filter(|u| !u.is_empty())
                 .unwrap_or_else(|| "news".into()),
             password: lookup("NEWS_CH_PASSWORD").unwrap_or_default(),
+            deployment: deployment(&lookup),
         })
     }
 
     pub fn from_env() -> Option<Self> {
-        Self::from_lookup(|n| std::env::var(n).ok())
+        Self::from_lookup(setting)
     }
 
     /// Insert events. Blocking, 2-second timeout; call it outside any async runtime.
@@ -194,10 +227,16 @@ impl ClickHouse {
     /// Insert rows into one of our tables as JSONEachRow. Blocking, 2-second timeout; call it outside
     /// any async runtime (or in `spawn_blocking`).
     pub fn insert_rows<T: Serialize>(&self, table: &'static str, rows: &[T]) -> Result<(), String> {
-        let body: String = rows
-            .iter()
-            .map(|r| serde_json::to_string(r).unwrap_or_default() + "\n")
-            .collect();
+        // Every row carries the deployment; tables without that column ignore it (input_format_skip_unknown_fields).
+        let tagged = |r: &T| match serde_json::to_value(r) {
+            Ok(Value::Object(mut o)) => {
+                o.insert("deployment".into(), Value::String(self.deployment.clone()));
+                Value::Object(o).to_string()
+            }
+            Ok(v) => v.to_string(),
+            Err(_) => String::new(),
+        };
+        let body: String = rows.iter().map(|r| tagged(r) + "\n").collect();
         let query = format!("INSERT INTO {table} FORMAT JSONEachRow");
         let client = reqwest::blocking::Client::builder()
             .timeout(Duration::from_secs(2))
@@ -252,7 +291,7 @@ pub fn init_tracing() -> TracingGuard {
     use tracing_subscriber::util::SubscriberInitExt;
     use tracing_subscriber::{EnvFilter, Layer};
 
-    let lookup = |n: &str| std::env::var(n).ok();
+    let lookup = setting;
     let filter = EnvFilter::try_from_env("NEWS_LOG").unwrap_or_else(|_| EnvFilter::new("warn"));
     let stderr = tracing_subscriber::fmt::layer()
         .with_writer(std::io::stderr)
@@ -264,7 +303,7 @@ pub fn init_tracing() -> TracingGuard {
         .then(|| lookup("NEWS_OTEL_HTTP"))
         .flatten()
         .filter(|e| !e.is_empty());
-    let provider = endpoint.and_then(|e| otlp_provider(&e));
+    let provider = endpoint.and_then(|e| otlp_provider(&e, &deployment(&lookup)));
     let otel_layer = provider.as_ref().map(|p| {
         use opentelemetry::trace::TracerProvider as _;
         tracing_opentelemetry::layer()
@@ -278,7 +317,10 @@ pub fn init_tracing() -> TracingGuard {
     TracingGuard { provider }
 }
 
-fn otlp_provider(endpoint: &str) -> Option<opentelemetry_sdk::trace::SdkTracerProvider> {
+fn otlp_provider(
+    endpoint: &str,
+    deployment: &str,
+) -> Option<opentelemetry_sdk::trace::SdkTracerProvider> {
     use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -293,6 +335,10 @@ fn otlp_provider(endpoint: &str) -> Option<opentelemetry_sdk::trace::SdkTracerPr
         .ok()?;
     let resource = opentelemetry_sdk::Resource::builder()
         .with_service_name("news-cli")
+        .with_attribute(opentelemetry::KeyValue::new(
+            "deployment.environment",
+            deployment.to_owned(),
+        ))
         .build();
     Some(
         opentelemetry_sdk::trace::SdkTracerProvider::builder()
@@ -464,6 +510,14 @@ mod tests {
             (Some(1), Some(1))
         );
         assert_eq!(v["ts"].as_str().unwrap().len(), 23);
+        assert_eq!(v["deployment"], "live", "untagged runs are live");
+    }
+
+    #[test]
+    fn the_deployment_tag_defaults_to_live_and_can_be_local() {
+        assert_eq!(deployment(&env(&[])), "live");
+        assert_eq!(deployment(&env(&[("NEWS_DEPLOYMENT", " ")])), "live");
+        assert_eq!(deployment(&env(&[("NEWS_DEPLOYMENT", "local")])), "local");
     }
 
     #[test]

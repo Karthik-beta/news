@@ -263,12 +263,15 @@ fn record_root(root: &Path, p: &InstallPaths) -> Result<(), NewsError> {
 }
 
 /// The `.env` lines of the settings the service takes only from its install folder (`DATABASE_URL`,
-/// and `NEWS_DB_SCHEMA` and the write API's `NEWS_API_ORIGIN` when set), from the repository's
-/// `.env` text.
+/// and `NEWS_DB_SCHEMA`, the write API's `NEWS_API_ORIGIN` and the telemetry settings
+/// ([`news_store::TELEMETRY_VARS`]) when set), from the repository's `.env` text.
 pub fn db_settings(dotenv: &str) -> Result<String, NewsError> {
     use news_store::{SCHEMA_VAR, URL_VAR, dotenv_value};
     let mut out = String::new();
-    for key in [URL_VAR, SCHEMA_VAR, news_press::api::ORIGIN_VAR] {
+    let keys = [URL_VAR, SCHEMA_VAR, news_press::api::ORIGIN_VAR]
+        .into_iter()
+        .chain(news_store::TELEMETRY_VARS);
+    for key in keys {
         let Some(v) = dotenv_value(dotenv, key).filter(|v| !v.is_empty()) else {
             continue;
         };
@@ -754,6 +757,15 @@ mod tests {
                 .unwrap()
                 .ends_with("NEWS_API_ORIGIN=\"https://api.example.com\"\n")
         );
+        // So are where events and spans go and the deployment tag (`local` for the mock deployment), nothing else.
+        let with_telemetry = db_settings(&format!(
+            "{env}NEWS_CH_HTTP=http://127.0.0.1:8123\nNEWS_OTEL_HTTP=http://127.0.0.1:4318\nNEWS_DEPLOYMENT=local\nNEWS_PG_PASSWORD=x\n"
+        ))
+        .unwrap();
+        assert!(with_telemetry.contains("NEWS_CH_HTTP=\"http://127.0.0.1:8123\"\n"));
+        assert!(with_telemetry.contains("NEWS_OTEL_HTTP=\"http://127.0.0.1:4318\"\n"));
+        assert!(with_telemetry.contains("NEWS_DEPLOYMENT=\"local\"\n"));
+        assert!(!with_telemetry.contains("NEWS_PG_PASSWORD"));
         assert!(db_settings("NEWS_DB_SCHEMA=x\n").is_err(), "no URL");
         assert!(db_settings("DATABASE_URL=\n").is_err(), "an empty URL");
         let quoted = db_settings("DATABASE_URL='postgres://n:p\"w@h/d'\n").unwrap();

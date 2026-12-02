@@ -67,6 +67,15 @@ pub async fn standing(cmd: StandingCmd) -> NewsResult<Reply> {
 /// Why Redirection Guard is off, when it is: set once by `news service run`, before anything else.
 static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 
+/// Pin the telemetry settings recorded in `database.env`'s text (see `news_store::TELEMETRY_VARS`).
+fn pin_telemetry(text: &str) {
+    news_telemetry::pin_settings(
+        news_store::TELEMETRY_VARS
+            .iter()
+            .filter_map(|k| Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))),
+    );
+}
+
 /// Where PostgreSQL is, and warnings for the service log. Once `news service install` has recorded
 /// the settings (`news_win::DB_FILE` in the admin-only install folder) only those are used: the
 /// environment and the repository's `.env` can be written at the user's unelevated level, so they
@@ -86,6 +95,8 @@ fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
         let cfg = DbConfig::from_lookup(|k| dotenv_value(&text, k))?;
         // The write API's origin likewise: the key goes wherever it points, so never from the environment.
         news_press::api::pin_origin(dotenv_value(&text, news_press::api::ORIGIN_VAR));
+        // Where events and spans go, and the deployment tag, are the recorded ones too.
+        pin_telemetry(&text);
         let dotenv = news::registry::service_root()
             .ok()
             .and_then(|r| std::fs::read_to_string(r.join(".env")).ok())
@@ -211,6 +222,13 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
         Ok(rt) => rt,
         Err(_) => return 1,
     };
+    // The recorded settings first: the OTLP exporter reads where to send spans when it starts.
+    if let Some(text) = news_win::install_paths()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p.dir.join(news_win::DB_FILE)).ok())
+    {
+        pin_telemetry(&text);
+    }
     let _guard = news_telemetry::init_tracing();
     // The SCM keeps only the exit code; the message goes where Board's offline banner reads it, once
     // the root and its work/ are held. If they cannot be, nothing is written under them.

@@ -15,6 +15,11 @@ type R2Bucket = Parameters<typeof readCapped>[0];
 /** The Worker's bindings and settings (site/wrangler.jsonc). Search shards are `SEARCH_<YYYY>` D1 bindings. */
 export interface SiteEnv {
   NEWS_ENV?: string;
+  /** `off` in the local mock deployment: no edge cache, since nothing purges it there. */
+  NEWS_EDGE_CACHE?: string;
+  /** The local mock's collector (workers/shared/src/otel.ts); unset in production. */
+  NEWS_OTEL_ENDPOINT?: string;
+  NEWS_DEPLOYMENT?: string;
   NEWS_DATA?: string;
   /** Local mode only: the fixture set in site/fixtures/data (default `normal`). */
   NEWS_FIXTURE_SET?: string;

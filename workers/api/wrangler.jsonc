@@ -18,7 +18,46 @@
     { "name": "AUTH_FAILURE_LIMITER", "namespace_id": "1101", "simple": { "limit": 10, "period": 60 } },
     { "name": "REPORT_IP_LIMITER", "namespace_id": "1102", "simple": { "limit": 5, "period": 60 } },
     { "name": "REPORT_GLOBAL_LIMITER", "namespace_id": "1103", "simple": { "limit": 60, "period": 60 } }
-  ]
+  ],
+  "env": {
+    // `--env mock`: the local mock deployment on Kiri (infra/local, `bun run local:up`). Local R2 and D1 only, shared with
+    // the other mock Workers through one persisted folder; the settings (DynamoDB Local, write key, origins) come from
+    // the compose file as NEWS_* variables. Never deployed.
+    "mock": {
+      "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-local" }],
+      "d1_databases": [
+        {
+          "binding": "SEARCH_2025",
+          "database_name": "news-search-2025-local",
+          "database_id": "news-search-2025-local",
+          "migrations_dir": "../shared/migrations/search"
+        },
+        {
+          "binding": "SEARCH_2026",
+          "database_name": "news-search-2026-local",
+          "database_id": "news-search-2026-local",
+          "migrations_dir": "../shared/migrations/search"
+        },
+        {
+          "binding": "SEARCH_2027",
+          "database_name": "news-search-2027-local",
+          "database_id": "news-search-2027-local",
+          "migrations_dir": "../shared/migrations/search"
+        },
+        {
+          "binding": "REPORTS",
+          "database_name": "news-reports-local",
+          "database_id": "news-reports-local",
+          "migrations_dir": "migrations/reports"
+        }
+      ],
+      "ratelimits": [
+        { "name": "AUTH_FAILURE_LIMITER", "namespace_id": "1101", "simple": { "limit": 10, "period": 60 } },
+        { "name": "REPORT_IP_LIMITER", "namespace_id": "1102", "simple": { "limit": 5, "period": 60 } },
+        { "name": "REPORT_GLOBAL_LIMITER", "namespace_id": "1103", "simple": { "limit": 60, "period": 60 } }
+      ]
+    }
+  }
 
   // TODO(Karthik, Phase 6 provisioning, #21): declare the real bindings and settings here once the resources exist.
   // The tests do NOT read these: Miniflare creates local D1/R2 and the harness injects DynamoDB Local settings.

@@ -91,6 +91,10 @@ impl PagePublisher for HttpPress {
         run: Uuid,
     ) -> BoxFut<'a, NewsResult<Drained>> {
         Box::pin(async move {
+            // Nothing staged: no client, so a run that publishes nothing works without the origin or key.
+            if !news_press::store::has_pending(db, Some(run)).await? {
+                return Ok(Drained::default());
+            }
             let origin = news_press::api::origin()?;
             let api = news_press::api::ReqwestApi::from_credentials(&origin)?;
             let client =

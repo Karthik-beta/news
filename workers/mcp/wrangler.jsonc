@@ -13,7 +13,27 @@
     "NEWS_SITE_ORIGIN": "https://news.karthik.nz"
   },
   // Workers Rate Limiting (free plan): 30 MCP requests a minute per client IP (per Cloudflare location). The namespace ID is a number we choose.
-  "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1201", "simple": { "limit": 30, "period": 60 } }]
+  "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1201", "simple": { "limit": 30, "period": 60 } }],
+  "env": {
+    // `--env mock`: the local mock deployment (infra/local, `bun run local:up`); the same local R2 and D1 as the api. Never deployed.
+    "mock": {
+      "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-local" }],
+      "d1_databases": [
+        {
+          "binding": "SEARCH_2025",
+          "database_name": "news-search-2025-local",
+          "database_id": "news-search-2025-local"
+        },
+        {
+          "binding": "SEARCH_2026",
+          "database_name": "news-search-2026-local",
+          "database_id": "news-search-2026-local"
+        },
+        { "binding": "SEARCH_2027", "database_name": "news-search-2027-local", "database_id": "news-search-2027-local" }
+      ],
+      "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1201", "simple": { "limit": 30, "period": 60 } }]
+    }
+  }
 
   // TODO(Karthik, Phase 6 provisioning, #21): declare the real read bindings here once the resources exist.
   // The tests do NOT read these: Miniflare creates local D1/R2 and the harness injects DynamoDB Local settings.

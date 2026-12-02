@@ -350,6 +350,30 @@ async fn staged(f: &Fixture, id: &str, sha: &[u8; 32]) {
     .unwrap();
 }
 
+/// A run that staged nothing needs neither the write API's origin nor its key: the live publisher
+/// sends nothing and says so. With a row waiting it asks for the origin, as it always did.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn the_live_drain_needs_the_origin_only_when_a_row_is_waiting() {
+    use news::steps::tools::{HttpPress, PagePublisher};
+    if std::env::var(news_press::api::ORIGIN_VAR).is_ok() {
+        eprintln!("skipped: NEWS_API_ORIGIN is set in this environment");
+        return;
+    }
+    let f = Fixture::migrated().await;
+    let dir = work("no-origin");
+    let run = Uuid::new_v4();
+    let none = HttpPress.drain(&f.pool, &dir, run).await.unwrap();
+    assert_eq!(none, store::Drained::default());
+
+    // A row of no run is waiting for any run's drain (an earlier process left it).
+    let sha = bundle::write(&dir, "p-wait", 1, &FILES);
+    staged(&f, "p-wait", &sha).await;
+    let err = HttpPress.drain(&f.pool, &dir, run).await.unwrap_err();
+    assert!(err.message.contains("NEWS_API_ORIGIN"), "{}", err.message);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn a_crash_between_ready_and_sent_resends_the_same_key_once() {

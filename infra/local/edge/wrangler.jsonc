@@ -1,0 +1,9 @@
+{
+  // The local stand-in for the Cloudflare zone and the R2 custom domain (worker.ts). Mock deployment only: never deployed.
+  // The bucket name must match the other Workers' PAGES binding so they share one local R2 (persisted under /data).
+  "$schema": "../../../node_modules/wrangler/config-schema.json",
+  "name": "news-edge",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-local" }]
+}

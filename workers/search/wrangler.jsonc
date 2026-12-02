@@ -8,7 +8,26 @@
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   // The origin the result URLs are built on (the site's, as in the api Worker).
   "vars": { "NEWS_SITE_ORIGIN": "https://news.karthik.nz" },
-  "ratelimits": [{ "name": "SEARCH_RATE_LIMITER", "namespace_id": "1302", "simple": { "limit": 30, "period": 60 } }]
+  "ratelimits": [{ "name": "SEARCH_RATE_LIMITER", "namespace_id": "1302", "simple": { "limit": 30, "period": 60 } }],
+  "env": {
+    // `--env mock`: the local mock deployment (infra/local, `bun run local:up`); the same local D1 shards as the api. Never deployed.
+    "mock": {
+      "d1_databases": [
+        {
+          "binding": "SEARCH_2025",
+          "database_name": "news-search-2025-local",
+          "database_id": "news-search-2025-local"
+        },
+        {
+          "binding": "SEARCH_2026",
+          "database_name": "news-search-2026-local",
+          "database_id": "news-search-2026-local"
+        },
+        { "binding": "SEARCH_2027", "database_name": "news-search-2027-local", "database_id": "news-search-2027-local" }
+      ],
+      "ratelimits": [{ "name": "SEARCH_RATE_LIMITER", "namespace_id": "1302", "simple": { "limit": 30, "period": 60 } }]
+    }
+  }
 
   // TODO(Karthik, Phase 6 provisioning, #21): declare the real D1 shards here, one per year, the same databases the
   // api Worker writes (this Worker only runs SELECTs): binding SEARCH_<YYYY>.
