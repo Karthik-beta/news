@@ -41,6 +41,11 @@ public sealed record RunRow(string Id, string Run, string Started, string Took, 
     /// <summary>The status in words when it failed; empty otherwise.</summary>
     public string ResultStrong { get; set; } = ResultStrong;
 
+    /// <summary>The run is running: its result words show in <c>color.live</c> (design/board.md, live states).</summary>
+    public bool IsRunning => Result == RunningWords;
+
+    internal const string RunningWords = "Running";
+
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Run + ", " + Result + ResultStrong + (Started.Length > 0 ? ", started " + Started + ", took " + Took : "");
 }
@@ -633,7 +638,7 @@ public sealed partial class RunsViewModel : ObservableObject
     private static string RunWords(string status) => status switch
     {
         "queued" => "Queued",
-        "running" => "Running",
+        "running" => RunRow.RunningWords,
         "waiting_approval" => "Waiting for approval",
         "waiting_ai" => "Waiting for AI",
         "pausing" => "Pausing",

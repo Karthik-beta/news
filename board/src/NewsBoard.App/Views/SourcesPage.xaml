@@ -3,6 +3,7 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:s="using:NewsBoard.Core.Shell"
+  xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
   <!-- design/board.md: one table at the sheet's width (at most the container), dense rows, a hairline under each,
        a 1 epx ink rule under the header. Turn on and Turn off are H tier: IsEnabled follows the shell's guard. -->
@@ -75,7 +76,7 @@
                         </StackPanel>
                       </Grid>
                       <StackPanel Grid.Column="1" Margin="0,5,16,5">
-                        <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Health}" TextWrapping="Wrap" />
+                        <TextBlock Style="{x:Bind views:BindFunctions.StateStyle(IsHealthy)}" Text="{x:Bind Health}" TextWrapping="Wrap" />
                         <TextBlock Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind HealthDetail}" TextWrapping="Wrap" />
                       </StackPanel>
                       <TextBlock Grid.Column="2" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind LastSuccess}" TextWrapping="Wrap" />

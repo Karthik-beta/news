@@ -39,6 +39,8 @@ public sealed class DockerRow
             "none" => "No health check",
             _ => "Unknown",
         };
+        IsRunning = container.State == "running";
+        IsHealthy = container.Health == "healthy";
         Started = container.StartedAt is { } at ? NewsFormat.Time(DateTimeOffset.Parse(at, CultureInfo.InvariantCulture), now, zone) : "";
 
         Stops = container.State is "running" or "starting";
@@ -68,6 +70,12 @@ public sealed class DockerRow
 
     /// <summary>"Healthy", "Unhealthy", "No health check"...</summary>
     public string Health { get; }
+
+    /// <summary>The container is running: its state words show in <c>color.live</c> (design/board.md, live states).</summary>
+    public bool IsRunning { get; }
+
+    /// <summary>The health check passes: its words show in <c>color.live</c>.</summary>
+    public bool IsHealthy { get; }
 
     /// <summary>When it started, or empty when it is not running.</summary>
     public string Started { get; }

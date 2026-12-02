@@ -87,7 +87,7 @@ Board ships five static faces (`board/assets/fonts/`, copied as content to `Asse
 
 ## Colour roles (W6)
 
-All values come from `color.*` in `tokens.json` (`$value` light, `news.dark` dark). Board adds no colour token and no derived colour: no `color-mix`, no opacity tints for hover or press (R10).
+All values come from `color.*` in `tokens.json` (`$value` light, `news.dark` dark). Board adds one colour token, `color.live` (below), and no derived colour: no `color-mix`, no opacity tints for hover or press (R10).
 
 | Role | Token | Where in Board |
 |---|---|---|
@@ -104,6 +104,9 @@ All values come from `color.*` in `tokens.json` (`$value` light, `news.dark` dar
 | Selection | `color.selection` | Selected text; the row the palette or a link just jumped to |
 | Crimson | `color.brand` | Only the five jobs below |
 | Error | `color.error` | Form errors: glyph and words |
+| Live | `color.live` | The words of a running or healthy state, and only those: "Running" and "Healthy" on Docker, "Healthy" on Sources, "Running" in the Runs table, "Service up" in the title bar |
+
+- **Live states are green (Karthik's request, 2 Dec 2026).** A running or healthy state's words are `color.live` (`NewsLiveTextStyle`, `NewsLiveLabelTextStyle` through `BindFunctions.StateStyle` and `StatusStyle`). The word always says the state; the colour only repeats it, so colour is never the only signal. This is a status colour, not a data colour: the "no red/green" rule (principle 3) still holds for rises and falls, and nothing failed, stopped or unhealthy turns red (those stay ink, failures bold ink). Contrast: light `#1B7340` 5.3:1 on paper, 4.8:1 on wash; dark `#4FBF7D` 7.7:1 on paper, 6.7:1 on wash. A step's status ("Running, 41 of 120, 2 failed") stays ink, because the green would cover the failures in the same words.
 
 - **The Windows accent never shows.** `SystemAccentColor` and its six steps map to `color.ink`; accent fills map to ink and text on accent to paper. A checked box, a switched-on toggle, the primary button and a focused text box's bottom line are ink.
 - **Severity colours are not used.** `SystemFillColorCritical`, `Caution` and `Success` (and their background and InfoBar brushes; `SystemFillColorAttention` does not exist in Windows App SDK 2.7.0, so the InfoBar informational keys carry that role) map to ink or wash; only `Critical` maps to `color.error`, used for form errors alone.
@@ -197,8 +200,8 @@ When Windows' "Animation effects" is off (`UISettings.AnimationsEnabled == false
 - **Smallest window 720 × 480 epx** (`board.window-min-width`, `-height`).
 - **Title bar:** WinUI `TitleBar` with `ExtendsContentIntoTitleBar`, tall, 48 epx (`board.titlebar`), on Mica. Left to right:
   - the wordmark "News Board" (`NewsWordmarkTextStyle`, crimson) with `space.5` before it (R3: the full name, not "Board" alone as `identity.md` proposed: the title bar is where the brand sits, and "Board" alone is ambiguous in Alt+Tab);
-  - the palette field, centred, at most 440 epx: "Search runs, pages and commands" with `Ctrl` `K` chips;
-  - the status in words, `type.label`, `ink-2`: "Service up" and, when it matters, "Docker healthy";
+  - the palette field, centred in the space between wordmark and status, filling it up to `board.palette-max-width` (560 epx; Karthik, 2 Dec 2026: it had sat at its placeholder's width): "Search runs, pages and commands" with `Ctrl` `K` chips;
+  - the status in words, `type.label`, `ink-2` (`color.live` while the service is up): "Service up" and, when it matters, "Docker healthy";
   - Windows' caption buttons, foreground `color.ink`, hover `color.wash` (close keeps Windows' own red hover: it is the OS's control).
   - Nothing else: no app icon (the taskbar shows the tile), no hamburger, no global Back, no theme button (R2). Theme lives in Settings and the palette.
 
@@ -278,7 +281,7 @@ The Desk is the default screen and opens at start. Top to bottom:
 - **D6** Group headings are rows of the one inbox list (same 56 epx, disabled so focus and J/K skip them), so the inbox virtualizes as one list.
 - **D7** The first load selects the first Needs you item; after Approve the selection moves to the next gate in the list, else stays.
 - **D8** Below a 640 epx window height (the 720 × 480 minimum) the Today band folds into one spend line ("AI tokens today 1,840,000, no daily cap"; the strip goes, the inbox carries its runs) and the Next line keeps only its buttons, so at least three inbox rows stay in view; CI fails otherwise. Strip labels go only where they fit whole: inside a running bar (paper on ink) ending before Now, or in free space beside their mark on its side of Now; otherwise they are left out. Nothing covers a mark, and no label covers another: failed runs' labels are placed first, and each label placed counts as taken for the next. An hour label next to Now, or one that would run past the strip's right edge, is left out. The self-test and the screenshot harness fail when two strip labels overlap or one is cut. The spend meter shows only when a cap is set and the figure known.
-- **D9** The state banner is a docked grid in the InfoBar's place (wash, 2 epx ink top rule, radius 0, title and reason in ink, one standard button: Copy), because Fluent's InfoBar template keeps its rounded border. The Fixture build says "Fixture data, not the Bureau:" before the title-bar status words instead of a second bar (ADR 0019 §6.5's permanent notice, moved), so banner and status never disagree and the minimum window keeps its height.
+- **D9** The state banner is a docked grid in the InfoBar's place (wash, 2 epx ink top rule, radius 0, title and reason in ink, one standard button: Copy), because Fluent's InfoBar template keeps its rounded border. The Fixture build says "Fixture data, not the Bureau:" before the title-bar status words instead of a second bar (ADR 0019 §6.5's permanent notice, moved), so banner and status never disagree and the minimum window keeps its height. Below 960 epx the notice shortens to "Fixture data:" so the palette field keeps a usable width.
 
 **Visual fix round, 1 Dec 2026, decisions V1–V11** (from the CI screenshot review of PR #173; each can be overruled by id):
 - **V1** Runs never ends a figure in an ellipsis. Beside the detail the list is 464, 500 and 560 epx (sheet under 1100, under 1500, wider) and shows Run, Started and Result; Took and Tokens show only when the list fills the sheet (stacked), and otherwise sit in the detail as "Took 2 h 59 min, 2,061,000 AI tokens" under the meta line. Only the Run name may end in an ellipsis, as a last resort.

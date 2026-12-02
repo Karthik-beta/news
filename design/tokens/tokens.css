@@ -14,6 +14,7 @@
   --color-focus: #065DA0;
   --color-selection: #D9EAFC;
   --color-error: #C8213A;
+  --color-live: #1B7340;
   --chart-highlight: #C8213A;
   --chart-neutral-highlight: #3D3D3A;
   --chart-comparison: #065DA0;
@@ -130,6 +131,7 @@
   --board-window-min-width: 720px;
   --board-window-min-height: 480px;
   --board-stack-below: 960px;
+  --board-palette-max-width: 560px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -147,6 +149,7 @@
     --color-focus: #8FC0EA;
     --color-selection: #085491;
     --color-error: #F4687C;
+    --color-live: #4FBF7D;
     --chart-highlight: #F4687C;
     --chart-neutral-highlight: #B0B0AB;
     --chart-comparison: #4E90D2;
@@ -180,6 +183,7 @@
   --color-focus: #8FC0EA;
   --color-selection: #085491;
   --color-error: #F4687C;
+  --color-live: #4FBF7D;
   --chart-highlight: #F4687C;
   --chart-neutral-highlight: #B0B0AB;
   --chart-comparison: #4E90D2;

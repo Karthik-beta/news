@@ -23,4 +23,13 @@ public static class BindFunctions
     /// <summary>An answer in <c>type.label</c>, or a refusal in bold ink (never crimson; design/board.md R6).</summary>
     public static Style AnswerStyle(bool refusal) =>
         (Style)Application.Current.Resources[refusal ? "BodyStrongTextBlockStyle" : "NewsLabelTextStyle"];
+
+    /// <summary>A state in a table cell: running or healthy in <c>color.live</c>, any other in ink. The words always
+    /// say the state; the colour only repeats it (design/board.md, live states; Karthik's request, 2 Dec 2026).</summary>
+    public static Style StateStyle(bool live) =>
+        (Style)Application.Current.Resources[live ? "NewsLiveTextStyle" : "BodyTextBlockStyle"];
+
+    /// <summary>The title bar's status words: "Service up" in <c>color.live</c>, any other state in <c>ink-2</c>.</summary>
+    public static Style StatusStyle(bool up) =>
+        (Style)Application.Current.Resources[up ? "NewsLiveLabelTextStyle" : "NewsQuietLabelTextStyle"];
 }

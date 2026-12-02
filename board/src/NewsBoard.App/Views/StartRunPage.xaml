@@ -5,6 +5,7 @@
   xmlns:s="using:NewsBoard.Core.Shell"
   xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+  KeyboardAcceleratorPlacementMode="Hidden"
   NavigationCacheMode="Required"
   SizeChanged="OnSizeChanged">
   <!-- design/board.md: presets 320 at the left (rows grow to show the whole description), the form at most 560.
@@ -12,6 +13,8 @@
        Alt+Left (Layout). Start and Queue sit under the form's scrolling area, so they stay in view.
        Start, Queue and Send answers are H tier: IsEnabled follows the view model's CanAct (the shell's guard and
        nothing in flight). Start is the screen's one primary button; none is a default button. -->
+  <!-- The Page hides its accelerators (KeyboardAcceleratorPlacementMode): WinUI would otherwise pop "Esc" as a tooltip
+       wherever the pointer rests on the page. The keys still work. -->
   <Page.KeyboardAccelerators>
     <KeyboardAccelerator Key="Escape" Invoked="OnBackKey" />
     <KeyboardAccelerator Key="Left" Invoked="OnBackKey" Modifiers="Menu" />
@@ -58,7 +61,7 @@
               Visibility="{x:Bind IsSelected, Mode=OneWay}" />
             <StackPanel Padding="12,8,12,8">
               <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Name}" />
-              <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Markers}" TextWrapping="Wrap" />
+              <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Markers}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(Markers)}" />
               <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Description}" TextWrapping="Wrap" />
             </StackPanel>
           </Grid>

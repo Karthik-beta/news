@@ -120,6 +120,24 @@
       "size": "font.size.headline-s",
       "lineHeight": "font.line-height.heading",
       "foreground": "color.brand"
+    },
+    "NewsLiveTextStyle": {
+      "face": "sans-400",
+      "size": "font.size.ui",
+      "lineHeight": "font.line-height.ui",
+      "foreground": "color.live"
+    },
+    "NewsLiveLabelTextStyle": {
+      "face": "sans-400",
+      "size": "font.size.label",
+      "lineHeight": "font.line-height.label",
+      "foreground": "color.live"
+    },
+    "NewsQuietLabelTextStyle": {
+      "face": "sans-400",
+      "size": "font.size.label",
+      "lineHeight": "font.line-height.label",
+      "foreground": "color.ink-2"
     }
   },
   "highContrast": {

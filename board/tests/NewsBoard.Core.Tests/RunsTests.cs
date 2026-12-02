@@ -28,6 +28,7 @@ public sealed class RunsTests
                 new RunRow("r_s2p7", "Salvage r_s2p7", "29 Nov 20:02", "29 min", "508,000", "Succeeded", ""),
             },
             vm.Runs);
+        Assert.Equal("-,-,live,-", string.Join(",", vm.Runs.Select(r => r.IsRunning ? "live" : "-")));
         Assert.Equal("Times in UTC", vm.ZoneLine);
         Assert.True(vm.HasOlder);
         Assert.Equal("""{"limit":100}""", hotline.Sent[^1].Args);

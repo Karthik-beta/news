@@ -142,6 +142,7 @@ public sealed class HotlineTests
         using var shell = new ShellViewModel(new BuiltInFixture(), TimeProvider.System);
         await shell.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Service up", shell.StatusWords);
+        Assert.True(shell.IsServiceUp);
         Assert.False(shell.IsBannerOpen);
         Assert.Equal("IST", NewsFormat.ZoneLabel(shell.Zone));
         Assert.True(shell.Desk.IsLoaded);
@@ -185,6 +186,7 @@ public sealed class HotlineTests
         using var shell = new ShellViewModel(client, TimeProvider.System);
         await shell.RefreshAsync(TestContext.Current.CancellationToken);
         Assert.Equal("Service not reachable", shell.StatusWords);
+        Assert.False(shell.IsServiceUp);
         Assert.True(shell.IsBannerOpen);
         Assert.Contains("did not trust", shell.BannerMessage, StringComparison.Ordinal);
     }

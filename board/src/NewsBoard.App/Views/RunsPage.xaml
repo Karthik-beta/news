@@ -3,11 +3,15 @@
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:shell="using:NewsBoard.Core.Shell"
+  xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+  KeyboardAcceleratorPlacementMode="Hidden"
   NavigationCacheMode="Required"
   SizeChanged="OnSizeChanged">
   <!-- Runs (design/board.md, "Information architecture" and "Screen layouts"): the runs table beside one run's
        steps, AI calls, log and Wrap. Below 960 epx the list fills the sheet and a run drills in. -->
+  <!-- The Page hides its accelerators (KeyboardAcceleratorPlacementMode): WinUI would otherwise pop "Esc" as a tooltip
+       wherever the pointer rests on the page. The keys still work. -->
   <Page.KeyboardAccelerators>
     <KeyboardAccelerator Key="Escape" Invoked="OnBackKey" />
     <KeyboardAccelerator Key="Left" Modifiers="Menu" Invoked="OnBackKey" />
@@ -140,7 +144,7 @@
                   <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" />
                   <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" />
                   <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" />
-                  <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" />
+                  <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{x:Bind views:BindFunctions.StateStyle(IsRunning), Mode=OneTime}" Text="{x:Bind Result, Mode=OneTime}" />
                   <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" />
                 </Grid>
               </Grid>

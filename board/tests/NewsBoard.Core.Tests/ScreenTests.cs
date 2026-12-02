@@ -89,12 +89,14 @@ public sealed class ScreenTests
 
         var edgar = vm.Rows[1];
         Assert.Equal("Failing, since 30 Nov", edgar.Health);
+        Assert.False(edgar.IsHealthy);
         Assert.Equal("no contact email is set\nLast fetch failed 30 Nov 21:14: 429 Too Many Requests", edgar.HealthDetail);
         Assert.Equal("26 Nov 04:12", edgar.LastSuccess);
         Assert.Equal("Contact email missing", edgar.Key);
 
         var bls = vm.Rows[2];
         Assert.Equal("Healthy", bls.Health);
+        Assert.True(bls.IsHealthy);
         Assert.Equal("", bls.HealthDetail);
         Assert.Equal("06:03", bls.LastSuccess);
         Assert.Equal("None needed", bls.Key);
