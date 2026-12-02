@@ -170,7 +170,7 @@ public sealed partial class MainWindow
         {
             Root.RequestedTheme = theme;
             await FramesAsync(6);
-            var ink = (FixtureWords.Foreground as SolidColorBrush)?.Color;
+            var ink = ColourOf(FixtureWords.Foreground);
             var glyphs = AppWindow.TitleBar.ButtonForegroundColor;
             if (ink is null || !Nullable.Equals(glyphs, ink))
             {

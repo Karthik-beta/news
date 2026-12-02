@@ -147,7 +147,7 @@ public sealed partial class MainWindow
     }
 
     // The window's paper as "#AARRGGBB", from the brush its ThemeResource resolved to.
-    private string PaperColour() => Hex((Paper.Background as SolidColorBrush)?.Color);
+    private string PaperColour() => Hex(ColourOf(Paper.Background));
 
     // The caption buttons' colours as Windows was given them ("none": Windows' own).
     private string CaptionColours()

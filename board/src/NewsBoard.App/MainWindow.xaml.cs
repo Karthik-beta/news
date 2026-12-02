@@ -11,6 +11,7 @@ using NewsBoard.Desktop.Views;
 using Windows.System;
 using Windows.UI;
 using Windows.UI.ViewManagement;
+using WinRT;
 
 namespace NewsBoard.Desktop;
 
@@ -347,7 +348,7 @@ public sealed partial class MainWindow : Window
     private void PaintCaptionButtons()
     {
         var contrast = new AccessibilitySettings().HighContrast;
-        Color? Of(Shape swatch) => !contrast && swatch.Fill is SolidColorBrush brush ? brush.Color : null;
+        Color? Of(Shape swatch) => contrast ? null : ColourOf(swatch.Fill);
 
         var bar = AppWindow.TitleBar;
         bar.ButtonBackgroundColor = default(Color); // transparent: the title bar's backdrop shows through
@@ -358,6 +359,20 @@ public sealed partial class MainWindow : Window
         bar.ButtonPressedForegroundColor = Of(CaptionInkSwatch);
         bar.ButtonPressedBackgroundColor = Of(CaptionRuleSwatch);
         bar.ButtonInactiveForegroundColor = Of(CaptionInk2Swatch);
+    }
+
+    // A solid brush's colour, or null. Under Native AOT a brush read from a property comes back as a plain Brush, so
+    // `is SolidColorBrush` is false there (the AOT self-test caught it); As<T> asks the object itself, as x:Name does.
+    internal static Color? ColourOf(Brush? brush)
+    {
+        try
+        {
+            return brush?.As<SolidColorBrush>().Color;
+        }
+        catch (InvalidCastException)
+        {
+            return null;
+        }
     }
 
     // design/board.md W9: the smallest window is 720 x 480 epx (board.window-min-width, -height).
