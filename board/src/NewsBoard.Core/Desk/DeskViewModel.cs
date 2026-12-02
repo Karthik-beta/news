@@ -100,6 +100,9 @@ public sealed partial class DeskViewModel : ObservableObject
     [ObservableProperty]
     public partial string InboxNote { get; private set; }
 
+    /// <summary>Short ids of the running runs the last status board says have stalled; Runs shows them as stalled, not live.</summary>
+    public IReadOnlySet<string> StalledRuns { get; private set; } = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>A status board has been read.</summary>
     [ObservableProperty]
     public partial bool IsLoaded { get; private set; }
@@ -518,6 +521,7 @@ public sealed partial class DeskViewModel : ObservableObject
         Strip = TimeStripModel.Build(status, recent, Preset, _zone);
         ApplySpend(status.Spend, cost, status.AsOf);
         Rows.Sync(BuildRows(status, recent, credentials, Preset, _zone));
+        StalledRuns = status.Running.Where(r => r.Stalled).Select(r => r.ShortId).ToHashSet(StringComparer.Ordinal);
         IsLoaded = true;
 
         NextLine = status.NextReason;

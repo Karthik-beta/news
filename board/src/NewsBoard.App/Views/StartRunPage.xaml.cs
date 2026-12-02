@@ -92,16 +92,12 @@ public sealed partial class StartRunPage
     }
 
 #if FIXTURE
-    // The screenshot harness, once the layout has settled: the chosen preset in view in the list, and the waiting
-    // run's form (its questions) in view. The form pane scrolls only when the questions start below the window, so the
-    // preset's heading and description stay in view wherever they fit with them.
-    internal void ScrollToChosen(FrameworkElement root)
+    // The screenshot harness, once the layout has settled: the waiting run's form (its questions) in view. The preset
+    // list stays at its top, as the app opens it (scrolling the chosen preset into view cut the top row mid-line), and
+    // the form pane scrolls only when the questions start below the window, so the preset's heading and description
+    // stay in view wherever they fit with them.
+    internal void ShowFormQuestions(FrameworkElement root)
     {
-        if (PresetList.SelectedItem is { } row && PresetList.Visibility == Visibility.Visible)
-        {
-            PresetList.ScrollIntoView(row);
-        }
-
         if (!FormInView(root))
         {
             FormSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });

@@ -56,9 +56,7 @@
 
       <!-- The time strip is an interface control, not a chart (no rule and tag). Lanes are 22 epx and the hour row
            20 epx; DeskPage.xaml.cs draws the marks with the same numbers. -->
-      <!-- Only once a status board has been read: before that (service down) an empty strip with a lone Now line said
-           nothing; the banner and the inbox note say why it is empty. -->
-      <Grid AutomationProperties.Name="{x:Bind ViewModel.Strip.Description, Mode=OneWay}" ColumnSpacing="8" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
+      <Grid AutomationProperties.Name="{x:Bind ViewModel.Strip.Description, Mode=OneWay}" ColumnSpacing="8">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />

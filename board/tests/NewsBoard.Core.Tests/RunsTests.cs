@@ -12,6 +12,25 @@ public sealed class RunsTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 1, 9, 0, 0, TimeSpan.Zero);
 
+    // run.list has no stalled flag: the status board's (status.json running[0].stalled = true for r_a7k2) keeps a
+    // stalled run out of the live colour and says so.
+    [Fact]
+    public async Task ARunTheStatusBoardCallsStalledReadsStalledNotRunning()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixture = new BuiltInFixture();
+        using var shell = new ShellViewModel(fixture, TimeProvider.System);
+        await shell.RefreshAsync(ct);
+        Assert.Contains("r_a7k2", shell.Desk.StalledRuns);
+
+        var runs = new RunsViewModel(fixture, shell.Guard, TimeProvider.System, () => shell.Zone, [], [], [], [], () => shell.Desk.StalledRuns);
+        await runs.RefreshAsync(ct);
+
+        var edition = runs.Runs.Single(r => r.Id == "r_a7k2");
+        Assert.Equal("Stalled", edition.Result);
+        Assert.False(edition.IsRunning);
+    }
+
     [Fact]
     public async Task TheListIsNewestFirstInFinishedStringsAndPagesOlder()
     {
