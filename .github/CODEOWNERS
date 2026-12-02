@@ -15,6 +15,8 @@
 
 # The service's trust, vault and install code.
 /cli/crates/news-service/src/trust.rs @Karthik-beta
+/cli/crates/news-service/src/trust/ @Karthik-beta
+/cli/crates/news-wire/src/runner.rs @Karthik-beta
 /cli/crates/news-service/src/vault.rs @Karthik-beta
 /cli/crates/news-service/src/install.rs @Karthik-beta
 /cli/crates/news-service/src/switchover.rs @Karthik-beta
