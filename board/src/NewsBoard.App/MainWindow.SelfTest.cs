@@ -105,6 +105,30 @@ public sealed partial class MainWindow
         }
     }
 
+    // Start a run draws its form templates (ArgField, and FormQuestion for a preset waiting at a form) only for the
+    // chosen preset: choose each in turn, so Native AOT draws every template the screen has, then the first again.
+    private async Task ChooseEveryPresetAsync(List<string> failures)
+    {
+        var startRun = Shell.StartRun;
+        var rows = startRun.Rows.ToList();
+        foreach (var row in rows)
+        {
+            startRun.Select(row);
+            await FramesAsync(6);
+            if (EmptyReason(Screen.StartRun) is { } reason)
+            {
+                failures.Add("start (" + row.Name + ") " + reason);
+            }
+        }
+
+        if (!rows.Exists(r => r.Fields.Count > 0))
+        {
+            failures.Add("start has no built-in preset with a form field, so the field template was never drawn");
+        }
+
+        startRun.Select(rows.FirstOrDefault());
+    }
+
     // A screen switch, timed from the call to the second frame after it: the first frame lays the page out, the second
     // starts once that one is drawn.
     private async Task<double> TimeSwitchAsync(Screen screen)
@@ -169,6 +193,11 @@ public sealed partial class MainWindow
                     if (EmptyReason(screen.Screen) is { } reason)
                     {
                         failures.Add(screen.Slug + " " + reason);
+                    }
+
+                    if (screen.Screen == Screen.StartRun)
+                    {
+                        await ChooseEveryPresetAsync(failures);
                     }
                 }
                 catch (Exception e) when (CatchSelfTestFailure(e))

@@ -2,6 +2,7 @@
   x:Class="NewsBoard.Desktop.Views.LabellingPage"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
   IsTabStop="True"
   KeyDown="OnKeyDown">
@@ -20,11 +21,17 @@
   <ScrollViewer VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="24,24,24,24" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="8">
       <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Labelling" />
+      <!-- Swatches: the faces Choices.Mark sets, read through typed properties (Native AOT cannot cast a resource lookup). -->
+      <StackPanel Visibility="Collapsed">
+        <TextBlock x:Name="Sans400Swatch" FontFamily="{StaticResource NewsFontSans400}" />
+        <TextBlock x:Name="Sans600Swatch" FontFamily="{StaticResource NewsFontSans600}" />
+      </StackPanel>
       <SelectorBar x:Name="SetBar" AutomationProperties.Name="Label sets" IsEnabled="{x:Bind ViewModel.CanChoose, Mode=OneWay}" />
       <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind ViewModel.Progress, Mode=OneWay}" />
       <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Question, Mode=OneWay}" TextWrapping="Wrap" />
-      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" />
-      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" TextWrapping="Wrap" />
+      <!-- Lines with no words take no room, so the item and its buttons sit right under the question. -->
+      <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Refusal), Mode=OneWay}" />
+      <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.EmptyText, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.EmptyText), Mode=OneWay}" />
 
       <StackPanel Margin="0,8,0,0" Padding="0,8,0,0" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,1,0,0" Spacing="8" Visibility="{x:Bind ViewModel.HasItem, Mode=OneWay}">
         <TextBlock Foreground="{ThemeResource NewsInk3Brush}" IsTextSelectionEnabled="True" Style="{StaticResource CaptionTextBlockStyle}" Text="{x:Bind ViewModel.ItemId, Mode=OneWay}" />

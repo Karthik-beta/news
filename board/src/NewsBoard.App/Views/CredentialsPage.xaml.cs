@@ -17,7 +17,11 @@ public sealed partial class CredentialsPage
     private bool _filling;
 
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
-    public CredentialsPage() => InitializeComponent();
+    public CredentialsPage()
+    {
+        InitializeComponent();
+        Sideways.Freeze(TableScroller, PaperSwatch.Fill);
+    }
 
     /// <summary>The screen's view model.</summary>
     public CredentialsViewModel ViewModel { get; private set; } = null!;
@@ -69,6 +73,7 @@ public sealed partial class CredentialsPage
 
         Table.SelectedItem = ViewModel.Selected;
         _filling = false;
+        Sideways.Place(TableScroller, PaperSwatch.Fill);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

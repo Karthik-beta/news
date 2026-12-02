@@ -33,6 +33,7 @@ public sealed partial class LabellingPage
     {
         ViewModel = (LabellingViewModel)e.Parameter;
         SetBar.SelectedItem = SetBar.Items.First(i => Equals(i.Tag, ViewModel.Current));
+        Choices.Mark(SetBar, Sans400Swatch.FontFamily, Sans600Swatch.FontFamily);
         SetBar.SelectionChanged += OnSetChanged;
         Bindings.Update();
         base.OnNavigatedTo(e);
@@ -41,6 +42,7 @@ public sealed partial class LabellingPage
 
     private void OnSetChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
     {
+        Choices.Mark(sender, Sans400Swatch.FontFamily, Sans600Swatch.FontFamily);
         if (sender.SelectedItem?.Tag is LabelSet set)
         {
             _ = ViewModel.ChooseAsync(set);

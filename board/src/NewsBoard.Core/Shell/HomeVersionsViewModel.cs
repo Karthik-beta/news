@@ -185,7 +185,8 @@ public sealed partial class HomeVersionsViewModel : ObservableObject
             var now = _time.GetUtcNow();
             var zone = _zone();
             SetRows(data.Items.Select(item => Row(item, now, zone)).ToList());
-            Summary = data.Text + (data.Total > data.Items.Count ? " Showing the newest " + NewsFormat.Whole(data.Items.Count) + "." : "");
+            // An empty list says so once, in the table's place; the service's own sentence would repeat it.
+            Summary = data.Items.Count == 0 ? "" : data.Text + (data.Total > data.Items.Count ? " Showing the newest " + NewsFormat.Whole(data.Items.Count) + "." : "");
             EmptyText = data.Items.Count == 0 ? "No curation has been published yet." : "";
         }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException or FormatException)

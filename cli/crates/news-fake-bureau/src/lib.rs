@@ -16,8 +16,10 @@
 //!    request that matches a fixture but for its `subject_sha` or `form_sha` gets the command's `gated`
 //!    case (`subject_changed`, `form_changed`), as the real service answers a hash that is not the
 //!    current one; any other H-tier mismatch is `usage` with `details.fixture_args`.
-//! 2. `failures` takes the first error case (exact matches first, then any) when the command has one.
-//! 3. A case the scenario names for the command (`quiet`'s empty states, `service-down`'s ping).
+//! 2. `failures` takes the first error case (exact matches first, then any) when the command has one,
+//!    unless the scenario names a case for the command (`run.list` and `run.show` show the failed run).
+//! 3. A case the scenario names for the command (`quiet`'s empty states, `failures`' failed run,
+//!    `service-down`'s ping).
 //! 4. Otherwise the first success case in the pool, then the first case.
 
 use news_core::{ErrorCode, NewsError};
@@ -87,10 +89,12 @@ pub const NAMED: &[(Scenario, &str, &str)] = &[
         "default_window_with_no_calls",
     ),
     (Scenario::Quiet, "huddle.questions", "none_left"),
-    (Scenario::Quiet, "eval.items", "nothing_to_label"),
+    (Scenario::Quiet, "eval.items", "nothing_left_anywhere"),
     (Scenario::Quiet, "credential.list", "all_set"),
     (Scenario::Quiet, "home.list", "none_published"),
     (Scenario::Quiet, "service.log", "nothing_new"),
+    (Scenario::Failures, "run.list", "recent_with_a_failure"),
+    (Scenario::Failures, "run.show", "failed_flash"),
     (
         Scenario::ServiceDown,
         "service.ping",
@@ -290,7 +294,9 @@ impl FixtureService {
         let s = self.0.scenario;
         let all = self.0.cases.get(cmd)?;
         let exact: Vec<&Case> = all.iter().filter(|c| c.args == *args).collect();
+        let names = NAMED.iter().any(|(sc, c, _)| *sc == s && *c == cmd);
         if s == Scenario::Failures
+            && !names
             && let Some(c) = exact.iter().copied().chain(all).find(|c| !c.ok())
         {
             return Some(c);

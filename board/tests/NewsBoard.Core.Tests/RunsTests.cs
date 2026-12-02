@@ -40,6 +40,37 @@ public sealed class RunsTests
     }
 
     [Fact]
+    public async Task TheFirstLoadOpensTheNewestFailedRunWithItsReasonAndFigures()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.list"] = Reply("run.list.json", "recent_with_a_failure");
+        hotline.Replies["run.show"] = Reply("run.show.json", "failed_flash");
+        hotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        await vm.RefreshAsync(TestContext.Current.CancellationToken);
+        await vm.OpenFirstAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(new RunRow("r_z3t6", "Flash r_z3t6", "30 Nov 21:00", "14 min", "0", "", "Failed"), vm.Runs[2]);
+        Assert.Equal(("run.show", """{"run":"r_z3t6"}"""), hotline.Sent.Single(s => s.Command == "run.show"));
+        Assert.True(vm.HasFailure);
+        Assert.Equal("source sec-edgar returned 429 for 3 attempts", vm.FailureReason);
+        Assert.Equal("Took 14 min, 0 AI tokens", vm.Figures);
+        Assert.False(vm.CanCancel);
+
+        // Once a run is open, it stays the one shown.
+        await vm.OpenFirstAsync(TestContext.Current.CancellationToken);
+        Assert.Single(hotline.Sent, s => s.Command == "run.show");
+
+        // Without a failure, the newest run.
+        var (plain, plainHotline, _) = Make();
+        plainHotline.Replies["run.list"] = Reply("run.list.json", "recent");
+        plainHotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
+        plainHotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        await plain.RefreshAsync(TestContext.Current.CancellationToken);
+        await plain.OpenFirstAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(("run.show", """{"run":"r_f4v8"}"""), plainHotline.Sent.Single(s => s.Command == "run.show"));
+    }
+
+    [Fact]
     public async Task AListTheServiceRefusesSaysWhyInWords()
     {
         var (vm, hotline, _) = Make();

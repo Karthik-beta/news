@@ -286,7 +286,7 @@ public sealed class HomeDockerTests
         await none.LoadAsync(TestContext.Current.CancellationToken);
         Assert.Empty(none.Rows);
         Assert.Equal("No curation has been published yet.", none.EmptyText);
-        Assert.Equal("No curation has been published.", none.Summary);
+        Assert.Equal("", none.Summary);
         Assert.False(none.HasUnavailable);
 
         var down = new HomeVersionsViewModel(new FakeHotline(_ => Reply("home.list", "service_not_up")), guard, new FixedTime(Now), () => TimeZoneInfo.Utc, new ServiceFeatures());
