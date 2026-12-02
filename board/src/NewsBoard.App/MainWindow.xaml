@@ -32,7 +32,7 @@
       <TitleBar.RightHeader>
         <StackPanel Margin="16,0,16,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="4">
           <TextBlock x:Name="FixtureWords" Foreground="{ThemeResource NewsInkBrush}" Style="{StaticResource NewsLabelTextStyle}" Text="Fixture data, not the Bureau:" Visibility="Collapsed" />
-          <TextBlock Style="{x:Bind views:BindFunctions.StatusStyle(Shell.IsServiceUp), Mode=OneWay}" Text="{x:Bind Shell.StatusWords, Mode=OneWay}" />
+          <TextBlock x:Name="StatusText" Style="{x:Bind views:BindFunctions.StatusStyle(Shell.IsServiceUp), Mode=OneWay}" Text="{x:Bind Shell.StatusWords, Mode=OneWay}" />
         </StackPanel>
       </TitleBar.RightHeader>
     </TitleBar>

@@ -93,7 +93,7 @@ public sealed partial class MainWindow
                 }
 
                 await FramesAsync(3);
-                start.ScrollToChosen();
+                start.ScrollToChosen(Root);
                 await FramesAsync(3);
                 await Console.Out.WriteLineAsync("form-in-view " + (start.FormInView(Root) ? "yes" : "no"));
             }

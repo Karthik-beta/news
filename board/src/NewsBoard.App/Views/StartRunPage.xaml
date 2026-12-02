@@ -76,7 +76,7 @@
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
       <Button x:Name="BackButton" Margin="0,0,0,8" Click="OnBack" Content="Back to presets" Visibility="Collapsed" />
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer x:Name="FormScroller" Grid.Row="1" VerticalScrollBarVisibility="Auto">
         <StackPanel MaxWidth="560" Padding="0,0,0,16" HorizontalAlignment="Left" Spacing="8">
           <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.Refusal), Mode=OneWay}" />
           <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.HasSelected, Mode=OneWay}">

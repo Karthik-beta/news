@@ -117,6 +117,7 @@
         <ListView
           x:Name="RunList"
           Grid.Row="2"
+          VerticalAlignment="Top"
           ContainerContentChanging="OnRunContainer"
           IsItemClickEnabled="True"
           ItemClick="OnRunClick"

@@ -25,6 +25,9 @@ public sealed partial class MainWindow : Window
     // True while code moves the selection, so OnNavSelectionChanged neither navigates nor re-enters Go.
     private bool _settingSelection;
 
+    // Below 960 epx (Top navigation), where the title bar's words shorten (FitTitleWords).
+    private bool _narrow;
+
     private Screen? _current;
 
     /// <summary>Builds the window around <paramref name="shell"/>.</summary>
@@ -60,6 +63,13 @@ public sealed partial class MainWindow : Window
 
         AddShortcuts();
         ApplyMinimumSize();
+        Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsBannerOpen))
+            {
+                FitTitleWords();
+            }
+        };
         Shell.Desk.Navigate = Go;
         Activated += (_, e) =>
         {
@@ -234,13 +244,23 @@ public sealed partial class MainWindow : Window
         void Fit(double cellWidth) => Palette.Width = Math.Clamp(cellWidth - 16, 0, Palette.MaxWidth);
     }
 
+    // design/board.md D9: below 960 epx the title bar's words shorten so the palette field keeps a usable width. The
+    // Fixture notice drops "not the Bureau", and while the banner (directly below) says the state in full, the status
+    // words step aside.
+    private void FitTitleWords()
+    {
+        var quiet = _narrow && Shell.IsBannerOpen;
+        StatusText.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
+        FixtureWords.Text = !_narrow ? "Fixture data, not the Bureau:" : quiet ? "Fixture data" : "Fixture data:";
+    }
+
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var top = e.NewSize.Width < (double)Application.Current.Resources["NewsBoardStackBelow"];
         var mode = top ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
 
-        // design/board.md D9: the Fixture notice shortens below 960 epx so the palette field keeps a usable width.
-        FixtureWords.Text = top ? "Fixture data:" : "Fixture data, not the Bureau:";
+        _narrow = top;
+        FitTitleWords();
         Palette.PlaceholderText = top ? "Search" : "Search runs, pages and commands"; // the long one clips below 960
 
         if (Nav.PaneDisplayMode == mode)

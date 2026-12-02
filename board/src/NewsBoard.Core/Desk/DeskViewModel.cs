@@ -442,7 +442,8 @@ public sealed partial class DeskViewModel : ObservableObject
             : (r.StepTitle ?? "Starting") + (r.Done is { } d && r.Total is { } t ? ", " + NewsFormat.Whole(d) + " of " + NewsFormat.Whole(t) : "");
         var progress = r.Done is { } done && r.Total is { } total && total > 0 ? Math.Clamp((double)done / total, 0, 1) : 0;
         var when = r.StartedAt is { } started ? "started " + NewsFormat.Time(started, asOf, zone) : "";
-        return new InboxRow(InboxKind.Running, "running:" + r.ShortId, r.Name + " " + r.ShortId, line, when, false, progress, r, r.ShortId);
+        // A stalled run is not live: its row says "Stalled" in ink (design/board.md, live states).
+        return new InboxRow(InboxKind.Running, "running:" + r.ShortId, r.Name + " " + r.ShortId, line, when, false, progress, r, r.ShortId, r.Stalled ? "" : "Running. ");
     }
 
     private static List<InboxRow> RecentRows(StatusBoard status, List<RecentRun> recent, Func<string, PresetInfo> preset, TimeZoneInfo zone)

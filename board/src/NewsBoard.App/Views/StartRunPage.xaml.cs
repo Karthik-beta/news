@@ -36,6 +36,9 @@ public sealed partial class StartRunPage
     // Whether the window is short enough that descriptions fold to one line.
     private bool _short;
 
+    // The preset whose form the form pane shows, so the pane scrolls to its top only when that changes.
+    private string? _formFor;
+
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
     public StartRunPage() => InitializeComponent();
 
@@ -90,15 +93,19 @@ public sealed partial class StartRunPage
 
 #if FIXTURE
     // The screenshot harness, once the layout has settled: the chosen preset in view in the list, and the waiting
-    // run's form (its questions) at the top of the form pane.
-    internal void ScrollToChosen()
+    // run's form (its questions) in view. The form pane scrolls only when the questions start below the window, so the
+    // preset's heading and description stay in view wherever they fit with them.
+    internal void ScrollToChosen(FrameworkElement root)
     {
         if (PresetList.SelectedItem is { } row && PresetList.Visibility == Visibility.Visible)
         {
             PresetList.ScrollIntoView(row);
         }
 
-        FormSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        if (!FormInView(root))
+        {
+            FormSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+        }
     }
 
     // Whether the form's section is shown and starts inside the window.
@@ -223,6 +230,14 @@ public sealed partial class StartRunPage
             foreach (var field in selected.Fields)
             {
                 Fields.Add(field);
+            }
+
+            // Another preset's form opens at its top (heading and description in view), not at the last one's offset;
+            // a reload that brings back the same preset keeps the scroll.
+            if (selected.Id != _formFor)
+            {
+                _formFor = selected.Id;
+                FormScroller.ChangeView(null, 0, null, disableAnimation: true);
             }
         }
 

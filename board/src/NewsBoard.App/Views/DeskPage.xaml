@@ -56,7 +56,9 @@
 
       <!-- The time strip is an interface control, not a chart (no rule and tag). Lanes are 22 epx and the hour row
            20 epx; DeskPage.xaml.cs draws the marks with the same numbers. -->
-      <Grid AutomationProperties.Name="{x:Bind ViewModel.Strip.Description, Mode=OneWay}" ColumnSpacing="8">
+      <!-- Only once a status board has been read: before that (service down) an empty strip with a lone Now line said
+           nothing; the banner and the inbox note say why it is empty. -->
+      <Grid AutomationProperties.Name="{x:Bind ViewModel.Strip.Description, Mode=OneWay}" ColumnSpacing="8" Visibility="{x:Bind ViewModel.IsLoaded, Mode=OneWay}">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
@@ -244,12 +246,14 @@
                       Style="{StaticResource CaptionTextBlockStyle}"
                       Text="{x:Bind When, Mode=OneWay}" />
                   </Grid>
+                  <!-- A running run's line starts "Running." in color.live: the word, then the step (design/board.md). -->
                   <TextBlock
                     Foreground="{ThemeResource NewsInk2Brush}"
                     Style="{StaticResource NewsLabelTextStyle}"
-                    Text="{x:Bind Line}"
                     TextTrimming="CharacterEllipsis"
-                    TextWrapping="NoWrap" />
+                    TextWrapping="NoWrap">
+                    <Run Foreground="{ThemeResource NewsLiveBrush}" Text="{x:Bind Live}" /><Run Text="{x:Bind Line}" />
+                  </TextBlock>
                 </StackPanel>
               </Grid>
             </DataTemplate>

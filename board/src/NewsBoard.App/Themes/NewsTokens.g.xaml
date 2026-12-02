@@ -514,6 +514,13 @@
     <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     <Setter Property="Foreground" Value="{ThemeResource NewsLiveBrush}"/>
   </Style>
+  <Style x:Key="NewsLiveStrongTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsLiveBrush}"/>
+  </Style>
   <Style x:Key="NewsLiveLabelTextStyle" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
     <Setter Property="FontSize" Value="{StaticResource NewsFontSizeLabel}"/>

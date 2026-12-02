@@ -127,6 +127,12 @@
       "lineHeight": "font.line-height.ui",
       "foreground": "color.live"
     },
+    "NewsLiveStrongTextStyle": {
+      "face": "sans-600",
+      "size": "font.size.ui",
+      "lineHeight": "font.line-height.ui",
+      "foreground": "color.live"
+    },
     "NewsLiveLabelTextStyle": {
       "face": "sans-400",
       "size": "font.size.label",

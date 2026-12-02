@@ -40,7 +40,22 @@ public sealed class DeskTests
         Assert.Equal("20 min", gate.When);
         var running = desk.Rows.Single(r => r.Kind == InboxKind.Running);
         Assert.StartsWith("Stalled in Write pages, no sign of life for ", running.Line, StringComparison.Ordinal);
+        Assert.Equal("", running.Live);
         Assert.Equal(41.0 / 120, running.Progress, 6);
+    }
+
+    [Fact]
+    public async Task ARunThatIsNotStalledSaysRunningInTheLiveColour()
+    {
+        var hotline = new Scripted();
+        hotline.Change("status", data => data["running"]![0]!["stalled"] = false);
+        var desk = Desk(hotline, Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        var running = desk.Rows.Single(r => r.Kind == InboxKind.Running);
+        Assert.Equal("Running. ", running.Live);
+        Assert.Equal("Write pages, 41 of 120", running.Line);
+        Assert.Contains("Running. Write pages, 41 of 120", running.Spoken, StringComparison.Ordinal);
     }
 
     [Fact]
