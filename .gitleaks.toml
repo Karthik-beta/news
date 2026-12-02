@@ -16,6 +16,6 @@ regexTarget = "line"
 regexes = [
   '''"key": "sr_[a-z0-9]+"''',
   '''<SolidColorBrush x:Key="[A-Za-z0-9.]+" Color="\{(Static|Theme)Resource [A-Za-z0-9.]+\}" ?/>''',
-  # Cargo.lock dependency lists name crates like "crypto_secretbox"; only a bare quoted crate name, nothing else.
-  '''^\+?\s*"[a-z0-9_-]+",$''',
 ]
+# Cargo.lock lists crate names (e.g. "crypto_secretbox") and never holds secrets.
+paths = ['''(^|/)cli/Cargo\.lock$''']
