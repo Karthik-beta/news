@@ -20,7 +20,8 @@ public sealed partial class CredentialsPage
     public CredentialsPage()
     {
         InitializeComponent();
-        Sideways.Freeze(TableScroller, PaperSwatch.Fill);
+        Sideways.Freeze(TableScroller, PaperSwatch);
+        SelectedRule.Follow(Table);
     }
 
     /// <summary>The screen's view model.</summary>
@@ -73,7 +74,7 @@ public sealed partial class CredentialsPage
 
         Table.SelectedItem = ViewModel.Selected;
         _filling = false;
-        Sideways.Place(TableScroller, PaperSwatch.Fill);
+        Sideways.Place(TableScroller, PaperSwatch);
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)

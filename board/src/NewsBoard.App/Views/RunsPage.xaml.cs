@@ -29,6 +29,7 @@ public sealed partial class RunsPage
     {
         InitializeComponent();
         ShowTab(LogTab);
+        SelectedRule.Follow(RunList);
     }
 
     /// <summary>The Runs view model, made on first navigation from the shell's Hotline, guard and zone.</summary>
@@ -167,11 +168,15 @@ public sealed partial class RunsPage
 
     private void OnRunContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.ItemContainer.ContentTemplateRoot is Grid row)
+        if (Cells(args.ItemContainer) is { } row)
         {
             ShowFigures(row);
         }
     }
+
+    // A row's cells: the template is Grid > the selected rule, then the Grid of cells.
+    private static Grid? Cells(ContentControl container) =>
+        container.ContentTemplateRoot is Grid { Children.Count: 2 } row ? row.Children[1] as Grid : null;
 
     // Took and Tokens (columns 2 and 3) in the header and every drawn row; rows drawn later follow in OnRunContainer.
     private void ShowFigures(Grid row)
@@ -210,7 +215,7 @@ public sealed partial class RunsPage
             ShowFigures(ListHeader);
             foreach (var item in RunList.ItemsPanelRoot?.Children.OfType<ListViewItem>() ?? [])
             {
-                if (item.ContentTemplateRoot is Grid row)
+                if (Cells(item) is { } row)
                 {
                     ShowFigures(row);
                 }

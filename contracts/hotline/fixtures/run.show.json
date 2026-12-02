@@ -1080,6 +1080,126 @@
       }
     },
     {
+      "name": "waiting_at_the_calibration_form",
+      "note": "Huddle r_h5n3 waits at its calibration form (status's form waiting item): the running form step's summary.form is what form_sha covers.",
+      "request": {
+        "v": 1,
+        "id": "b-2208",
+        "cmd": "run.show",
+        "args": {
+          "run": "r_h5n3"
+        }
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2208",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "run": {
+              "run_id": "e4da3b7f-bbce-4345-9d77-2c5a8f1e6b64",
+              "short_id": "r_h5n3",
+              "preset": "huddle",
+              "preset_name": "Huddle",
+              "heavy": false,
+              "origin": "board",
+              "schedule_key": null,
+              "status": "waiting_approval",
+              "step": {
+                "seq": 2,
+                "id": "calibration",
+                "title": "Ranking calibration",
+                "kind": "form",
+                "status": "running"
+              },
+              "steps": 5,
+              "progress": null,
+              "queued_at": null,
+              "started_at": "2026-12-01T07:58:00.000000Z",
+              "last_seen_at": "2026-12-01T08:00:00.000000Z",
+              "stalled": false,
+              "paused_reason": null,
+              "stop_mode": null,
+              "resume_at": null,
+              "stopping": null
+            },
+            "args": {},
+            "settings_version": 7,
+            "budget": {},
+            "steps": [
+              {
+                "seq": 1,
+                "id": "debrief",
+                "title": "Debrief",
+                "kind": "code",
+                "status": "done",
+                "attempt": 1,
+                "started_at": "2026-12-01T07:58:00.000000Z",
+                "finished_at": "2026-12-01T07:59:40.000000Z",
+                "progress": null,
+                "summary": {
+                  "text": "Debrief of 9 pages published since 24 Nov."
+                }
+              },
+              {
+                "seq": 2,
+                "id": "calibration",
+                "title": "Ranking calibration",
+                "kind": "form",
+                "status": "running",
+                "attempt": 1,
+                "started_at": "2026-12-01T08:00:00.000000Z",
+                "finished_at": null,
+                "progress": null,
+                "summary": {
+                  "text": "2 pairwise questions",
+                  "round": 1,
+                  "form": {
+                    "text": "2 questions: which deserved a page first?",
+                    "questions": [
+                      {
+                        "a": {
+                          "story_id": 81234,
+                          "title": "US consumer prices rose 2.4% in October",
+                          "total": 8.4
+                        },
+                        "b": {
+                          "story_id": 81301,
+                          "title": "ECB holds rates at 2.0%",
+                          "total": 7.9
+                        }
+                      },
+                      {
+                        "a": {
+                          "story_id": 81188,
+                          "title": "Weekly arXiv machine-learning digest",
+                          "total": 4.1
+                        },
+                        "b": {
+                          "story_id": 81290,
+                          "title": "NASA Artemis schedule update",
+                          "total": 5.2
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "gates": [],
+            "ai_calls": {
+              "total": 0,
+              "items": []
+            },
+            "wrap": null,
+            "text": "Huddle r_h5n3 waits for your answers at Ranking calibration (2 pairwise questions)."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
+    },
+    {
       "name": "a_gate_answered_with_changes",
       "request": {
         "v": 1,

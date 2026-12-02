@@ -372,6 +372,14 @@ public sealed partial class RunsViewModel : ObservableObject
                 return;
             }
 
+            // A reply about another run must never show under this one (Cancel would name the wrong run).
+            var answered = reply.Data.GetProperty("run");
+            if (Text(answered, "short_id") != run && Text(answered, "run_id") != run)
+            {
+                Close("The service answered about " + Text(answered, "short_id") + " when Board asked for " + run + ", so nothing is shown. Choose the run again or Refresh.");
+                return;
+            }
+
             runId = ShowDetail(reply.Data);
             Guard.Disarm();
         }

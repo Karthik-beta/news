@@ -26,13 +26,13 @@ public sealed class DeskTests
 
         string[] expected =
             [
-                "heading:needs", "gate:r_f4v8:publish:1", "failed:r_z3t6", "credential:bls-api-key", "credential:bea-api-key",
-                "credential:openalex-api-key", "heading:running", "running:r_a7k2", "heading:lineup", "queued:r_q8d1",
-                "queued:r_k9c4", "heading:recent", "recent:r_s2p7",
+                "heading:needs", "gate:r_f4v8:publish:1", "form:r_h5n3", "failed:r_z3t6", "credential:bls-api-key",
+                "credential:bea-api-key", "credential:openalex-api-key", "heading:running", "running:r_a7k2", "heading:lineup",
+                "queued:r_q8d1", "queued:r_k9c4", "heading:recent", "recent:r_s2p7",
             ];
         Assert.Equal(expected, desk.Rows.Select(r => r.Key));
-        Assert.Equal("5 waiting, oldest gate first", desk.Rows[0].Line);
-        Assert.All(desk.Rows.Where(r => r.Kind is InboxKind.Gate or InboxKind.Failure or InboxKind.Credential), r => Assert.True(r.NeedsYou));
+        Assert.Equal("6 waiting, oldest gate first", desk.Rows[0].Line);
+        Assert.All(desk.Rows.Where(r => r.Kind is InboxKind.Gate or InboxKind.Form or InboxKind.Failure or InboxKind.Credential), r => Assert.True(r.NeedsYou));
         Assert.DoesNotContain(desk.Rows, r => r.NeedsYou && r.Kind is InboxKind.Running or InboxKind.Queued or InboxKind.Recent or InboxKind.Heading);
 
         var gate = desk.Rows[1];
@@ -120,6 +120,11 @@ public sealed class DeskTests
     {
         var desk = Desk(new Scripted(), Always());
         await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        desk.SelectNext();
+        Assert.Equal("form:r_h5n3", desk.Selected!.Key);
+        Assert.False(desk.IsGateDetail);
+        Assert.False(desk.CanDecide);
 
         desk.SelectNext();
         Assert.Equal("failed:r_z3t6", desk.Selected!.Key);

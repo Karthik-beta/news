@@ -54,21 +54,20 @@ public sealed partial class StartRunPage
     /// <inheritdoc/>
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        ViewModel = (StartRunViewModel)e.Parameter;
-        ViewModel.PropertyChanged += OnViewModelChanged;
-        FillRows();
-        FillSelected();
-        FillQuestions();
-        Bindings.Update();
+        // The page is cached and the view model lives as long as the shell: wire and fill once, as the Desk does. A warm
+        // switch that refilled the lists and re-ran every binding cost most of the 100 ms budget (design/board.md W8).
+        if (ViewModel is null)
+        {
+            ViewModel = (StartRunViewModel)e.Parameter;
+            ViewModel.PropertyChanged += OnViewModelChanged;
+            FillRows();
+            FillSelected();
+            FillQuestions();
+            Bindings.Update();
+        }
+
         base.OnNavigatedTo(e);
         _ = ViewModel.LoadAsync();
-    }
-
-    /// <inheritdoc/>
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        ViewModel.PropertyChanged -= OnViewModelChanged;
-        base.OnNavigatedFrom(e);
     }
 
     private void OnPresetSelected(object sender, SelectionChangedEventArgs e)

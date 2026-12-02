@@ -42,8 +42,8 @@ public sealed partial class MainWindow
         return true;
     }
 
-    // What would make a screen look broken: no page, no size, almost no words, a list with items that drew none, or no
-    // list rows on a screen whose data has some. Null when the screen looks whole.
+    // What would make a screen look broken: no page, no size, almost no words, a list with items that drew none, no
+    // list rows on a screen whose data has some, or Desk strip labels that overlap or are cut. Null when it looks whole.
     private string? EmptyReason(Screen screen)
     {
         if (ContentFrame.Content is not Page page || page is PlaceholderPage)
@@ -68,6 +68,11 @@ public sealed partial class MainWindow
         if (words < 2)
         {
             return string.Create(CultureInfo.InvariantCulture, $"shows {words} lines of text");
+        }
+
+        if (page is DeskPage desk && desk.StripProblem() is { } strip)
+        {
+            return strip;
         }
 
         return ListScreens.Contains(screen) && rows == 0 ? "draws no list rows" : null;
@@ -111,10 +116,12 @@ public sealed partial class MainWindow
     {
         var startRun = Shell.StartRun;
         var rows = startRun.Rows.ToList();
+        var questions = false;
         foreach (var row in rows)
         {
             startRun.Select(row);
             await FramesAsync(6);
+            questions |= startRun.FormQuestions.Count > 0;
             if (EmptyReason(Screen.StartRun) is { } reason)
             {
                 failures.Add("start (" + row.Name + ") " + reason);
@@ -124,6 +131,11 @@ public sealed partial class MainWindow
         if (!rows.Exists(r => r.Fields.Count > 0))
         {
             failures.Add("start has no built-in preset with a form field, so the field template was never drawn");
+        }
+
+        if (!questions)
+        {
+            failures.Add("start has no built-in preset waiting at a form, so the question template was never drawn");
         }
 
         startRun.Select(rows.FirstOrDefault());

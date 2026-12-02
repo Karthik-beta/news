@@ -12,7 +12,9 @@
 //! `service_not_up`) are never used. Of the rest, for one command:
 //!
 //! 1. The pool is the cases whose `args` equal the request's as JSON. If none do, a read command uses all
-//!    of its cases (so Board's screens render whatever page size or filter they ask for). An H-tier
+//!    of its cases (so Board's screens render whatever page size or filter they ask for), except
+//!    `run.show`, which uses the cases about the run asked for (short id or uuid) and is `not_found`
+//!    when there are none, as the real service answers. An H-tier
 //!    request that matches a fixture but for its `subject_sha` or `form_sha` gets the command's `gated`
 //!    case (`subject_changed`, `form_changed`), as the real service answers a hash that is not the
 //!    current one; any other H-tier mismatch is `usage` with `details.fixture_args`.
@@ -34,6 +36,7 @@ include!(concat!(env!("OUT_DIR"), "/fixtures.rs"));
 /// Every fake pipe starts with this, the only prefix Board's `Fixture` build accepts for `--pipe`.
 pub const PIPE_PREFIX: &str = "news-hotline-test-";
 const PIPE_NS: &str = r"\\.\pipe\";
+const RUN_SHOW: &str = "run.show";
 /// The pause before each replayed event, so the subscriber is listening.
 const EVENT_GAP: Duration = Duration::from_millis(200);
 
@@ -304,6 +307,14 @@ impl FixtureService {
         let h_tier = contracts().command(cmd).is_some_and(|c| c.tier == Tier::H);
         let pool = match (exact.is_empty(), h_tier) {
             (false, _) => exact,
+            // run.show answers about the run asked for, by short id or uuid; none is `not_found` (reply_for).
+            (true, false) if cmd == RUN_SHOW => all
+                .iter()
+                .filter(|c| {
+                    let run = &c.envelope["data"]["run"];
+                    c.ok() && (run["short_id"] == args["run"] || run["run_id"] == args["run"])
+                })
+                .collect(),
             (true, false) => all.iter().collect(),
             (true, true) => return hash_changed(all, args),
         };
@@ -320,6 +331,12 @@ impl FixtureService {
     fn reply_for(&self, cmd: &str, args: &Value) -> Result<Value, NewsError> {
         if let Some(case) = self.pick(cmd, args) {
             return to_result(&case.envelope);
+        }
+        if cmd == RUN_SHOW {
+            return Err(NewsError::not_found(format!(
+                "no run {}",
+                args["run"].as_str().unwrap_or_default()
+            )));
         }
         let mut details = json!({"fake_bureau": true});
         // A secret command's fixture args hold a (sentinel) value: never quote them back (ADR 0019 §9.3).
@@ -414,6 +431,29 @@ mod tests {
         assert!(a.exit_with_stdin);
         assert!(Args::parse(["--scenario".into(), "nope".into()]).is_err());
         assert!(Args::parse(["--pipe".into()]).is_err());
+    }
+
+    #[test]
+    fn run_show_answers_about_the_run_asked_for() {
+        let short = |s: &FixtureService, run: &str| {
+            s.reply_for("run.show", &json!({ "run": run }))
+                .map(|d| d["run"]["short_id"].as_str().unwrap_or_default().to_owned())
+        };
+        let needs = FixtureService::new(Scenario::NeedsYou).unwrap();
+        assert_eq!(short(&needs, "r_f4v8").unwrap(), "r_f4v8");
+        assert_eq!(
+            short(&needs, "c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42").unwrap(),
+            "r_f4v8"
+        );
+        assert_eq!(short(&needs, "r_a7k2").unwrap(), "r_a7k2");
+        assert_eq!(short(&needs, "r_h5n3").unwrap(), "r_h5n3");
+        assert_eq!(
+            short(&needs, "r_q8d1").unwrap_err().code,
+            ErrorCode::NotFound
+        );
+        let failures = FixtureService::new(Scenario::Failures).unwrap();
+        assert_eq!(short(&failures, "r_z3t6").unwrap(), "r_z3t6");
+        assert_eq!(short(&failures, "r_f4v8").unwrap(), "r_f4v8");
     }
 
     #[test]

@@ -223,7 +223,7 @@ public sealed partial class PresetRow : ObservableObject
     public string FieldsNote { get; }
 
     /// <summary>The short id of this preset's run that waits at a form, from the status reply's <c>waiting</c>.</summary>
-    internal string? FormRun { get; }
+    public string? FormRun { get; }
 
     /// <summary>Whether this is the chosen preset: the row draws the 2 epx ink rule at its left edge (design/board.md R9).</summary>
     [ObservableProperty]
@@ -291,6 +291,9 @@ public sealed partial class StartRunViewModel : ObservableObject
 
     // The form shown on screen; Send answers takes everything it sends from this one object.
     private OpenForm? _form;
+
+    // The presets reply and each row's markers and form run behind Rows, so a visit that changes nothing keeps them.
+    private string _rowsKey = "";
 
     /// <summary>A screen that reads through <paramref name="hotline"/> and shows times in <paramref name="zone"/>'s zone.</summary>
     public StartRunViewModel(IHotline hotline, TimeProvider time, HTierGuard guard, Func<TimeZoneInfo> zone)
@@ -383,11 +386,13 @@ public sealed partial class StartRunViewModel : ObservableObject
     {
         Answer = "";
         Refusal = "";
-        return ReadAsync(cancellationToken);
+        return ReadAsync(keepUnchanged: true, cancellationToken);
     }
 
-    // Reads the presets and the status again; typed values on the rows are replaced with the defaults.
-    private async Task ReadAsync(CancellationToken cancellationToken)
+    // Reads the presets and the status again; typed values on the rows are replaced with the defaults. With
+    // keepUnchanged (a visit to the screen), a read that changes nothing keeps the rows and what was typed in them:
+    // rebuilding the list on every visit cost most of the 100 ms switch budget (design/board.md W8).
+    private async Task ReadAsync(bool keepUnchanged, CancellationToken cancellationToken)
     {
         try
         {
@@ -405,8 +410,16 @@ public sealed partial class StartRunViewModel : ObservableObject
             var status = await _hotline.RequestAsync("status", Commands.NoArgs, cancellationToken);
             var zone = _zone();
             var now = _time.GetUtcNow();
-            Rows = presets.Items.Select(p => Row(p, status.Ok ? status.Data : default, now, zone)).ToList();
+            var rows = presets.Items.Select(p => Row(p, status.Ok ? status.Data : default, now, zone)).ToList();
             ZoneLine = "Times in " + NewsFormat.ZoneLabel(zone);
+            var key = reply.Data.GetRawText() + string.Concat(rows.Select(r => "\n" + r.Markers + "|" + r.FormRun));
+            if (keepUnchanged && key == _rowsKey)
+            {
+                return;
+            }
+
+            _rowsKey = key;
+            Rows = rows;
             var keep = Selected?.Id;
             Selected = null;
             Select(Rows.FirstOrDefault(r => r.Id == keep) ?? (Rows.Count > 0 ? Rows[0] : null));
@@ -521,7 +534,7 @@ public sealed partial class StartRunViewModel : ObservableObject
         // The markers and any open form changed with the answer.
         if (done)
         {
-            await ReadAsync(CancellationToken.None);
+            await ReadAsync(keepUnchanged: false, CancellationToken.None);
         }
     }
 
@@ -562,7 +575,7 @@ public sealed partial class StartRunViewModel : ObservableObject
 
         if (done)
         {
-            await ReadAsync(CancellationToken.None);
+            await ReadAsync(keepUnchanged: false, CancellationToken.None);
         }
     }
 

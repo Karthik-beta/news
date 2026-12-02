@@ -6,7 +6,8 @@
 # Writes <out>/<screen>-<scenario>-<theme>-<size>.png and a perf.json. Fails when a warm screen switch takes more than
 # twice the 100 ms budget, when a screen looks empty in needs-you (no page, no words, or a list that drew no rows), or
 # when the smallest window shows fewer than three whole rows of a loaded list (all of them when it has fewer): the
-# Desk's inbox and each list screen's table (design/board.md W8, W9, D8 and V7). The log also says the window's size.
+# Desk's inbox and each list screen's table (design/board.md W8, W9, D8 and V7), when Desk strip labels overlap or are
+# cut in any scenario, and, before any shot, when the display is smaller than $Display. The log says the window's size.
 #
 #   pwsh board/tools/screens.ps1 -Board <NewsBoard.exe> -Fake <news-fake-bureau.exe> -Out <folder>
 param(
@@ -31,9 +32,18 @@ param(
   [string[]]$LoadedScenarios = @('needs-you', 'quiet', 'failures'),
   # List screens whose first list (the table, or Start a run's presets) must keep $MinimumRows rows in view. Usage
   # opens with its chart, not a list, and Labelling and Settings have none.
-  [string[]]$RowScreens = @('runs', 'start', 'sources', 'home', 'credentials', 'docker')
+  [string[]]$RowScreens = @('runs', 'start', 'sources', 'home', 'credentials', 'docker'),
+  # The display the shots need (CI's step before this sets it): a smaller one clamps the 1280 window, and the shots
+  # would shrink without a word.
+  [string]$Display = '1920x1080'
 )
 $ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$need = $Display -split 'x' | ForEach-Object { [int]$_ }
+if ($bounds.Width -lt $need[0] -or $bounds.Height -lt $need[1]) {
+  throw "The display is $($bounds.Width)x$($bounds.Height), not ${Display}; the resolution change did not take, so the shots would shrink"
+}
 New-Item -ItemType Directory -Force $Out | Out-Null
 $switches = @()
 $problems = @()
@@ -71,7 +81,8 @@ foreach ($scenario in $Plan.Keys) {
           }
           $check = Select-String -Path $log -Pattern 'screen-check (.+)' | Select-Object -First 1
           $verdict = if ($check) { $check.Matches[0].Groups[1].Value } else { 'not reported' }
-          if ($scenario -eq $FullScenario -and $verdict -ne 'ok') { $problems += "$name $verdict" }
+          # Strip labels that overlap or are cut are wrong in every scenario (D8).
+          if (($scenario -eq $FullScenario -or $verdict -like 'strip label*') -and $verdict -ne 'ok') { $problems += "$name $verdict" }
           if ($screen -eq 'desk' -and $size -eq $MinimumSize -and $LoadedScenarios -contains $scenario) {
             $rows = Select-String -Path $log -Pattern 'desk-rows-in-view (\d+)' | Select-Object -First 1
             $inView = if ($rows) { [int]$rows.Matches[0].Groups[1].Value } else { 0 }

@@ -5,6 +5,7 @@
   xmlns:s="using:NewsBoard.Core.Shell"
   xmlns:views="using:NewsBoard.Desktop.Views"
   Background="{ThemeResource ApplicationPageBackgroundThemeBrush}"
+  NavigationCacheMode="Required"
   SizeChanged="OnSizeChanged">
   <!-- design/board.md: presets 320 at the left (rows grow to show the whole description), the form at most 560.
        Below 960 epx the presets fill the sheet and a preset drills in to its form, with "Back to presets", Esc and

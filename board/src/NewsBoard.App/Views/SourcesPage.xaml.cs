@@ -16,7 +16,7 @@ public sealed partial class SourcesPage
     public SourcesPage()
     {
         InitializeComponent();
-        Sideways.Freeze(TableScroller, PaperSwatch.Fill);
+        Sideways.Freeze(TableScroller, PaperSwatch);
     }
 
     /// <summary>The Sources view model.</summary>
@@ -59,6 +59,6 @@ public sealed partial class SourcesPage
             Rows.Add(row);
         }
 
-        Sideways.Place(TableScroller, PaperSwatch.Fill);
+        Sideways.Place(TableScroller, PaperSwatch);
     }
 }
