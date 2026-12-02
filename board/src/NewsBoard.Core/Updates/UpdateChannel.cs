@@ -63,8 +63,8 @@ public static class UpdateChannel
         try
         {
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
-            using var text = new StringReader(xml);
-            using var reader = XmlReader.Create(text, settings);
+            using var source = new StringReader(xml);
+            using var reader = XmlReader.Create(source, settings);
             root = XDocument.Load(reader).Root ?? throw Refuse("is empty");
         }
         catch (XmlException e)
@@ -208,7 +208,7 @@ public static class UpdateChannel
     /// </summary>
     public static string? CommitOf(string build)
     {
-        var plus = build.LastIndexOf('+');
+        var plus = build.LastIndexOf('+', StringComparison.Ordinal);
         var commit = plus < 0 ? "" : build[(plus + 1)..];
         return commit.Length is >= 7 and <= 40 && commit.All(char.IsAsciiHexDigit) ? commit : null;
     }
