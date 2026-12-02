@@ -37,8 +37,6 @@ $owner = 'Karthik-beta'
 $repo = 'Karthik-beta/news'
 $tokenVars = 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_PERSONAL_ACCESS_TOKEN'
 $tokenShape = '(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\s*$'
-# A github.com block, or the `default` block (which applies to github.com too), up to the next block. trust-board's K5 reads both.
-$netrcRx = '(?is)(?:\bmachine\s+(?:api\.)?github\.com\b|\bdefault\b).*?(?=\bmachine\s|\bdefault\b|\z)'
 $script:LoginCache = @{}
 
 # A token held in memory. Printing it, interpolating it or dumping it shows <hidden>; only Reveal() returns the value.
@@ -88,16 +86,23 @@ function Get-CmdkeyEntries([string] $Text) {
     if ($cur) { $cur }
 }
 
-# Lines of a .git-credentials file for github.com. A userinfo without ':' is the token itself.
+# A value that looks like a GitHub token, and the fixed "password" git and curl use when the token is the user name.
+function Test-TokenShaped([string] $s) { $s -match '^(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|[0-9a-f]{40})$' }
+function Test-BasicMarker([string] $s) { $s -ieq 'x-oauth-basic' -or $s -ieq 'x-access-token' }
+
+# Lines of a .git-credentials file for github.com. The token may sit in the user field (`<token>:x-oauth-basic@`,
+# a token-shaped user, or no ':' at all); then it is the secret, there is no user name, and it is never shown.
 function Get-GitCredentialsEntries([string] $Text) {
     $i = -1
     foreach ($line in ($Text -split "\r?\n")) {
         $i++
         if ($line -match '(?i)^\s*https?://([^@/\s]+)@(?:api\.)?github\.com(?:[:/]\S*)?\s*$') {
             $ui = $Matches[1]; $c = $ui.IndexOf(':')
-            $user = if ($c -ge 0) { [uri]::UnescapeDataString($ui.Substring(0, $c)) }
-            $secret = [uri]::UnescapeDataString($(if ($c -ge 0) { $ui.Substring($c + 1) } else { $ui }))
-            [pscustomobject]@{ Line = $i + 1; User = $user; Secret = [Secret]::new($secret) }
+            $first = [uri]::UnescapeDataString($(if ($c -ge 0) { $ui.Substring(0, $c) } else { $ui }))
+            $second = if ($c -ge 0) { [uri]::UnescapeDataString($ui.Substring($c + 1)) }
+            if ($null -eq $second -or (Test-BasicMarker $second) -or (Test-TokenShaped $first)) { $user = $null; $secret = $first }
+            else { $user = $(if (Test-BasicMarker $first) { $null } else { $first }); $secret = $second }
+            if ($secret) { [pscustomobject]@{ Line = $i + 1; User = $user; Secret = [Secret]::new($secret) } }
         }
     }
 }
@@ -107,25 +112,68 @@ function Remove-GitCredentialsLines([string] $Text, [string] $SecretValue) {
         $e = @(Get-GitCredentialsEntries $line)[0]
         if (-not ($e -and $e.Secret.Reveal() -ceq $SecretValue)) { $line }
     }
-    $keep -join "`n"
+    $keep -join $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
 }
 
-# `machine github.com ...` blocks of a _netrc that carry a password.
-function Get-NetrcEntries([string] $Text) {
-    foreach ($m in [regex]::Matches($Text, $netrcRx)) {
-        if ($m.Value -match '(?i)\bpassword\s+(\S+)') {
-            $pw = [Secret]::new($Matches[1])
-            $login = if ($m.Value -match '(?i)\blogin\s+(\S+)') { $Matches[1] }
-            [pscustomobject]@{ Login = $login; Secret = $pw }
+# A _netrc split into blocks (`machine <host> ...` or `default ...`). Keywords are read as keywords and their values as
+# values, so a value such as `login default` never starts a block; a macdef body is skipped.
+function Get-NetrcBlocks([string] $Text) {
+    $words = [regex]::Matches($Text, '\S+'); $macroEnd = -1; $cur = $null; $i = 0
+    $blocks = [System.Collections.Generic.List[object]]::new()
+    while ($i -lt $words.Count) {
+        $w = $words[$i]; $i++
+        if ($w.Index -lt $macroEnd) { continue }
+        $k = $w.Value.ToLowerInvariant()
+        if ($k -eq 'machine' -or $k -eq 'default') {
+            if ($cur) { $cur.End = $w.Index }
+            $hostName = 'default'
+            if ($k -eq 'machine' -and $i -lt $words.Count) { $hostName = $words[$i].Value; $i++ }
+            $cur = [pscustomobject]@{ Start = $w.Index; End = $Text.Length; Host = $hostName; Login = $null; Password = $null }
+            $blocks.Add($cur)
         }
+        elseif ($k -in 'login', 'password', 'account', 'port' -and $i -lt $words.Count) {
+            $val = $words[$i].Value; $i++
+            if ($cur -and $k -eq 'login') { $cur.Login = $val } elseif ($cur -and $k -eq 'password') { $cur.Password = $val }
+        }
+        elseif ($k -eq 'macdef' -and $i -lt $words.Count) {
+            $name = $words[$i]; $i++
+            $m = [regex]::Match($Text.Substring($name.Index + $name.Length), '\r?\n[ \t]*\r?\n')
+            $macroEnd = if ($m.Success) { $name.Index + $name.Length + $m.Index + $m.Length } else { $Text.Length }
+        }
+    }
+    $blocks
+}
+
+# github.com blocks (and the `default` block, which applies to github.com too) of a _netrc that hold a token: in the
+# password, or in the login next to `x-oauth-basic` or as a token-shaped login.
+function Get-NetrcEntries([string] $Text) {
+    foreach ($b in (Get-NetrcBlocks $Text)) {
+        if ($b.Host -notin 'default', 'github.com', 'api.github.com') { continue }
+        if ($b.Password -and -not (Test-BasicMarker $b.Password) -and -not (Test-TokenShaped $b.Login)) { $login = $b.Login; $secret = $b.Password }
+        elseif ($b.Login -and ((Test-BasicMarker $b.Password) -or (Test-TokenShaped $b.Login))) { $login = $null; $secret = $b.Login }
+        else { continue }
+        [pscustomobject]@{ Login = $login; Secret = [Secret]::new($secret); Start = $b.Start; End = $b.End }
     }
 }
 
 function Remove-NetrcGithub([string] $Text, [string] $SecretValue) {
-    [regex]::Replace($Text, $netrcRx, {
-            param($m)
-            if ($m.Value -match '(?i)\bpassword\s+(\S+)' -and $Matches[1] -ceq $SecretValue) { '' } else { $m.Value }
-        })
+    $hit = @(Get-NetrcEntries $Text | Where-Object { $_.Secret.Reveal() -ceq $SecretValue } | Sort-Object Start -Descending)
+    foreach ($e in $hit) { $Text = $Text.Remove($e.Start, $e.End - $e.Start) }
+    $Text
+}
+
+# Writes a file by writing a temp file in the same folder and swapping it in, so a crash never leaves it half-written.
+function Set-FileAtomic([string] $Path, [string] $Text) {
+    $tmp = Join-Path (Split-Path -Parent $Path) ('.' + [IO.Path]::GetFileName($Path) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try { [IO.File]::WriteAllText($tmp, $Text, [Text.UTF8Encoding]::new($false)); [IO.File]::Replace($tmp, $Path, [NullString]::Value) }
+    catch { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue; throw }
+}
+
+# A Credential Manager blob as text: UTF-8 (git, gh on some versions) or UTF-16LE (go-keyring, some GCM versions).
+function ConvertFrom-CredBlob([byte[]] $Bytes) {
+    if (-not $Bytes -or -not $Bytes.Length) { return $null }
+    $text = if ($Bytes -notcontains 0) { [Text.Encoding]::UTF8.GetString($Bytes) } elseif ($Bytes.Length % 2 -eq 0) { [Text.Encoding]::Unicode.GetString($Bytes) }
+    if ($text -and $text.Trim() -and $text -notmatch '\0') { [Secret]::new($text.Trim()) }
 }
 
 # GitHub tokens in a ~/.claude.json: a value under a token variable name, or any value shaped like a GitHub token.
@@ -195,7 +243,7 @@ function Get-TokenLogin([Secret] $Token) {
 
 function New-Finding([string] $Source, [string] $Detail, [string] $NameLogin, [scriptblock] $Token, [string] $Plan, [scriptblock] $Remove, [switch] $Manual) {
     [pscustomobject]@{ Source = $Source; Detail = $Detail; NameLogin = $NameLogin; GetToken = $Token; Plan = $Plan
-        Remove = $Remove; Manual = [bool]$Manual; Login = $null; Basis = '' }
+        Remove = $Remove; Manual = [bool]$Manual; Login = $null; Basis = ''; Warn = '' }
 }
 
 # Every place gh may keep hosts.yml (trust-board looks in all of them, not only the one gh would pick).
@@ -206,9 +254,16 @@ function Get-GhConfigDirs {
         (Join-Path $HOME '.config/gh')) | Where-Object { $_ } | Select-Object -Unique
 }
 
-# One finding per gh user of github.com in these directories' hosts.yml (a user listed twice is logged out once).
+# Runs gh against one configuration folder (GH_CONFIG_DIR), with the token variables unset.
+function Invoke-GhIn([string] $Dir, [string[]] $GhArgs) {
+    $old = $env:GH_CONFIG_DIR
+    try { $env:GH_CONFIG_DIR = $Dir; Invoke-WithoutTokenEnv { gh @GhArgs 2>$null } }
+    finally { $env:GH_CONFIG_DIR = $old }
+}
+
+# One finding per gh user of github.com in each of these folders' hosts.yml. An extra folder (not the first) is
+# reached with GH_CONFIG_DIR, both for reading the token and for the logout.
 function Get-GhFindings([string[]] $GhDirs) {
-    $seen = @{}
     foreach ($dir in $GhDirs) {
         $p = Join-Path $dir 'hosts.yml'
         if (-not (Test-Path -LiteralPath $p)) { continue }
@@ -216,37 +271,57 @@ function Get-GhFindings([string[]] $GhDirs) {
         $users = @($info.Users)
         if (-not $users -and $info.PlainToken) { $users = @('') }   # a token in the file and no user name
         foreach ($u in $users) {
-            if ($seen.ContainsKey($u.ToLowerInvariant())) { continue }
-            $seen[$u.ToLowerInvariant()] = $true
             $who = if ($u) { @('--user', $u) } else { @() }
-            $tok = { $t = Invoke-WithoutTokenEnv { gh auth token --hostname github.com @who 2>$null }
+            $tok = { $t = Invoke-GhIn $dir (@('auth', 'token', '--hostname', 'github.com') + $who)
                 if ($LASTEXITCODE -eq 0 -and $t) { [Secret]::new("$t".Trim()) } }.GetNewClosure()
-            $cmd = "gh auth logout --hostname github.com $($who -join ' ')".TrimEnd()
-            $rm = { Invoke-WithoutTokenEnv { gh auth logout --hostname github.com @who }; if ($LASTEXITCODE -ne 0) { throw "$cmd failed (exit $LASTEXITCODE)" } }.GetNewClosure()
+            $cmd = "$(if ($dir -ne $GhDirs[0]) { "`$env:GH_CONFIG_DIR='$dir'; " })gh auth logout --hostname github.com $($who -join ' ')".TrimEnd()
+            $rm = { Invoke-GhIn $dir (@('auth', 'logout', '--hostname', 'github.com') + $who) | Out-Null; if ($LASTEXITCODE -ne 0) { throw "$cmd failed (exit $LASTEXITCODE)" } }.GetNewClosure()
             $where = if ($info.PlainToken) { "hosts.yml (token stored in the file) in $dir" } else { "hosts.yml in $dir, token in the keyring" }
             New-Finding 'gh login' "$where, user $(if ($u) { $u } else { '<none>' })" $u $tok $cmd $rm
         }
     }
 }
 
-# Credential Manager: GCM's git:https://github.com and git:https://<user>@github.com, and gh's own keyring entry
-# (gh:github.com) when no hosts.yml user covers it.
+# The secret of a generic Credential Manager entry (CredReadW; what news-win does), or $null when it cannot be read.
+function Get-CredentialSecret([string] $Target) {
+    if (-not ('AgentIdentity.CredNative' -as [type])) {
+        Add-Type -Namespace AgentIdentity -Name CredNative -UsingNamespace 'System.Runtime.InteropServices' -MemberDefinition @'
+[DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CredReadW(string target, int type, int flags, out IntPtr cred);
+[DllImport("advapi32.dll")] static extern void CredFree(IntPtr buf);
+[StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+struct CREDENTIAL { public int Flags; public int Type; public string TargetName; public string Comment; public long LastWritten;
+    public int BlobSize; public IntPtr Blob; public int Persist; public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName; }
+public static byte[] Read(string target) {
+    IntPtr p;
+    if (!CredReadW(target, 1, 0, out p)) return null;
+    try {
+        var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
+        var b = new byte[c.BlobSize];
+        if (b.Length > 0) Marshal.Copy(c.Blob, b, 0, b.Length);
+        return b;
+    } finally { CredFree(p); }
+}
+'@
+    }
+    ConvertFrom-CredBlob ([AgentIdentity.CredNative]::Read($Target))
+}
+
+# Credential Manager: GCM's git:https://github.com and git:https://<user>@github.com, and gh's own keyring entries
+# (gh:github.com:<user>, and gh:github.com:) that no hosts.yml user covers. Each secret is read with CredRead.
 function Get-CmdkeyFindings([string] $CmdkeyText, [string[]] $KnownGhUsers = @()) {
     foreach ($e in (Get-CmdkeyEntries $CmdkeyText)) {
         $target = $e.Target
         $rm = { cmdkey /delete:$target | Out-Null; if ($LASTEXITCODE -ne 0) { throw "cmdkey /delete:$target failed (exit $LASTEXITCODE)" } }.GetNewClosure()
+        $tok = { Get-CredentialSecret $target }.GetNewClosure()
         $plan = "cmdkey /delete:$target"
         if ($target -match '(?i)^git:https://(?:([^@/]+)@)?github\.com(?:/.*)?$') {
             $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
-            $tok = { $req = "protocol=https`nhost=github.com`n$(if ($user) { "username=$user`n" })`n"
-                $o = Invoke-WithoutTokenEnv { $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; $req | git credential-manager get 2>$null }
-                foreach ($l in @($o)) { if ($l -match '^password=(.+)$') { [Secret]::new($Matches[1]); break } } }.GetNewClosure()
             New-Finding 'Git Credential Manager' "Credential Manager entry $target" $user $tok $plan $rm
         }
         elseif ($target -match '(?i)^gh:github\.com(?::(.*))?$') {
             $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
             if ($user -and $user -in $KnownGhUsers) { continue }   # covered by that user's `gh auth logout`
-            New-Finding 'gh keyring' "Credential Manager entry $target (not in hosts.yml)" $user $null $plan $rm
+            New-Finding 'gh keyring' "Credential Manager entry $target (not in hosts.yml)" $user $tok $plan $rm
         }
     }
 }
@@ -258,9 +333,9 @@ function Get-FileFindings([string] $UserHome) {
         if (-not (Test-Path -LiteralPath $p)) { continue }
         foreach ($e in (Get-GitCredentialsEntries (Get-Content -Raw -LiteralPath $p))) {
             $sv = $e.Secret.Reveal(); $sec = $e.Secret
-            $rm = { [IO.File]::WriteAllText($p, (Remove-GitCredentialsLines ([IO.File]::ReadAllText($p)) $sv), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $rm = { Set-FileAtomic $p (Remove-GitCredentialsLines ([IO.File]::ReadAllText($p)) $sv) }.GetNewClosure()
             $tok = { $sec }.GetNewClosure()
-            New-Finding 'git-credentials file' "$p line $($e.Line) (https://$(if ($e.User) { $e.User } else { '<token>' }):<hidden>@github.com)" $e.User $tok `
+            New-Finding 'git-credentials file' "$p line $($e.Line) (https://$(if ($e.User) { $e.User } else { '<hidden>' }):<hidden>@github.com)" $e.User $tok `
                 "delete that github.com line from $p (other lines stay)" $rm
         }
     }
@@ -269,9 +344,9 @@ function Get-FileFindings([string] $UserHome) {
         if (-not (Test-Path -LiteralPath $p)) { continue }
         foreach ($e in (Get-NetrcEntries (Get-Content -Raw -LiteralPath $p))) {
             $sv = $e.Secret.Reveal(); $sec = $e.Secret
-            $rm = { [IO.File]::WriteAllText($p, (Remove-NetrcGithub ([IO.File]::ReadAllText($p)) $sv), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $rm = { Set-FileAtomic $p (Remove-NetrcGithub ([IO.File]::ReadAllText($p)) $sv) }.GetNewClosure()
             $tok = { $sec }.GetNewClosure()
-            New-Finding 'netrc file' "$p, machine github.com, login $(if ($e.Login) { $e.Login } else { '<none>' }), password <hidden>" $e.Login $tok `
+            New-Finding 'netrc file' "$p, a github.com or default block, login $(if ($e.Login) { $e.Login } else { '<hidden>' }), password <hidden>" $e.Login $tok `
                 "delete that 'machine github.com' block from $p (other machines stay)" $rm
         }
     }
@@ -281,24 +356,26 @@ function Get-FileFindings([string] $UserHome) {
         $found = try { @(Get-ClaudeJsonTokens $json) } catch { Write-Warning "Could not parse $cj ($($_.Exception.Message)); check it by hand for a GitHub token."; @() }
         foreach ($e in $found) {
             $sv = $e.Secret.Reveal(); $sec = $e.Secret
-            $rm = { [IO.File]::WriteAllText($cj, ([IO.File]::ReadAllText($cj)).Replace($sv, ''), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $rm = { Set-FileAtomic $cj (([IO.File]::ReadAllText($cj)).Replace($sv, '')) }.GetNewClosure()
             $tok = { $sec }.GetNewClosure()
             New-Finding 'Claude config token' "$cj at $($e.Path)" $null $tok `
-                "blank that value in $cj (rest of the file untouched; close other Claude sessions first, they rewrite this file)" $rm
+                "blank that value in $cj (rest of the file untouched; running Claude sessions rewrite this file, so it asks you to close them first, or prints the manual edit)" $rm
         }
     }
 }
 
 function Get-EnvFindings([scriptblock] $Reader) {
-    $entries = if ($Reader) { Get-EnvTokenEntries $Reader } else { Get-EnvTokenEntries }
+    $entries = @(if ($Reader) { Get-EnvTokenEntries $Reader } else { Get-EnvTokenEntries })
+    $persistent = @($entries | Where-Object Scope -NE 'Process' | ForEach-Object Name)
     foreach ($e in $entries) {
         $n = $e.Name; $scope = $e.Scope; $sec = $e.Secret
         $tok = { $sec }.GetNewClosure()
         switch ($scope) {
             'Process' {
-                New-Finding 'environment (process)' "$n in this process's environment" $null $tok `
-                    "unset $n in this process; programs that started earlier keep their copy until they are reopened" `
-                    { [Environment]::SetEnvironmentVariable($n, $null, 'Process') }.GetNewClosure()
+                # A process copy cannot be removed from the program that started this terminal, so it is never "removed".
+                $plan = if ($n -in $persistent) { "an inherited copy of the user or machine variable $n; it is gone in a new terminal once that one is removed" }
+                else { "close this terminal and check your PowerShell profile for $n (and for whatever started this terminal)" }
+                New-Finding 'environment (process only)' "$n in this process's environment" $null $tok $plan $null -Manual
             }
             'User' {
                 New-Finding 'environment (user, HKCU)' "$n in HKCU\Environment" $null $tok `
@@ -318,8 +395,9 @@ function Resolve-Finding($F) {
     $tok = if ($F.GetToken) { & $F.GetToken }
     $viaApi = if ($tok) { Get-TokenLogin $tok }
     if ($viaApi) { $F.Login = $viaApi; $F.Basis = 'gh api user' }
-    elseif ($F.NameLogin) { $F.Login = $F.NameLogin; $F.Basis = $(if ($tok) { "entry name only: GitHub rejected the token" } else { 'entry name only: no readable token' }) }
-    else { $F.Basis = $(if ($tok) { 'GitHub rejected the token' } else { 'no login and no readable token' }) }
+    elseif ($F.NameLogin) { $F.Login = $F.NameLogin; $F.Basis = $(if ($tok) { "entry name only: GitHub rejected the token" } else { 'entry name only: the token could not be read' }) }
+    else { $F.Basis = $(if ($tok) { 'GitHub rejected the token' } else { 'no login and the token could not be read' }) }
+    if (-not $tok) { $F.Warn = 'could not read the token, so GitHub could not confirm who owns it; the login above is only the name on the entry. If in doubt, check it by hand.' }
     $F
 }
 
@@ -368,6 +446,7 @@ foreach ($f in $findings) {
 $mine = @($findings | Where-Object { $_.Login -ieq $owner })
 $unknown = @($findings | Where-Object { -not $_.Login })
 foreach ($u in $unknown) { Write-Warning "Login unknown for '$($u.Detail)': left alone; check it by hand." }
+foreach ($w in @($findings | Where-Object { $_.Warn -and $_.Login })) { Write-Warning "$($w.Detail): $($w.Warn)" }
 
 if ($mine) {
     Write-Host "`nBelonging to ${owner}; each is removed like this:"
@@ -379,6 +458,17 @@ if ($mine -and -not $DryRun) {
     $removable = @($mine | Where-Object { -not $_.Manual })
     if ($removable) {
         if ((Read-Host "`nType yes to remove the $($removable.Count) item(s) above (anything else cancels)") -ne 'yes') { Write-Host 'Nothing removed.'; exit 0 }
+        # Running Claude sessions rewrite ~/.claude.json, so an edit made under them can be lost or can bring the token back.
+        $cfg = @($removable | Where-Object Source -EQ 'Claude config token')
+        if ($cfg) {
+            $running = @(Get-Process -Name claude -ErrorAction SilentlyContinue).Count
+            Write-Warning "Claude Code and the Claude desktop app rewrite ~/.claude.json while they run$(if ($running) { " ($running Claude process(es) are running now)" })."
+            if ((Read-Host 'Close every Claude session, then type closed to edit that file now (anything else prints the manual edit instead)') -ne 'closed') {
+                $skipClaude = $true
+                foreach ($f in $cfg) { $f.Manual = $true; $f.Plan = "edit it yourself: open $($f.Detail -replace ' at .*$', ''), find the value at $($f.Detail -replace '^.* at ', ''), and delete the token text (keep the quotes)" }
+                $removable = @($removable | Where-Object { $_ -notin $cfg })
+            }
+        }
         foreach ($f in $removable) {
             try { & $f.Remove; Write-Host "  removed: $($f.Detail)" }
             catch { Write-Warning "  FAILED: $($f.Detail): $($_.Exception.Message)" }
@@ -387,13 +477,13 @@ if ($mine -and -not $DryRun) {
 }
 $manual = @($mine | Where-Object { $_.Manual })
 if ($manual) {
-    Write-Host "`nBy hand, in an administrator terminal (this script is not elevated):"
-    foreach ($f in $manual) { Write-Host "  $($f.Plan)" }
+    Write-Host "`nBy hand (this script does not, or cannot, change these; machine-wide variables need an administrator terminal):"
+    foreach ($f in $manual) { Write-Host "  - $($f.Detail)`n      $($f.Plan)" }
 }
 if ($mine -and -not $DryRun) {
-    $left = @(Get-AllFindings | Where-Object { $_.Login -ieq $owner -and -not $_.Manual })
+    $left = @(Get-AllFindings | Where-Object { $_.Login -ieq $owner -and -not $_.Manual -and -not ($skipClaude -and $_.Source -eq 'Claude config token') })
     if ($left) { Write-Warning "Still present: $($left.Detail -join '; ')"; exit 1 }
-    Write-Host "Done: nothing of ${owner}'s is left (apart from anything listed above for an administrator terminal)."
+    Write-Host "Done: nothing of ${owner}'s is left, apart from anything listed above under 'By hand'."
 }
 
 Write-Host "`nSign in as the agents' account"

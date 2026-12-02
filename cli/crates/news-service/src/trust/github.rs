@@ -722,33 +722,66 @@ pub fn git_credentials_tokens(text: &str) -> Vec<Zeroizing<String>> {
             })
         })
         .filter_map(|u| {
-            let secret = u.password().unwrap_or(u.username());
+            // `https://<token>:x-oauth-basic@github.com`: the fixed "password" says the user field is the token.
+            let secret = match u.password() {
+                Some(p) if is_basic_marker(p) => u.username(),
+                Some(p) => p,
+                None => u.username(),
+            };
             (!secret.is_empty()).then(|| Zeroizing::new(secret.to_owned()))
         })
         .collect()
 }
 
+/// The fixed password git and curl send when the token is the user name.
+fn is_basic_marker(p: &str) -> bool {
+    p.eq_ignore_ascii_case("x-oauth-basic") || p.eq_ignore_ascii_case("x-access-token")
+}
+
 /// Passwords for github.com (or `default`) in a `_netrc` / `.netrc`.
 pub fn netrc_tokens(text: &str) -> Vec<Zeroizing<String>> {
+    // A block's token: the password, or the login when the password is `x-oauth-basic`.
+    fn flush(
+        github: bool,
+        login: Option<&str>,
+        password: Option<&str>,
+        out: &mut Vec<Zeroizing<String>>,
+    ) {
+        match (github, login, password) {
+            (true, Some(l), Some(p)) if is_basic_marker(p) => {
+                out.push(Zeroizing::new(l.to_owned()))
+            }
+            (true, _, Some(p)) => out.push(Zeroizing::new(p.to_owned())),
+            _ => {}
+        }
+    }
     let mut out = Vec::new();
-    let mut github = false;
+    let (mut github, mut login, mut password) = (false, None, None);
     let mut words = text.split_whitespace();
+    // Keywords take their value from the next word, so a value such as `login default` is never a keyword.
     while let Some(w) = words.next() {
         match w {
             "machine" => {
+                flush(github, login, password, &mut out);
                 github = words.next().is_some_and(|m| {
                     m.eq_ignore_ascii_case("github.com") || m.eq_ignore_ascii_case("api.github.com")
                 });
+                (login, password) = (None, None);
             }
-            "default" => github = true,
-            "password" => {
-                if let Some(p) = words.next().filter(|_| github) {
-                    out.push(Zeroizing::new(p.to_owned()));
-                }
+            "default" => {
+                flush(github, login, password, &mut out);
+                github = true;
+                (login, password) = (None, None);
+            }
+            "login" => login = words.next(),
+            "password" => password = words.next(),
+            "account" | "port" => {
+                words.next();
             }
             _ => {}
         }
     }
+    flush(github, login, password, &mut out);
     out
 }
 
@@ -1825,6 +1858,29 @@ pub(crate) mod tests {
                 "machine gitlab.com login a password test-not-github\nmachine github.com\n  login someone\n  password test-netrc\ndefault login b password test-default\n"
             )),
             ["test-netrc", "test-default"]
+        );
+        // `default` is a keyword only where a block starts, never a value; a token in the user field is found.
+        assert!(
+            netrc_tokens("machine gitlab.com login default password test-x\nmachine example.com login c password test-y\n")
+                .is_empty()
+        );
+        assert_eq!(
+            strs(netrc_tokens(
+                "machine github.com login test-login-token password x-oauth-basic\nmachine gitlab.com login a password test-no\n"
+            )),
+            ["test-login-token"]
+        );
+        assert_eq!(
+            strs(netrc_tokens(
+                "machine gitlab.com account default login default password test-n\ndefault login b password test-dflt\n"
+            )),
+            ["test-dflt"]
+        );
+        assert_eq!(
+            strs(git_credentials_tokens(
+                "https://test-user-token:x-oauth-basic@github.com\nhttps://x-access-token:test-app@github.com\n"
+            )),
+            ["test-user-token", "test-app"]
         );
         let claude = r#"{"mcpServers": {"github": {"command": "x", "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "test-mcp"}}},
             "projects": {"D:/p": {"mcpServers": {"gh": {"env": {"GH_TOKEN": "test-project"}}}}}, "other": "test-ignored"}"#;

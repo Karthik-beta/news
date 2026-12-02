@@ -2,7 +2,7 @@
 // dot-sourced, which defines its functions and runs nothing: no gh, no Credential Manager, no network. Every
 // credential here is a fake in a temporary folder; the "tokens" are made up at run time so no scanner sees one.
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { root } from "../lib";
@@ -25,7 +25,16 @@ function ps(body: string): string {
 }
 const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
 const fake = (n: string) => `gh${"p_"}FAKE${n.repeat(14)}`;
-const T = { karthikLine: fake("a"), agentLine: fake("b"), netrc: fake("c"), bearer: fake("d") };
+const T = {
+  karthikLine: fake("a"),
+  agentLine: fake("b"),
+  netrc: fake("c"),
+  bearer: fake("d"),
+  userField: fake("e"),
+  shaped: fake("f"),
+  app: fake("g"),
+  netrcLogin: fake("h"),
+};
 const KEYED = "fake-keyed-value-e";
 
 let home = "";
@@ -153,6 +162,57 @@ describe.skipIf(!pwsh)("agent-identity.ps1 detection", () => {
     ]);
   });
 
+  test("a token in the user field is the secret, with no user name", () => {
+    const creds = `https://${T.userField}:x-oauth-basic@github.com\nhttps://${T.shaped}:pw@github.com\nhttps://x-access-token:${T.app}@github.com\n`;
+    expect(
+      ps(`Get-GitCredentialsEntries ${q(creds)} | ForEach-Object { "$($_.User)|$($_.Secret.Reveal())" }`).split(
+        /\r?\n/,
+      ),
+    ).toEqual([`|${T.userField}`, `|${T.shaped}`, `|${T.app}`]);
+    const netrc = `machine github.com login ${T.netrcLogin} password x-oauth-basic\nmachine gitlab.com login a password b\n`;
+    expect(ps(`Get-NetrcEntries ${q(netrc)} | ForEach-Object { "$($_.Login)|$($_.Secret.Reveal())" }`)).toBe(
+      `|${T.netrcLogin}`,
+    );
+  });
+
+  test("in a netrc, default counts only as the keyword that starts a block, never as a value", () => {
+    const netrc =
+      "machine gitlab.com login default password b\nmachine example.com account default login c password d\n";
+    expect(ps(`@(Get-NetrcEntries ${q(netrc)}).Count`)).toBe("0");
+    expect(ps(`@(Get-NetrcEntries ${q(`${netrc}default login z password dflt\n`)}).Count`)).toBe("1");
+  });
+
+  test("a token only in this process is a manual step, never removed", () => {
+    const out = ps(
+      `$r = { param($n, $s) if ($n -eq 'GH_TOKEN' -and $s -eq 'Process') { 'x1' } elseif ($n -eq 'GITHUB_TOKEN' -and $s -ne 'Machine') { 'x2' } };` +
+        `Get-EnvFindings $r | ForEach-Object { "$($_.Manual)|$($_.Plan)" }`,
+    ).split(/\r?\n/);
+    expect(out).toEqual([
+      "True|close this terminal and check your PowerShell profile for GH_TOKEN (and for whatever started this terminal)",
+      "True|an inherited copy of the user or machine variable GITHUB_TOKEN; it is gone in a new terminal once that one is removed",
+      "False|[Environment]::SetEnvironmentVariable('GITHUB_TOKEN', $null, 'User')",
+    ]);
+  });
+
+  test("every gh config folder gets its own finding; an extra one is reached through GH_CONFIG_DIR", () => {
+    const a = join(home, "gh");
+    const b = join(home, "gh2");
+    mkdirSync(b, { recursive: true });
+    writeFileSync(join(b, "hosts.yml"), "github.com:\n    users:\n        Karthik-beta:\n    user: Karthik-beta\n");
+    writeFileSync(join(a, "hosts.yml"), "github.com:\n    users:\n        Karthik-beta:\n    user: Karthik-beta\n");
+    const plans = ps(`Get-GhFindings @(${q(a)}, ${q(b)}) | ForEach-Object { $_.Plan }`).split(/\r?\n/);
+    expect(plans).toEqual([
+      "gh auth logout --hostname github.com --user Karthik-beta",
+      `$env:GH_CONFIG_DIR='${b}'; gh auth logout --hostname github.com --user Karthik-beta`,
+    ]);
+  });
+
+  test("a Credential Manager blob is read as UTF-8 or UTF-16", () => {
+    expect(ps(`(ConvertFrom-CredBlob ([Text.Encoding]::UTF8.GetBytes('tok-8'))).Reveal()`)).toBe("tok-8");
+    expect(ps(`(ConvertFrom-CredBlob ([Text.Encoding]::Unicode.GetBytes('tok-16'))).Reveal()`)).toBe("tok-16");
+    expect(ps(`$null -eq (ConvertFrom-CredBlob ([byte[]]@()))`)).toBe("True");
+  });
+
   test("the repository role comes from the permissions object", () => {
     const role = (p: string) => ps(`Get-RepoRole ('${p}' | ConvertFrom-Json)`);
     expect(role('{"admin":true,"maintain":true,"push":true,"triage":true,"pull":true}')).toBe("admin");
@@ -195,6 +255,35 @@ describe.skipIf(!pwsh)("agent-identity.ps1 removal", () => {
       // Second pass: nothing of ours is left, so a re-run finds only the agent's line.
       const again = ps(`Get-FileFindings ${q(dir)} | ForEach-Object { "$($_.Source)|$($_.NameLogin)" }`);
       expect(again).toBe("git-credentials file|agent-bot");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a token in the user field is hidden, matched by its token and removed, leaving no temp file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "agent-identity-rm2-"));
+    try {
+      writeFileSync(
+        join(dir, ".git-credentials"),
+        `https://${T.userField}:x-oauth-basic@github.com\r\nhttps://agent-bot:${T.agentLine}@github.com\r\n`,
+      );
+      writeFileSync(
+        join(dir, "_netrc"),
+        `machine github.com login ${T.netrcLogin} password x-oauth-basic\nmachine gitlab.com login a password b\n`,
+      );
+      const shown = ps(`Get-FileFindings ${q(dir)} | Out-String`);
+      expect(shown).toContain("<hidden>");
+      for (const secret of [T.userField, T.netrcLogin]) expect(shown).not.toContain(secret);
+      // Each finding carries a token (so `gh api user` can name its owner) and no user name.
+      expect(
+        ps(`Get-FileFindings ${q(dir)} | ForEach-Object { "$([bool]$_.GetToken)|$($_.NameLogin)" }`).split(/\r?\n/),
+      ).toEqual(["True|", "True|agent-bot", "True|"]);
+      ps(`Get-FileFindings ${q(dir)} | Where-Object { -not $_.NameLogin } | ForEach-Object { & $_.Remove }`);
+      expect(readFileSync(join(dir, ".git-credentials"), "utf8")).toBe(
+        `https://agent-bot:${T.agentLine}@github.com\r\n`,
+      );
+      expect(readFileSync(join(dir, "_netrc"), "utf8")).toBe("machine gitlab.com login a password b\n");
+      expect(readdirSync(dir).sort()).toEqual([".git-credentials", "_netrc"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
