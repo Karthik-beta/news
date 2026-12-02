@@ -17,6 +17,8 @@
 /cli/crates/news-service/src/trust.rs @Karthik-beta
 /cli/crates/news-service/src/vault.rs @Karthik-beta
 /cli/crates/news-service/src/install.rs @Karthik-beta
+/cli/crates/news-service/src/switchover.rs @Karthik-beta
+/cli/crates/news-service/src/host.rs @Karthik-beta
 
 # The scripts Karthik runs with his own rights.
 /scripts/update-bureau.ps1 @Karthik-beta

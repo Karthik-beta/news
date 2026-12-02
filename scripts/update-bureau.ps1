@@ -134,6 +134,8 @@ if ($Board) {
 
     # The Appx cmdlets load in Windows PowerShell only.
     Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
+    # Install the exact copy verified above first; -AppInstallerFile would download it again. Then register the channel for updates.
+    Add-AppxPackage -Path $msix
     Add-AppxPackage -AppInstallerFile $appinstaller
     $installed = Get-AppxPackage -Name News.Board | Where-Object PackageFamilyName -EQ $boardFamily
     if (-not $installed) { throw 'Add-AppxPackage finished, but News Board is not installed.' }
