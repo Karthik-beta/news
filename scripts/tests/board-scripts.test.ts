@@ -101,28 +101,6 @@ describe.skipIf(!pwsh)("update-bureau.ps1 -Board", () => {
 });
 
 describe.skipIf(!pwsh)("board-ruleset.ps1", () => {
-  test("a ruleset as wanted is unchanged, so a second run changes nothing", () => {
-    // GitHub's reply carries more fields than the body sent; only the ones the script sets are compared.
-    const r = ps(
-      ruleset,
-      `$cur = New-RulesetBody | ConvertTo-Json -Depth 10 | ConvertFrom-Json; ` +
-        `$cur | Add-Member id 7; $cur | Add-Member source_type Repository; @(Get-RulesetChange $cur).Count`,
-    );
-    expect(r.out).toBe("0");
-    expect(ps(ruleset, `@(Get-RulesetChange $null)[0]`).out).toStartWith("create ruleset");
-  });
-
-  test("a weakened ruleset is put back", () => {
-    const r = ps(
-      ruleset,
-      `$cur = New-RulesetBody | ConvertTo-Json -Depth 10 | ConvertFrom-Json; ` +
-        `$cur.bypass_actors = @([pscustomobject]@{ actor_id = 5; actor_type = 'RepositoryRole' }); ` +
-        `$cur.rules[0].parameters.require_code_owner_review = $false; (Get-RulesetChange $cur) -join '|'`,
-    );
-    expect(r.out).toContain("bypass actor");
-    expect(r.out).toContain("require_code_owner_review -> True");
-  });
-
   test("the environment as GitHub reports it today needs every setting; as wanted, none", () => {
     // board-release as #172's first run left it (GET /environments/board-release, 1 Dec 2026).
     const today = `{"name":"board-release","can_admins_bypass":true,"protection_rules":[],"deployment_branch_policy":null}`;
@@ -132,7 +110,7 @@ describe.skipIf(!pwsh)("board-ruleset.ps1", () => {
       protection_rules: [
         {
           type: "required_reviewers",
-          prevent_self_review: true,
+          prevent_self_review: false,
           reviewers: [{ type: "User", reviewer: { id: 80052122 } }],
         },
       ],

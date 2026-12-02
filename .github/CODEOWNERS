@@ -1,6 +1,6 @@
-# Code owners (ADR 0019 section 5, the identity split). The ruleset "main: code owners" (scripts/board-ruleset.ps1,
-# K4) makes a pull request that touches any of these paths wait for Karthik's approval. board/**, contracts/hotline/**
-# and design/tokens/** are not code-owned for now (ADR 0019, open question 2).
+# Code owners (ADR 0019 section 5). Since 2 Dec 2026 agents use Karthik's own login and no ruleset requires
+# code-owner review (an author cannot approve their own PR), so this file enforces nothing; it records the paths
+# that would need Karthik's review if a separate agents' account (K5) is ever reinstated.
 
 # CI, release workflows and this file.
 /.github/ @Karthik-beta
@@ -25,4 +25,3 @@
 # The scripts Karthik runs with his own rights.
 /scripts/update-bureau.ps1 @Karthik-beta
 /scripts/board-ruleset.ps1 @Karthik-beta
-/scripts/agent-identity.ps1 @Karthik-beta

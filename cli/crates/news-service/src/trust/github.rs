@@ -1,5 +1,5 @@
 //! `trust-board`'s GitHub part (ADR 0019 §5 steps 1–3 and 5): Karthik's device-flow sign-in to the
-//! "News signing setup" app, the app, K4 and K5 checks, and the upload of the sealed PFX, its
+//! "News signing setup" app, the app and K4 checks, and the upload of the sealed PFX, its
 //! password and the pin to the `board-release` environment.
 //!
 //! Every request goes through [`Http`]; the real one ([`GitHubHttp`]) is the §9.5 client
@@ -19,7 +19,6 @@ pub const ENVIRONMENT: &str = "board-release";
 pub const PFX_SECRET: &str = "BOARD_SIGNING_PFX";
 pub const PASSWORD_SECRET: &str = "BOARD_SIGNING_PFX_PASSWORD";
 pub const PIN_VARIABLE: &str = "BOARD_SIGNER_SHA256";
-pub const K5_REFUSAL: &str = "switch the laptop to the agents' account first (K5)";
 
 const API: &str = "https://api.github.com";
 const DEVICE_CODE_URL: &str = "https://github.com/login/device/code";
@@ -27,38 +26,14 @@ const TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const ALLOWED_HOSTS: [&str; 2] = ["github.com", "api.github.com"];
 
-/// Exactly what the signing-setup app may do; `contents: read` is allowed beside them (§5 step 1,
-/// "if S6 finds the CODEOWNERS read needs it").
+/// Exactly what the signing-setup app may do; `contents: read` is still allowed beside them (§5
+/// step 1), though trust-board no longer reads CODEOWNERS.
 const APP_PERMISSIONS: [(&str, &str); 3] = [
     ("environments", "write"),
     ("actions", "read"),
     ("metadata", "read"),
 ];
 const OPTIONAL_PERMISSION: (&str, &str) = ("contents", "read");
-
-/// What `.github/CODEOWNERS` on `main` must give to Karthik alone (§5, "The identity split"):
-/// folders and files, without a leading `/`.
-pub const OWNED_PATHS: [&str; 11] = [
-    ".github",
-    "board/signing",
-    "board/packaging",
-    "cli/crates/news-win",
-    "cli/crates/news-hotline",
-    "scripts/update-bureau.ps1",
-    "cli/crates/news-service/src/trust.rs",
-    "cli/crates/news-service/src/trust",
-    "cli/crates/news-wire/src/runner.rs",
-    "cli/crates/news-service/src/vault.rs",
-    "cli/crates/news-service/src/install.rs",
-];
-
-/// The environment variables `gh`, git and the GitHub MCP server read a GitHub token from (K5).
-pub const TOKEN_VARIABLES: [&str; 4] = [
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GH_ENTERPRISE_TOKEN",
-    "GITHUB_PERSONAL_ACCESS_TOKEN",
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Method {
@@ -226,11 +201,6 @@ fn message(v: &Value) -> String {
 
 fn net(what: &str) -> impl Fn(String) -> NewsError + '_ {
     move |e| NewsError::upstream(format!("GitHub ({what}): {e}"))
-}
-
-/// A GitHub login: letters, digits and `-`, at most 39 (so it is safe in a URL path).
-fn is_login(s: &str) -> bool {
-    (1..=39).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 async fn get_json<H: Http>(h: &H, token: &str, path: &str) -> Result<Option<Value>, NewsError> {
@@ -449,66 +419,17 @@ pub async fn check_app<H: Http>(h: &H, token: &str, client_id: &str) -> Result<(
     Ok(())
 }
 
-// ---- 3. K4 and K5 -------------------------------------------------------------------------------
+// ---- 3. K4 ------------------------------------------------------------------------------------
 
-/// The rules on `main`, CODEOWNERS and the `board-release` environment are as K4 sets them.
-/// Returns the ids of the rulesets that require code-owner review, for [`confirm_no_bypass`].
-pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<Vec<u64>, NewsError> {
+/// The `board-release` environment is as K4 sets it. One GitHub login (ADR 0019 §5, 2 Dec 2026):
+/// no code-owner ruleset, and self-review is allowed, so Karthik can approve a release he merged.
+pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<(), NewsError> {
     let k4 = |what: String| {
         NewsError::precondition(format!("K4 is not in force: {what}")).with_hint(
             "run `pwsh scripts/board-ruleset.ps1` with your own login (K4), then trust-board again",
         )
     };
     let repo = format!("/repos/{OWNER}/{REPO}");
-    let rules = get_json(h, token, &format!("{repo}/rules/branches/main"))
-        .await?
-        .unwrap_or_default();
-    let code_owner_rules: Vec<&Value> = rules
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .filter(|r| {
-                    r["type"] == "pull_request"
-                        && r["parameters"]["require_code_owner_review"] == true
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    if code_owner_rules.is_empty() {
-        return Err(k4(
-            "the rules on main do not require code-owner review".into()
-        ));
-    }
-    let mut rulesets: Vec<u64> = code_owner_rules
-        .iter()
-        .map(|r| r["ruleset_id"].as_u64())
-        .collect::<Option<_>>()
-        .ok_or_else(|| k4("a code-owner rule on main names no ruleset".into()))?;
-    rulesets.sort_unstable();
-    rulesets.dedup();
-    let c = get_json(
-        h,
-        token,
-        &format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-    )
-    .await?
-    .ok_or_else(|| k4(".github/CODEOWNERS is not on main".into()))?;
-    let b64: String = c["content"]
-        .as_str()
-        .unwrap_or("")
-        .chars()
-        .filter(|ch| !ch.is_ascii_whitespace())
-        .collect();
-    let text = B64
-        .decode(b64)
-        .ok()
-        .and_then(|b| String::from_utf8(b).ok())
-        .ok_or_else(|| k4("cannot read .github/CODEOWNERS".into()))?;
-    if let Some(p) = codeowners_gap(&text, OWNER) {
-        return Err(k4(format!(
-            ".github/CODEOWNERS does not give {p} to @{OWNER} alone"
-        )));
-    }
     let env = get_json(h, token, &format!("{repo}/environments/{ENVIRONMENT}"))
         .await?
         .ok_or_else(|| k4(format!("the {ENVIRONMENT} environment does not exist")))?;
@@ -531,9 +452,6 @@ pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<Vec<u64>, NewsError
             "{ENVIRONMENT}'s required reviewer is not {OWNER} alone"
         )));
     }
-    if !reviewers.is_some_and(|r| r["prevent_self_review"] == true) {
-        return Err(k4(format!("{ENVIRONMENT} does not prevent self-review")));
-    }
     if env["can_admins_bypass"] != false {
         return Err(k4(format!("admins can bypass {ENVIRONMENT}'s rules")));
     }
@@ -554,315 +472,7 @@ pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<Vec<u64>, NewsError
     if !main_only {
         return Err(k4(format!("{ENVIRONMENT} does not deploy from main only")));
     }
-    Ok(rulesets)
-}
-
-/// The K4 condition trust-board cannot read with Karthik's app token (a ruleset's bypass list
-/// needs Administration, which the app must not have): he checks it by hand and types `yes`.
-pub fn confirm_no_bypass(
-    rulesets: &[u64],
-    say: &mut dyn FnMut(&str),
-    answer: &mut dyn FnMut() -> std::io::Result<String>,
-) -> Result<(), NewsError> {
-    let links: Vec<String> = rulesets
-        .iter()
-        .map(|id| format!("  https://github.com/{OWNER}/{REPO}/settings/rules/{id}"))
-        .collect();
-    say(&format!(
-        "K4, checked by you: open each ruleset that requires code-owner review on main\n{}\n\
-         Its \"Bypass list\" must be empty: no role (not Write, Maintain or Repository admin), no \
-         team, no user, no app (not Claude, not any bot) and no deploy key. Type yes if every one \
-         is empty, anything else to stop:",
-        links.join("\n")
-    ));
-    let reply = answer().map_err(|e| {
-        NewsError::precondition(format!(
-            "cannot read your answer ({e}); nothing was changed"
-        ))
-    })?;
-    if reply.trim().eq_ignore_ascii_case("yes") {
-        Ok(())
-    } else {
-        Err(NewsError::precondition(
-            "K4 is not confirmed: nobody but you may bypass the main ruleset; nothing was changed",
-        )
-        .with_hint("empty the ruleset's bypass list (K4), then run trust-board again"))
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum Scope {
-    /// The pattern matches all of the path's tree.
-    Covers,
-    /// It may match part of it.
-    Overlaps,
-    Apart,
-}
-
-/// How a CODEOWNERS pattern relates to `path` (a folder or file, no leading `/`). Plain paths,
-/// `folder/` and `folder/**` are read exactly (anchored when they hold a `/`, gitignore's rule);
-/// a pattern with a wildcard, or a bare name elsewhere in the tree, is taken to overlap.
-fn scope(pattern: &str, path: &str) -> Scope {
-    let core = pattern.strip_suffix('/').unwrap_or(pattern);
-    let anchored = core.contains('/');
-    let base = core.strip_suffix("/**").unwrap_or(core);
-    let base = base.strip_prefix('/').unwrap_or(base);
-    if matches!(base, "" | "*" | "**") {
-        return Scope::Covers;
-    }
-    if base.contains(['*', '?', '[', '\\', '!']) {
-        return Scope::Overlaps;
-    }
-    let under = |a: &str, b: &str| a == b || a.strip_prefix(b).is_some_and(|r| r.starts_with('/'));
-    if under(path, base) {
-        Scope::Covers
-    } else if !anchored || under(base, path) {
-        Scope::Overlaps
-    } else {
-        Scope::Apart
-    }
-}
-
-/// The first of [`OWNED_PATHS`] that `text` does not give to `@owner` alone, or `None`. The last
-/// line covering a path decides it, unless a later line that may match part of it names anyone else.
-fn codeowners_gap(text: &str, owner: &str) -> Option<&'static str> {
-    let rules: Vec<(&str, Vec<&str>)> = text
-        .lines()
-        .filter_map(|l| {
-            let l = l.split('#').next().unwrap_or("").trim();
-            let mut parts = l.split_whitespace();
-            Some((parts.next()?, parts.collect()))
-        })
-        .collect();
-    let me = format!("@{owner}");
-    let only_me = |owners: &[&str]| owners.len() == 1 && owners[0].eq_ignore_ascii_case(&me);
-    OWNED_PATHS.into_iter().find(|p| {
-        match rules
-            .iter()
-            .rposition(|(pat, _)| scope(pat, p) == Scope::Covers)
-        {
-            None => true,
-            Some(i) => rules[i..]
-                .iter()
-                .any(|(pat, owners)| scope(pat, p) != Scope::Apart && !only_me(owners)),
-        }
-    })
-}
-
-/// No GitHub credential found on the laptop belongs to Karthik or to a repository admin. Each is
-/// used once, to ask `/user` who it is (one `/user` rejects is ignored); the app token then reads
-/// that user's permission. Returns how many were checked.
-pub async fn check_k5<H: Http>(
-    h: &H,
-    token: &str,
-    found: &[Zeroizing<String>],
-) -> Result<usize, NewsError> {
-    let mut checked = 0;
-    for cred in found {
-        let r = h
-            .send(
-                Method::Get,
-                &format!("{API}/user"),
-                Some(cred.as_str()),
-                Body::Empty,
-            )
-            .await
-            .map_err(net("/user"))?;
-        if r.status == 401 {
-            continue;
-        }
-        let v = r.json();
-        let login = v["login"].as_str().filter(|l| is_login(l));
-        let Some(login) = login.filter(|_| r.ok()) else {
-            return Err(NewsError::upstream(format!(
-                "GitHub /user answered {} for a credential on this laptop: {}",
-                r.status,
-                message(&v)
-            )));
-        };
-        if login.eq_ignore_ascii_case(OWNER) {
-            return Err(NewsError::precondition(K5_REFUSAL).with_details(json!({
-                "admin_login": login,
-            })));
-        }
-        let p = get_json(
-            h,
-            token,
-            &format!("/repos/{OWNER}/{REPO}/collaborators/{login}/permission"),
-        )
-        .await?
-        .unwrap_or_default();
-        if p["permission"] == "admin" || p["role_name"] == "admin" {
-            return Err(NewsError::precondition(K5_REFUSAL).with_details(json!({
-                "admin_login": login,
-            })));
-        }
-        checked += 1;
-    }
-    Ok(checked)
-}
-
-/// `oauth_token:` values in `gh`'s `hosts.yml` (present when it stores tokens in the file).
-pub fn hosts_yml_tokens(text: &str) -> Vec<Zeroizing<String>> {
-    text.lines()
-        .filter_map(|l| l.trim().strip_prefix("oauth_token:"))
-        .map(|v| v.trim().trim_matches(['"', '\'']))
-        .filter(|v| !v.is_empty())
-        .map(|v| Zeroizing::new(v.to_owned()))
-        .collect()
-}
-
-/// Tokens for github.com in git's credential store (`~/.git-credentials`: `https://user:token@host`).
-pub fn git_credentials_tokens(text: &str) -> Vec<Zeroizing<String>> {
-    text.lines()
-        .filter_map(|l| reqwest::Url::parse(l.trim()).ok())
-        .filter(|u| {
-            u.host_str().is_some_and(|h| {
-                h.eq_ignore_ascii_case("github.com") || h.eq_ignore_ascii_case("api.github.com")
-            })
-        })
-        .filter_map(|u| {
-            // `https://<token>:x-oauth-basic@github.com`: the fixed "password" says the user field is the token.
-            let secret = match u.password() {
-                Some(p) if is_basic_marker(p) => u.username(),
-                Some(p) => p,
-                None => u.username(),
-            };
-            (!secret.is_empty()).then(|| Zeroizing::new(secret.to_owned()))
-        })
-        .collect()
-}
-
-/// The fixed password git and curl send when the token is the user name.
-fn is_basic_marker(p: &str) -> bool {
-    p.eq_ignore_ascii_case("x-oauth-basic") || p.eq_ignore_ascii_case("x-access-token")
-}
-
-/// Passwords for github.com (or `default`) in a `_netrc` / `.netrc`.
-pub fn netrc_tokens(text: &str) -> Vec<Zeroizing<String>> {
-    // A block's token: the password, or the login when the password is `x-oauth-basic`.
-    fn flush(
-        github: bool,
-        login: Option<&str>,
-        password: Option<&str>,
-        out: &mut Vec<Zeroizing<String>>,
-    ) {
-        match (github, login, password) {
-            (true, Some(l), Some(p)) if is_basic_marker(p) => {
-                out.push(Zeroizing::new(l.to_owned()))
-            }
-            (true, _, Some(p)) => out.push(Zeroizing::new(p.to_owned())),
-            _ => {}
-        }
-    }
-    let mut out = Vec::new();
-    let (mut github, mut login, mut password) = (false, None, None);
-    let mut words = text.split_whitespace();
-    // Keywords take their value from the next word, so a value such as `login default` is never a keyword.
-    while let Some(w) = words.next() {
-        match w {
-            "machine" => {
-                flush(github, login, password, &mut out);
-                github = words.next().is_some_and(|m| {
-                    m.eq_ignore_ascii_case("github.com") || m.eq_ignore_ascii_case("api.github.com")
-                });
-                (login, password) = (None, None);
-            }
-            "default" => {
-                flush(github, login, password, &mut out);
-                github = true;
-                (login, password) = (None, None);
-            }
-            "login" => login = words.next(),
-            "password" => password = words.next(),
-            "account" | "port" => {
-                words.next();
-            }
-            _ => {}
-        }
-    }
-    flush(github, login, password, &mut out);
-    out
-}
-
-/// Every value of a [`TOKEN_VARIABLES`] key anywhere in a JSON file such as `~/.claude.json`
-/// (where MCP servers keep `GITHUB_PERSONAL_ACCESS_TOKEN` in their `env`).
-pub fn json_tokens(text: &str) -> Result<Vec<Zeroizing<String>>, String> {
-    fn walk(v: &Value, out: &mut Vec<Zeroizing<String>>) {
-        match v {
-            Value::Object(m) => {
-                for (k, v) in m {
-                    match v {
-                        Value::String(s) if TOKEN_VARIABLES.contains(&k.as_str()) => {
-                            if !s.is_empty() {
-                                out.push(Zeroizing::new(s.clone()));
-                            }
-                        }
-                        _ => walk(v, out),
-                    }
-                }
-            }
-            Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
-            _ => {}
-        }
-    }
-    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    let mut out = Vec::new();
-    walk(&v, &mut out);
-    Ok(out)
-}
-
-/// A credential store's text: `None` when the file does not exist; any other read error refuses
-/// (K5 must not pass because a store could not be read).
-pub fn read_store(path: &std::path::Path) -> Result<Option<Zeroizing<String>>, NewsError> {
-    match std::fs::read_to_string(path) {
-        Ok(t) => Ok(Some(Zeroizing::new(t))),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(unreadable(&path.display().to_string(), &e.to_string())),
-    }
-}
-
-/// The refusal when a place K5 must look cannot be read.
-pub fn unreadable(place: &str, why: &str) -> NewsError {
-    NewsError::precondition(format!(
-        "cannot read {place} ({why}), so K5 cannot check it; nothing was changed"
-    ))
-    .with_hint("fix the access to it (or remove it), then run trust-board again")
-}
-
-/// A Credential Manager target holding a github.com token: `gh`'s keyring entries
-/// (`gh:github.com:<user>`) and Git Credential Manager's (`git:https://[<user>@]github.com[/…]`).
-pub fn is_github_target(target: &str) -> bool {
-    let t = target.to_ascii_lowercase();
-    if t.starts_with("gh:github.com:") {
-        return true;
-    }
-    let Some(rest) = t.strip_prefix("git:https://") else {
-        return false;
-    };
-    let host = rest.split('/').next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or(host);
-    host == "github.com"
-}
-
-/// A credential's secret as text: UTF-8 (`gh`) or UTF-16LE (some Git Credential Manager versions).
-pub fn blob_text(blob: &[u8]) -> Option<Zeroizing<String>> {
-    let clean = |s: &str| {
-        let s = s.trim();
-        (!s.is_empty() && !s.contains('\0')).then(|| Zeroizing::new(s.to_owned()))
-    };
-    if let Ok(s) = std::str::from_utf8(blob)
-        && let Some(t) = clean(s)
-    {
-        return Some(t);
-    }
-    let (pairs, rest) = blob.as_chunks::<2>();
-    if !rest.is_empty() {
-        return None;
-    }
-    let units: Vec<u16> = pairs.iter().map(|c| u16::from_le_bytes(*c)).collect();
-    let s = Zeroizing::new(String::from_utf16(&units).ok()?);
-    clean(&s)
+    Ok(())
 }
 
 // ---- 5. Upload ------------------------------------------------------------------------------------
@@ -1082,23 +692,6 @@ pub(crate) mod tests {
         format!("{API}{path}")
     }
 
-    pub const CODEOWNERS: &str = "\
-# K4: Karthik reviews every signing and trust path.
-* @agents-test
-/.github/ @Karthik-beta
-/board/signing/** @Karthik-beta
-/board/packaging/ @Karthik-beta
-/cli/crates/news-win/ @Karthik-beta
-/cli/crates/news-hotline/ @Karthik-beta
-/scripts/update-bureau.ps1 @Karthik-beta
-/cli/crates/news-service/src/trust.rs @Karthik-beta
-/cli/crates/news-service/src/trust/ @Karthik-beta
-/cli/crates/news-wire/src/runner.rs @Karthik-beta
-/cli/crates/news-service/src/vault.rs @Karthik-beta
-/cli/crates/news-service/src/install.rs @Karthik-beta
-/board/src/ @agents-test
-";
-
     /// A GitHub where every check passes and every upload is accepted.
     pub fn github_ok() -> Mock {
         let m = Mock::default();
@@ -1120,19 +713,6 @@ pub(crate) mod tests {
             &api("/user/installations/77/repositories"),
             200,
             json!({"total_count": 1, "repositories": [{"full_name": "Karthik-beta/news"}]}),
-        );
-        m.set(
-            Method::Get,
-            &api(&format!("{repo}/rules/branches/main")),
-            200,
-            json!([{"type": "deletion", "ruleset_id": 9}, {"type": "pull_request", "ruleset_id": 9,
-                "parameters": {"require_code_owner_review": true, "required_approving_review_count": 0}}]),
-        );
-        m.set(
-            Method::Get,
-            &api(&format!("{repo}/contents/.github/CODEOWNERS?ref=main")),
-            200,
-            json!({"encoding": "base64", "content": B64.encode(CODEOWNERS)}),
         );
         m.set(
             Method::Get,
@@ -1473,7 +1053,19 @@ pub(crate) mod tests {
 
     #[test]
     fn k4_must_be_in_force() {
-        assert_eq!(block(check_k4(&github_ok(), APP_TOKEN)).unwrap(), [9]);
+        block(check_k4(&github_ok(), APP_TOKEN)).unwrap();
+        // One login (2 Dec 2026): self-review allowed and no code-owner ruleset still pass.
+        let m = github_ok();
+        m.set(
+            Method::Get,
+            &api(&format!("/repos/{OWNER}/{REPO}/environments/{ENVIRONMENT}")),
+            200,
+            json!({"name": ENVIRONMENT, "can_admins_bypass": false,
+                "protection_rules": [{"type": "required_reviewers", "prevent_self_review": false,
+                    "reviewers": [{"type": "User", "reviewer": {"login": OWNER}}]}],
+                "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}),
+        );
+        block(check_k4(&m, APP_TOKEN)).unwrap();
         let repo = format!("/repos/{OWNER}/{REPO}");
         let env = format!("{repo}/environments/{ENVIRONMENT}");
         let env_with = |patch: &dyn Fn(&mut Value)| {
@@ -1484,78 +1076,7 @@ pub(crate) mod tests {
             patch(&mut v);
             v
         };
-        let owners = |text: &str| json!({"content": B64.encode(text)});
         let cases: Vec<(&str, String, u16, Value, &str)> = vec![
-            (
-                "no rules",
-                format!("{repo}/rules/branches/main"),
-                200,
-                json!([]),
-                "code-owner review",
-            ),
-            (
-                "pull request rule without code owners",
-                format!("{repo}/rules/branches/main"),
-                200,
-                json!([{"type": "pull_request", "parameters": {"require_code_owner_review": false}}]),
-                "code-owner review",
-            ),
-            (
-                "a code-owner rule with no ruleset",
-                format!("{repo}/rules/branches/main"),
-                200,
-                json!([{"type": "pull_request", "parameters": {"require_code_owner_review": true}}]),
-                "names no ruleset",
-            ),
-            (
-                "CODEOWNERS misses trust/",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                200,
-                owners(
-                    &CODEOWNERS.replace("/cli/crates/news-service/src/trust/ @Karthik-beta\n", ""),
-                ),
-                "cli/crates/news-service/src/trust",
-            ),
-            (
-                "CODEOWNERS misses runner.rs",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                200,
-                owners(
-                    &CODEOWNERS.replace("/cli/crates/news-wire/src/runner.rs @Karthik-beta\n", ""),
-                ),
-                "news-wire/src/runner.rs",
-            ),
-            (
-                "no CODEOWNERS",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                404,
-                json!({}),
-                "not on main",
-            ),
-            (
-                "CODEOWNERS misses a path",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                200,
-                owners(&CODEOWNERS.replace("/cli/crates/news-hotline/ @Karthik-beta\n", "")),
-                "cli/crates/news-hotline",
-            ),
-            (
-                "a later line hands part of .github to the agents",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                200,
-                owners(&format!("{CODEOWNERS}/.github/workflows/ @agents-test\n")),
-                ".github",
-            ),
-            (
-                "an owner beside Karthik",
-                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
-                200,
-                owners(&CODEOWNERS.replace(
-                    "/board/signing/** @Karthik-beta",
-                    "/board/signing/** @Karthik-beta @agents-test",
-                )),
-                "board/signing",
-            ),
             (
                 "no environment",
                 env.clone(),
@@ -1589,13 +1110,6 @@ pub(crate) mod tests {
                     {"type": "User", "reviewer": {"login": "agents-test"}}]);
                 }),
                 "required reviewer",
-            ),
-            (
-                "self-review allowed",
-                env.clone(),
-                200,
-                env_with(&|v| v["protection_rules"][0]["prevent_self_review"] = json!(false)),
-                "self-review",
             ),
             (
                 "admins can bypass",
@@ -1651,295 +1165,6 @@ pub(crate) mod tests {
             let msg = precondition_message(block(check_k4(&m, APP_TOKEN)));
             assert!(msg.contains(want), "{name}: {msg}");
         }
-    }
-
-    #[test]
-    fn codeowners_is_read_the_way_github_reads_it() {
-        assert_eq!(codeowners_gap(CODEOWNERS, OWNER), None);
-        // The repository's own file, as K4 puts it on main, passes.
-        let real = include_str!("../../../../../.github/CODEOWNERS");
-        assert_eq!(codeowners_gap(real, OWNER), None);
-        // Anchored folders, `/**`, unanchored folder names at the root, and `*` all cover.
-        let all = "* @Karthik-beta\n";
-        assert_eq!(codeowners_gap(all, OWNER), None);
-        assert_eq!(
-            codeowners_gap(&all.to_uppercase(), OWNER),
-            None,
-            "logins ignore case"
-        );
-        // A broad later line with a wildcard or a bare name may reach into an owned path.
-        for later in [
-            "*.rs @agents-test",
-            "**/ci.yml @agents-test",
-            "trust.rs @agents-test",
-            "docs/ @agents-test",
-        ] {
-            assert!(
-                codeowners_gap(&format!("{all}{later}\n"), OWNER).is_some(),
-                "{later}"
-            );
-        }
-        // A later anchored line elsewhere does not.
-        for later in [
-            "/site/ @agents-test",
-            "/board/src/** @agents-test",
-            "/cli/crates/news-core/ @agents-test",
-        ] {
-            assert_eq!(
-                codeowners_gap(&format!("{all}{later}\n"), OWNER),
-                None,
-                "{later}"
-            );
-        }
-        // Comments and blank lines are skipped; an owner-less line un-owns what it covers.
-        assert_eq!(
-            codeowners_gap(&format!("# a comment\n\n{all}   # trailing\n"), OWNER),
-            None
-        );
-        assert_eq!(
-            codeowners_gap(&format!("{all}/scripts/\n"), OWNER),
-            Some("scripts/update-bureau.ps1")
-        );
-        assert_eq!(codeowners_gap("", OWNER), Some(".github"));
-        assert_eq!(scope("/.github/", ".github"), Scope::Covers);
-        assert_eq!(scope(".github/**", ".github"), Scope::Covers);
-        assert_eq!(scope("/cli/", "cli/crates/news-win"), Scope::Covers);
-        assert_eq!(
-            scope("/cli/crates/news-win/src/", "cli/crates/news-win"),
-            Scope::Overlaps
-        );
-        assert_eq!(
-            scope("/cli/crates/news-wire/", "cli/crates/news-win"),
-            Scope::Apart
-        );
-    }
-
-    #[test]
-    fn an_admin_credential_on_the_laptop_stops_it() {
-        let m = github_ok();
-        let perm = |login: &str| {
-            api(&format!(
-                "/repos/{OWNER}/{REPO}/collaborators/{login}/permission"
-            ))
-        };
-        m.on(
-            Method::Get,
-            &api("/user"),
-            Some("test-agent-cred"),
-            200,
-            json!({"login": "agents-test"}),
-        );
-        m.on(
-            Method::Get,
-            &api("/user"),
-            Some("test-stale-cred"),
-            401,
-            json!({"message": "Bad credentials"}),
-        );
-        m.on(
-            Method::Get,
-            &api("/user"),
-            Some("test-admin-cred"),
-            200,
-            json!({"login": "Karthik-beta"}),
-        );
-        m.set(
-            Method::Get,
-            &perm("agents-test"),
-            200,
-            json!({"permission": "write", "role_name": "write"}),
-        );
-        m.set(
-            Method::Get,
-            &perm("Karthik-beta"),
-            200,
-            json!({"permission": "admin", "role_name": "admin"}),
-        );
-        let creds = |c: &[&str]| {
-            c.iter()
-                .map(|s| Zeroizing::new((*s).to_owned()))
-                .collect::<Vec<_>>()
-        };
-        // The agents' write login passes; a rejected token is ignored.
-        assert_eq!(
-            block(check_k5(
-                &m,
-                APP_TOKEN,
-                &creds(&["test-agent-cred", "test-stale-cred"])
-            ))
-            .unwrap(),
-            1
-        );
-        let msg = precondition_message(block(check_k5(
-            &m,
-            APP_TOKEN,
-            &creds(&["test-agent-cred", "test-admin-cred"]),
-        )));
-        assert_eq!(msg, K5_REFUSAL);
-        // The permission is read with the app token, never with the found credential.
-        let reads = m.sent(Method::Get, &perm("Karthik-beta"));
-        assert!(reads.iter().all(|s| s.2.as_deref() == Some(APP_TOKEN)));
-        // A custom role named admin counts too; an unexplained /user failure stops it.
-        m.set(
-            Method::Get,
-            &perm("agents-test"),
-            200,
-            json!({"permission": "write", "role_name": "admin"}),
-        );
-        assert_eq!(
-            precondition_message(block(check_k5(&m, APP_TOKEN, &creds(&["test-agent-cred"])))),
-            K5_REFUSAL
-        );
-        m.on(
-            Method::Get,
-            &api("/user"),
-            Some("test-odd-cred"),
-            500,
-            json!({}),
-        );
-        assert!(block(check_k5(&m, APP_TOKEN, &creds(&["test-odd-cred"]))).is_err());
-        // Karthik's own login stops it even if its permission read says less than admin.
-        m.set(
-            Method::Get,
-            &perm("Karthik-beta"),
-            200,
-            json!({"permission": "write", "role_name": "write"}),
-        );
-        m.on(
-            Method::Get,
-            &api("/user"),
-            Some("test-own-cred"),
-            200,
-            json!({"login": "karthik-BETA"}),
-        );
-        assert_eq!(
-            precondition_message(block(check_k5(&m, APP_TOKEN, &creds(&["test-own-cred"])))),
-            K5_REFUSAL
-        );
-        assert!(
-            m.sent(Method::Get, &perm("karthik-BETA")).is_empty(),
-            "refused before the read"
-        );
-    }
-
-    #[test]
-    fn the_ruleset_bypass_list_is_confirmed_by_hand() {
-        let mut said = String::new();
-        let ok = confirm_no_bypass(&[9, 12], &mut |s| said.push_str(s), &mut || {
-            Ok(" Yes\r\n".into())
-        });
-        assert!(ok.is_ok());
-        assert!(said.contains("https://github.com/Karthik-beta/news/settings/rules/9"));
-        assert!(said.contains("/settings/rules/12") && said.contains("Bypass list"));
-        for answer in ["", "no", "y", "yes please"] {
-            let r = confirm_no_bypass(&[9], &mut |_| {}, &mut || Ok(answer.to_owned()));
-            assert!(
-                r.unwrap_err().message.contains("not confirmed"),
-                "{answer:?}"
-            );
-        }
-        let r = confirm_no_bypass(&[9], &mut |_| {}, &mut || {
-            Err(std::io::Error::other("closed"))
-        });
-        assert!(r.is_err());
-    }
-
-    #[test]
-    fn more_credential_stores_are_read_and_a_store_that_cannot_be_read_refuses() {
-        let strs = |v: Vec<Zeroizing<String>>| v.iter().map(|z| z.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            strs(git_credentials_tokens(
-                "https://someone:test-store-token@github.com\nhttps://x:test-other@gitlab.com\n\nnot a url\n"
-            )),
-            ["test-store-token"]
-        );
-        assert_eq!(
-            strs(netrc_tokens(
-                "machine gitlab.com login a password test-not-github\nmachine github.com\n  login someone\n  password test-netrc\ndefault login b password test-default\n"
-            )),
-            ["test-netrc", "test-default"]
-        );
-        // `default` is a keyword only where a block starts, never a value; a token in the user field is found.
-        assert!(
-            netrc_tokens("machine gitlab.com login default password test-x\nmachine example.com login c password test-y\n")
-                .is_empty()
-        );
-        assert_eq!(
-            strs(netrc_tokens(
-                "machine github.com login test-login-token password x-oauth-basic\nmachine gitlab.com login a password test-no\n"
-            )),
-            ["test-login-token"]
-        );
-        assert_eq!(
-            strs(netrc_tokens(
-                "machine gitlab.com account default login default password test-n\ndefault login b password test-dflt\n"
-            )),
-            ["test-dflt"]
-        );
-        assert_eq!(
-            strs(git_credentials_tokens(
-                "https://test-user-token:x-oauth-basic@github.com\nhttps://x-access-token:test-app@github.com\n"
-            )),
-            ["test-user-token", "test-app"]
-        );
-        let claude = r#"{"mcpServers": {"github": {"command": "x", "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "test-mcp"}}},
-            "projects": {"D:/p": {"mcpServers": {"gh": {"env": {"GH_TOKEN": "test-project"}}}}}, "other": "test-ignored"}"#;
-        assert_eq!(
-            strs(json_tokens(claude).unwrap()),
-            ["test-mcp", "test-project"]
-        );
-        assert!(json_tokens("{not json").is_err());
-        // Missing is fine; present but unreadable (here a folder) refuses.
-        let dir = std::env::temp_dir().join(format!("news-k5-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        assert!(read_store(&dir.join("absent")).unwrap().is_none());
-        std::fs::write(dir.join("present"), "test").unwrap();
-        assert_eq!(
-            read_store(&dir.join("present")).unwrap().unwrap().as_str(),
-            "test"
-        );
-        assert!(
-            read_store(&dir)
-                .unwrap_err()
-                .message
-                .contains("K5 cannot check it")
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn laptop_credentials_are_recognised() {
-        let hosts = "github.com:\n    users:\n        someone:\n            oauth_token: test-file-token\n    oauth_token: \"test-quoted\"\n    user: someone\n";
-        let t: Vec<String> = hosts_yml_tokens(hosts)
-            .iter()
-            .map(|z| z.to_string())
-            .collect();
-        assert_eq!(t, ["test-file-token", "test-quoted"]);
-        for yes in [
-            "gh:github.com:someone",
-            "gh:github.com:",
-            "git:https://github.com",
-            "git:https://someone@github.com",
-            "GIT:https://GitHub.com/Karthik-beta/news.git",
-        ] {
-            assert!(is_github_target(yes), "{yes}");
-        }
-        for no in [
-            "git:https://gitlab.com",
-            "git:https://github.com.attacker.example",
-            "news:fred",
-            "gh:gitlab.com:x",
-            "LegacyGeneric:target=other",
-        ] {
-            assert!(!is_github_target(no), "{no}");
-        }
-        assert_eq!(blob_text(b"test-utf8\n").unwrap().as_str(), "test-utf8");
-        let utf16: Vec<u8> = "test-utf16"
-            .encode_utf16()
-            .flat_map(u16::to_le_bytes)
-            .collect();
-        assert_eq!(blob_text(&utf16).unwrap().as_str(), "test-utf16");
-        assert!(blob_text(b"").is_none());
     }
 
     #[test]

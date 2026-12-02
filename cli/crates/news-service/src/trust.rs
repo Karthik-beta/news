@@ -19,7 +19,6 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use zeroize::Zeroizing;
 
 pub mod github;
 use github::Http;
@@ -321,8 +320,8 @@ pub fn next_pins(
 }
 
 /// `news service trust-board --github-app <client id> [--rotate]`, from an administrator terminal,
-/// as the installed `news.exe` (ADR 0019 §5): sign Karthik in by the device flow, check the app, K4
-/// and K5, make the Board signing key in memory, hand it to GitHub, then trust its certificate for
+/// as the installed `news.exe` (ADR 0019 §5): sign Karthik in by the device flow, check the app and
+/// K4, make the Board signing key in memory, hand it to GitHub, then trust its certificate for
 /// sideloading (`LocalMachine\TrustedPeople`) and pin its leaf in the admin-only install folder.
 /// The upload comes first, so a failed one changes nothing on this machine.
 pub async fn trust_board(rotate: bool, github_app: &str) -> Result<Value, NewsError> {
@@ -366,14 +365,7 @@ pub async fn trust_board(rotate: bool, github_app: &str) -> Result<Value, NewsEr
     let http = github::GitHubHttp::new()?;
     let token = github::sign_in(&http, github_app, &mut |s| eprintln!("{s}")).await?;
     github::check_app(&http, &token, github_app).await?;
-    let rulesets = github::check_k4(&http, &token).await?;
-    let found = laptop_credentials()?;
-    let checked = github::check_k5(&http, &token, &found).await?;
-    drop(found);
-    github::confirm_no_bypass(&rulesets, &mut |s| eprintln!("{s}"), &mut || {
-        let mut line = String::new();
-        std::io::stdin().read_line(&mut line).map(|_| line)
-    })?;
+    github::check_k4(&http, &token).await?;
     let cert = news_win::new_code_signing_cert(&SUBJECT_DER)
         .map_err(|e| fail("cannot make the signing key", e))?;
     let leaf: [u8; 32] = Sha256::digest(&cert.der).into();
@@ -397,7 +389,6 @@ pub async fn trust_board(rotate: bool, github_app: &str) -> Result<Value, NewsEr
     let pem = pem(&cert.der);
     Ok(json!({
         "family": pins.family, "sha256": sha256, "sha1": sha1, "pem": pem,
-        "credentials_checked": checked,
         "text": format!("Board signing certificate {PUBLISHER}: SHA-256 {sha256}, thumbprint (SHA-1) {sha1}. \
             Uploaded to the {} environment, trusted in LocalMachine\\TrustedPeople and pinned in {}. \
             Now uninstall the News signing setup app (K9).\n{pem}", github::ENVIRONMENT, f.display()),
@@ -467,71 +458,6 @@ async fn publish_then_trust<H: Http>(
             hex(&cert.sha1).to_uppercase()
         ))
     })
-}
-
-/// Every GitHub credential `trust-board` can find on this laptop (K5): `GH_TOKEN`, `GITHUB_TOKEN`,
-/// `GH_ENTERPRISE_TOKEN` and `GITHUB_PERSONAL_ACCESS_TOKEN` in this process, `HKCU\Environment`
-/// and the system environment; `gh`'s `hosts.yml`; git's `~/.git-credentials`; `_netrc` and
-/// `.netrc`; those variables anywhere in `~/.claude.json`; and the Credential Manager entries of
-/// `gh` and Git Credential Manager for github.com. A store that exists but cannot be read refuses.
-fn laptop_credentials() -> Result<Vec<Zeroizing<String>>, NewsError> {
-    let mut found: Vec<Zeroizing<String>> = Vec::new();
-    for name in github::TOKEN_VARIABLES {
-        match std::env::var(name) {
-            Ok(v) => found.push(Zeroizing::new(v)),
-            Err(std::env::VarError::NotPresent) => {}
-            Err(e) => return Err(github::unreadable(&format!("${name}"), &e.to_string())),
-        }
-        for (machine, place) in [
-            (false, "HKCU\\Environment"),
-            (true, "the system environment"),
-        ] {
-            let v = news_win::env_var(machine, name)
-                .map_err(|e| github::unreadable(&format!("{name} in {place}"), &e.to_string()))?;
-            found.extend(v);
-        }
-    }
-    let home = std::env::var_os("USERPROFILE")
-        .or_else(|| std::env::var_os("HOME"))
-        .map(PathBuf::from);
-    // Every place `gh` may keep its configuration, not only the one it would pick.
-    let mut gh_dirs: Vec<PathBuf> = Vec::new();
-    gh_dirs.extend(std::env::var_os("GH_CONFIG_DIR").map(PathBuf::from));
-    gh_dirs.extend(std::env::var_os("XDG_CONFIG_HOME").map(|d| PathBuf::from(d).join("gh")));
-    gh_dirs.extend(std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("GitHub CLI")));
-    for d in gh_dirs {
-        if let Some(t) = github::read_store(&d.join("hosts.yml"))? {
-            found.extend(github::hosts_yml_tokens(&t));
-        }
-    }
-    if let Some(home) = home {
-        for f in [
-            home.join(".git-credentials"),
-            home.join(".config").join("git").join("credentials"),
-        ] {
-            if let Some(t) = github::read_store(&f)? {
-                found.extend(github::git_credentials_tokens(&t));
-            }
-        }
-        for f in [home.join("_netrc"), home.join(".netrc")] {
-            if let Some(t) = github::read_store(&f)? {
-                found.extend(github::netrc_tokens(&t));
-            }
-        }
-        let claude = home.join(".claude.json");
-        if let Some(t) = github::read_store(&claude)? {
-            found.extend(
-                github::json_tokens(&t)
-                    .map_err(|e| github::unreadable(&claude.display().to_string(), &e))?,
-            );
-        }
-    }
-    let blobs = news_win::cred_secrets(github::is_github_target)
-        .map_err(|e| github::unreadable("Windows Credential Manager", &e.to_string()))?;
-    found.extend(blobs.iter().filter_map(|b| github::blob_text(b)));
-    found.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
-    found.dedup_by(|a, b| a.as_str() == b.as_str());
-    Ok(found)
 }
 
 /// The certificate as PEM, 64 base64 characters a line.
@@ -1039,8 +965,8 @@ mod tests {
         news_win::SigningCert {
             der: b"test certificate".to_vec(),
             sha1: [7; 20],
-            pfx: Zeroizing::new(b"test pfx".to_vec()),
-            password: Zeroizing::new("test-password".to_owned()),
+            pfx: zeroize::Zeroizing::new(b"test pfx".to_vec()),
+            password: zeroize::Zeroizing::new("test-password".to_owned()),
         }
     }
 
