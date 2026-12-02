@@ -7,7 +7,7 @@
 .DESCRIPTION
   1. Lists every GitHub credential the trust-board K5 sweep looks at, with the login it belongs to:
      gh logins (hosts.yml users and keyring), Git Credential Manager entries (git:https://github.com and
-     git:https://<user>@github.com), ~/.git-credentials, _netrc, GH_TOKEN / GITHUB_TOKEN / GH_ENTERPRISE_TOKEN /
+     git:https://<user>@github.com), ~/.git-credentials, _netrc/.netrc, GH_TOKEN / GITHUB_TOKEN / GH_ENTERPRISE_TOKEN /
      GITHUB_PERSONAL_ACCESS_TOKEN in the process, user (HKCU) and machine environment, and a GitHub token in
      ~/.claude.json. The login comes from `gh api user` with that token (read-only; the token goes to api.github.com
      through gh and is never printed), or from the entry's own user name when there is no readable token.
@@ -37,7 +37,8 @@ $owner = 'Karthik-beta'
 $repo = 'Karthik-beta/news'
 $tokenVars = 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_PERSONAL_ACCESS_TOKEN'
 $tokenShape = '(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\s*$'
-$netrcRx = '(?is)\bmachine\s+(?:api\.)?github\.com\b.*?(?=\bmachine\s|\bdefault\b|\z)'
+# A github.com block, or the `default` block (which applies to github.com too), up to the next block. trust-board's K5 reads both.
+$netrcRx = '(?is)(?:\bmachine\s+(?:api\.)?github\.com\b|\bdefault\b).*?(?=\bmachine\s|\bdefault\b|\z)'
 $script:LoginCache = @{}
 
 # A token held in memory. Printing it, interpolating it or dumping it shows <hidden>; only Reveal() returns the value.
@@ -92,7 +93,7 @@ function Get-GitCredentialsEntries([string] $Text) {
     $i = -1
     foreach ($line in ($Text -split "\r?\n")) {
         $i++
-        if ($line -match '^\s*https?://([^@/\s]+)@github\.com(?:[:/]\S*)?\s*$') {
+        if ($line -match '(?i)^\s*https?://([^@/\s]+)@(?:api\.)?github\.com(?:[:/]\S*)?\s*$') {
             $ui = $Matches[1]; $c = $ui.IndexOf(':')
             $user = if ($c -ge 0) { [uri]::UnescapeDataString($ui.Substring(0, $c)) }
             $secret = [uri]::UnescapeDataString($(if ($c -ge 0) { $ui.Substring($c + 1) } else { $ui }))
@@ -197,22 +198,34 @@ function New-Finding([string] $Source, [string] $Detail, [string] $NameLogin, [s
         Remove = $Remove; Manual = [bool]$Manual; Login = $null; Basis = '' }
 }
 
-function Get-GhConfigDir {
-    if ($env:GH_CONFIG_DIR) { return $env:GH_CONFIG_DIR }
-    if ($env:XDG_CONFIG_HOME) { return (Join-Path $env:XDG_CONFIG_HOME 'gh') }
-    if ($env:APPDATA) { return (Join-Path $env:APPDATA 'GitHub CLI') }
-    Join-Path $HOME '.config/gh'
+# Every place gh may keep hosts.yml (trust-board looks in all of them, not only the one gh would pick).
+function Get-GhConfigDirs {
+    @($env:GH_CONFIG_DIR
+        $(if ($env:XDG_CONFIG_HOME) { Join-Path $env:XDG_CONFIG_HOME 'gh' })
+        $(if ($env:APPDATA) { Join-Path $env:APPDATA 'GitHub CLI' })
+        (Join-Path $HOME '.config/gh')) | Where-Object { $_ } | Select-Object -Unique
 }
 
-function Get-GhFindings([string] $GhDir) {
-    $p = Join-Path $GhDir 'hosts.yml'
-    if (-not (Test-Path -LiteralPath $p)) { return }
-    $info = Get-GhHostsInfo (Get-Content -Raw -LiteralPath $p)
-    foreach ($u in $info.Users) {
-        $tok = { $t = gh auth token --hostname github.com --user $u 2>$null; if ($LASTEXITCODE -eq 0 -and $t) { [Secret]::new("$t".Trim()) } }.GetNewClosure()
-        $rm = { Invoke-WithoutTokenEnv { gh auth logout --hostname github.com --user $u }; if ($LASTEXITCODE -ne 0) { throw "gh auth logout failed (exit $LASTEXITCODE)" } }.GetNewClosure()
-        $where = if ($info.PlainToken) { 'hosts.yml (token stored in the file)' } else { 'hosts.yml, token in the keyring' }
-        New-Finding 'gh login' "$where, user $u" $u $tok "gh auth logout --hostname github.com --user $u" $rm
+# One finding per gh user of github.com in these directories' hosts.yml (a user listed twice is logged out once).
+function Get-GhFindings([string[]] $GhDirs) {
+    $seen = @{}
+    foreach ($dir in $GhDirs) {
+        $p = Join-Path $dir 'hosts.yml'
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        $info = Get-GhHostsInfo (Get-Content -Raw -LiteralPath $p)
+        $users = @($info.Users)
+        if (-not $users -and $info.PlainToken) { $users = @('') }   # a token in the file and no user name
+        foreach ($u in $users) {
+            if ($seen.ContainsKey($u.ToLowerInvariant())) { continue }
+            $seen[$u.ToLowerInvariant()] = $true
+            $who = if ($u) { @('--user', $u) } else { @() }
+            $tok = { $t = Invoke-WithoutTokenEnv { gh auth token --hostname github.com @who 2>$null }
+                if ($LASTEXITCODE -eq 0 -and $t) { [Secret]::new("$t".Trim()) } }.GetNewClosure()
+            $cmd = "gh auth logout --hostname github.com $($who -join ' ')".TrimEnd()
+            $rm = { Invoke-WithoutTokenEnv { gh auth logout --hostname github.com @who }; if ($LASTEXITCODE -ne 0) { throw "$cmd failed (exit $LASTEXITCODE)" } }.GetNewClosure()
+            $where = if ($info.PlainToken) { "hosts.yml (token stored in the file) in $dir" } else { "hosts.yml in $dir, token in the keyring" }
+            New-Finding 'gh login' "$where, user $(if ($u) { $u } else { '<none>' })" $u $tok $cmd $rm
+        }
     }
 }
 
@@ -223,14 +236,14 @@ function Get-CmdkeyFindings([string] $CmdkeyText, [string[]] $KnownGhUsers = @()
         $target = $e.Target
         $rm = { cmdkey /delete:$target | Out-Null; if ($LASTEXITCODE -ne 0) { throw "cmdkey /delete:$target failed (exit $LASTEXITCODE)" } }.GetNewClosure()
         $plan = "cmdkey /delete:$target"
-        if ($target -match '^git:https://(?:([^@/]+)@)?github\.com/?$') {
+        if ($target -match '(?i)^git:https://(?:([^@/]+)@)?github\.com(?:/.*)?$') {
             $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
             $tok = { $req = "protocol=https`nhost=github.com`n$(if ($user) { "username=$user`n" })`n"
                 $o = Invoke-WithoutTokenEnv { $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; $req | git credential-manager get 2>$null }
                 foreach ($l in @($o)) { if ($l -match '^password=(.+)$') { [Secret]::new($Matches[1]); break } } }.GetNewClosure()
             New-Finding 'Git Credential Manager' "Credential Manager entry $target" $user $tok $plan $rm
         }
-        elseif ($target -match '^gh:github\.com(?::(.+))?$') {
+        elseif ($target -match '(?i)^gh:github\.com(?::(.*))?$') {
             $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
             if ($user -and $user -in $KnownGhUsers) { continue }   # covered by that user's `gh auth logout`
             New-Finding 'gh keyring' "Credential Manager entry $target (not in hosts.yml)" $user $null $plan $rm
@@ -311,10 +324,10 @@ function Resolve-Finding($F) {
 }
 
 function Get-AllFindings {
-    $ghDir = Get-GhConfigDir
-    $ghUsers = @(if (Test-Path -LiteralPath (Join-Path $ghDir 'hosts.yml')) { (Get-GhHostsInfo (Get-Content -Raw -LiteralPath (Join-Path $ghDir 'hosts.yml'))).Users })
+    $ghDirs = @(Get-GhConfigDirs)
+    $ghUsers = @(foreach ($d in $ghDirs) { $p = Join-Path $d 'hosts.yml'; if (Test-Path -LiteralPath $p) { (Get-GhHostsInfo (Get-Content -Raw -LiteralPath $p)).Users } })
     $all = @()
-    $all += Get-GhFindings $ghDir
+    $all += Get-GhFindings $ghDirs
     $all += Get-CmdkeyFindings ((cmdkey /list 2>$null) | Out-String) $ghUsers
     $all += Get-FileFindings $HOME
     $all += Get-EnvFindings

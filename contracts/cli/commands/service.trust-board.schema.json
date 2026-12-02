@@ -2,18 +2,23 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://news.karthik.nz/contracts/cli/commands/service.trust-board.schema.json",
   "title": "news service trust-board",
-  "description": "Set up the packaged Board's signing (ADR 0019 §5). Karthik runs the installed `%ProgramFiles%\\News\\news.exe` in an administrator terminal; anything else is refused. It makes an RSA 3072 self-signed code-signing certificate (`CN=News Board Signing`) with the key in memory only, hands the key to GitHub's `board-release` environment, then adds the certificate to `LocalMachine\\TrustedPeople` and pins its SHA-256 in the admin-only `board-trust.json`. `--rotate` keeps the newest existing pin beside the new one; without it an existing pin is refused. The upload is not built yet (the follow-up to ADR 0019 §5), so today it refuses at that step and changes nothing. It is Windows administration, not a Hotline action.",
+  "description": "Set up the packaged Board's signing (ADR 0019 §5). Karthik runs the installed `%ProgramFiles%\\News\\news.exe` in an administrator terminal; anything else is refused. It signs Karthik in by the OAuth device flow of the \"News signing setup\" GitHub App (`--github-app <client id>`: he enters the printed code at github.com/login/device on his phone; the token is held in memory only), checks that the app is installed on `news` only with Environments write, Actions read and Metadata read (Contents read allowed), that K4 is in force (code-owner review on `main`, CODEOWNERS, and the `board-release` environment's reviewer, self-review, branch and bypass rules) and that no GitHub credential found on the laptop belongs to a repository admin (K5). It then makes an RSA 3072 self-signed code-signing certificate (`CN=News Board Signing`) with the key in memory only, uploads the PFX and its password as `board-release` secrets (libsodium sealed boxes, through the §9.5 client) and the pin as the variable `BOARD_SIGNER_SHA256`, and only then adds the certificate to `LocalMachine\\TrustedPeople` and pins its SHA-256 in the admin-only `board-trust.json`. A failed upload changes nothing on the laptop. `--rotate` keeps the newest existing pin beside the new one; without it an existing pin is refused. It is Windows administration, not a Hotline action.",
   "x-news-tier": "W",
   "x-news-status": "built",
-  "x-news-errors": ["usage", "precondition", "conflict", "internal"],
+  "x-news-errors": ["usage", "precondition", "conflict", "upstream_unavailable", "internal"],
   "$defs": {
     "input": {
       "type": "object",
       "properties": {
+        "github_app": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9.]{1,64}$"
+        },
         "rotate": {
           "type": "boolean"
         }
       },
+      "required": ["github_app"],
       "additionalProperties": false
     },
     "output": {
@@ -30,11 +35,19 @@
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
         },
+        "pem": {
+          "type": "string",
+          "pattern": "^-----BEGIN CERTIFICATE-----\n"
+        },
+        "credentials_checked": {
+          "type": "integer",
+          "minimum": 0
+        },
         "text": {
           "type": "string"
         }
       },
-      "required": ["family", "sha256", "sha1", "text"],
+      "required": ["family", "sha256", "sha1", "pem", "credentials_checked", "text"],
       "additionalProperties": false
     }
   }

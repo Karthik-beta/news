@@ -131,6 +131,17 @@ describe.skipIf(!pwsh)("agent-identity.ps1 detection", () => {
     ]);
   });
 
+  test("covers what trust-board's K5 reads: api.github.com, a netrc default block, targets with a path", () => {
+    const netrc =
+      "machine gitlab.com login a password b\ndefault login dflt password dpw\nmachine api.github.com login g password gpw\n";
+    expect(ps(`Get-NetrcEntries ${q(netrc)} | ForEach-Object { $_.Login }`).split(/\r?\n/)).toEqual(["dflt", "g"]);
+    const creds = "HTTPS://u:p@GitHub.com\nhttps://v:q@api.github.com/x\nhttps://w:r@github.com.evil.example\n";
+    expect(ps(`Get-GitCredentialsEntries ${q(creds)} | ForEach-Object { $_.User }`).split(/\r?\n/)).toEqual(["u", "v"]);
+    const cm =
+      "Target: LegacyGeneric:target=git:https://github.com/\nUser: a\nTarget: LegacyGeneric:target=gh:github.com:\nUser: b\n";
+    expect(ps(`Get-CmdkeyFindings ${q(cm)} | ForEach-Object { $_.NameLogin }`).split(/\r?\n/)).toEqual(["a", "b"]);
+  });
+
   test("environment tokens are read per scope through the reader", () => {
     const out = ps(
       `$r = { param($n, $s) if ($n -eq 'GH_TOKEN' -and $s -eq 'User') { 'x1' } elseif ($n -eq 'GITHUB_PERSONAL_ACCESS_TOKEN' -and $s -eq 'Machine') { 'x2' } }; ` +
