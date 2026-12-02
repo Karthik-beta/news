@@ -33,6 +33,7 @@ ignore = [
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained; Linux-only via AccessKit under eframe (Board is Windows-only); revisit by 2027-02-28" },
     # paste: unmaintained notice only (a proc-macro, nothing at run time). Comes in through tokenizers under
     # fastembed, Taster's embedder (news-taster feature `embed`, ADR 0011). Revisit with fastembed by 2027-02-28.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 AVX-512 bug needs a nightly build; we build on stable, and crypto_box's X25519 is unaffected; drop when crypto_box allows dalek 5, revisit by 2027-02-28" },
     { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; proc-macro under tokenizers/fastembed (news-taster embed); revisit by 2027-02-28" },
 ]
 

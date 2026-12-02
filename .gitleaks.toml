@@ -9,11 +9,13 @@ useDefault = true
 # Chart JSON downloads in the fixture bundles: a column's `key` is a series reference (`sr_` + base-36 id), which
 # generic-api-key reads as a key. Only that exact line shape. Unanchored: in a git scan the line carries the diff's "+".
 [allowlist]
-description = "Series-reference column keys in fixture chart JSON; XAML brush resource names in Board's generated tokens"
+description = "Series-reference column keys in fixture chart JSON; XAML brush resource names in Board's generated tokens; crate names in Cargo.lock"
 regexTarget = "line"
 # Generated WinUI tokens (board/src/NewsBoard.App/Themes/NewsTokens.g.xaml): a brush's x:Key is a Fluent or News resource
 # name, read as a key when the line also carries "Key". Only a SolidColorBrush whose colour is another resource.
 regexes = [
   '''"key": "sr_[a-z0-9]+"''',
   '''<SolidColorBrush x:Key="[A-Za-z0-9.]+" Color="\{(Static|Theme)Resource [A-Za-z0-9.]+\}" ?/>''',
+  # Cargo.lock dependency lists name crates like "crypto_secretbox"; only a bare quoted crate name, nothing else.
+  '''^\+?\s*"[a-z0-9_-]+",$''',
 ]
