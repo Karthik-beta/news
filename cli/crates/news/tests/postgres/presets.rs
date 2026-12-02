@@ -37,8 +37,9 @@ async fn status(f: &Fixture, id: Uuid) -> String {
         .await
 }
 
+// Polls every 50 ms for up to 60 s: fast machines return at once, slow shared CI runners still get there.
 pub(super) async fn wait_status(f: &Fixture, id: Uuid, want: &str) {
-    for _ in 0..400 {
+    for _ in 0..1200 {
         let st = status(f, id).await;
         if st == want {
             return;

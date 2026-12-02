@@ -156,8 +156,9 @@ async fn audit_suite(ch: &Chief, suite: &str, version: &str) -> uuid::Uuid {
     run.run_id
 }
 
+// Polls every 50 ms for up to 60 s (see presets::wait_status).
 async fn wait_for(f: &Fixture, run_id: uuid::Uuid, want: &str) {
-    for _ in 0..600 {
+    for _ in 0..1200 {
         let st = f
             .scalar_str(&format!(
                 "select status from runs where run_id = '{run_id}'"

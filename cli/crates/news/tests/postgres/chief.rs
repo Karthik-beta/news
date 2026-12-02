@@ -622,8 +622,9 @@ impl StepHandler for Publish {
     }
 }
 
+// Polls every 50 ms for up to 60 s (see presets::wait_status).
 async fn wait_status(f: &Fixture, id: Uuid, want: &str) {
-    for _ in 0..100 {
+    for _ in 0..1200 {
         if status(f, id).await == want {
             return;
         }
