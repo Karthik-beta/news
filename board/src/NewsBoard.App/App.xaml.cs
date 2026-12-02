@@ -53,6 +53,11 @@ public partial class App : Application
             IHotline hotline = _options.SelfTest ? new BuiltInFixture() : new HotlineClient(connect);
             _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System), _options);
             _window.Activate();
+            if (!_options.Automated && !_options.IsFixture && AppPackage.IsPackaged)
+            {
+                _ = StartAtSignIn.AskOnceAsync();
+            }
+
             if (!_options.Automated)
             {
                 var current = AppInstance.GetCurrent();

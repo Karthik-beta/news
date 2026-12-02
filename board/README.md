@@ -99,7 +99,7 @@ Releases: `.github/workflows/board-release.yml` (ADR §11.3), after CI passes on
 `NewsBoard.exe` and the package with `BOARD_SIGNING_PFX`, checks the leaf against `BOARD_SIGNER_SHA256`), `publish`
 (no secret: installs and self-tests the signed package, then the release `board-v<version>` and `board-channel`'s
 `NewsBoard.appinstaller`). Until `news service trust-board` has made the secrets, `sign` fails saying so and nothing
-is published. The StartupTask `BoardAtSignIn` ships `Enabled="false"`.
+is published. The StartupTask `BoardAtSignIn` ships `Enabled="false"`; Board asks Windows to enable it once, at its first packaged run (`StartAtSignIn.cs`), and never again.
 
 To update a package, change `Directory.Packages.props`; the lock files must be regenerated in CI (there is no SDK
 on the laptop).
