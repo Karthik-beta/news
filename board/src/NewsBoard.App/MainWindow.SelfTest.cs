@@ -159,6 +159,42 @@ public sealed partial class MainWindow
         return watch.Elapsed.TotalMilliseconds;
     }
 
+    // Karthik, 2 Dec 2026: the caption buttons kept Windows' colours when Board's theme was the other one. After a switch
+    // each way, their glyphs must be the ink the window's own words resolve to (FixtureWords: NewsInkBrush by
+    // ThemeResource), and the two inks must differ. Puts the theme back after.
+    private async Task CheckCaptionButtonsAsync(List<string> failures)
+    {
+        var was = Root.RequestedTheme;
+        var inks = new HashSet<Windows.UI.Color>();
+        foreach (var theme in (ElementTheme[])[ElementTheme.Dark, ElementTheme.Light])
+        {
+            Root.RequestedTheme = theme;
+            await FramesAsync(6);
+            var ink = (FixtureWords.Foreground as SolidColorBrush)?.Color;
+            var glyphs = AppWindow.TitleBar.ButtonForegroundColor;
+            if (ink is null || !Nullable.Equals(glyphs, ink))
+            {
+                failures.Add($"after a switch to {theme} the caption buttons' foreground is {Hex(glyphs)}, not the ink {Hex(ink)}");
+            }
+            else
+            {
+                inks.Add(ink.Value);
+            }
+        }
+
+        if (inks.Count == 1)
+        {
+            failures.Add("the caption buttons' ink is " + Hex(inks.First()) + " in both themes");
+        }
+
+        Root.RequestedTheme = was;
+        await FramesAsync(2);
+    }
+
+    // A colour as "#AARRGGBB", or "none".
+    private static string Hex(Windows.UI.Color? c) =>
+        c is { } v ? string.Create(CultureInfo.InvariantCulture, $"#{v.A:X2}{v.R:X2}{v.G:X2}{v.B:X2}") : "none";
+
     private static Task NextFrameAsync()
     {
         var done = new TaskCompletionSource();
@@ -245,6 +281,9 @@ public sealed partial class MainWindow
                     // Recorded; on to the next screen.
                 }
             }
+
+            _selfTestAt = "caption buttons";
+            await CheckCaptionButtonsAsync(failures);
 
             if (Shell.Hotline is BuiltInFixture { Refused.Count: > 0 } fixture)
             {

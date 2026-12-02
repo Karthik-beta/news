@@ -45,6 +45,10 @@ public sealed class StartOptions
     /// <summary>Fixture only: <c>light</c> or <c>dark</c>, chosen on the Settings page once it has loaded (the live switch); null for none.</summary>
     public string? SwitchTheme { get; private init; }
 
+    /// <summary>Fixture only: after the PNG, show the window as the screen draws it (caption buttons and backdrop, which
+    /// the PNG cannot hold), print its rectangle and wait for the harness to copy the screen.</summary>
+    public bool WindowShot { get; private init; }
+
     /// <summary>A run driven by a script, not Karthik: no single-instance hand-off and no saved placement.</summary>
     public bool Automated => SelfTest || ScreenshotPath is not null;
 
@@ -104,6 +108,7 @@ public sealed class StartOptions
             ScreenshotPath = Value(args, "--screenshot"),
             OpenForm = args.Contains("--open-form", StringComparer.Ordinal),
             SwitchTheme = switchTheme,
+            WindowShot = args.Contains("--window-shot", StringComparer.Ordinal),
         };
 #else
         return new StartOptions { SelfTest = selfTest };

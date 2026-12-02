@@ -69,6 +69,7 @@ public sealed partial class MainWindow
             await NextFrameAsync();
             await NextFrameAsync();
 
+            await Console.Out.WriteLineAsync("caption " + CaptionColours());
             await Console.Out.WriteLineAsync("screen-check " + (EmptyReason(screen.Screen) ?? "ok"));
             if (ContentFrame.Content is DeskPage desk)
             {
@@ -116,6 +117,24 @@ public sealed partial class MainWindow
             await File.WriteAllBytesAsync(path, bytes);
             await Console.Out.WriteLineAsync("screenshot " + path);
             await Console.Out.FlushAsync();
+
+            // The window as the screen shows it: the real backdrop behind the chrome again, and Windows' caption buttons.
+            // screens.ps1 copies the rectangle off the screen to <png>-window.png; this waits for that file (20 s at most).
+            if (options.WindowShot)
+            {
+                Root.Background = null;
+                Activate();
+                await FramesAsync(10);
+                var (at, size) = (AppWindow.Position, AppWindow.Size);
+                await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"window-rect {at.X} {at.Y} {size.Width} {size.Height}"));
+                await Console.Out.FlushAsync();
+                var copied = System.IO.Path.ChangeExtension(path, null) + "-window.png";
+                for (var i = 0; i < 200 && !File.Exists(copied); i++)
+                {
+                    await Task.Delay(100);
+                }
+            }
+
             Environment.Exit(0);
         }
         catch (Exception e)
@@ -128,8 +147,16 @@ public sealed partial class MainWindow
     }
 
     // The window's paper as "#AARRGGBB", from the brush its ThemeResource resolved to.
-    private string PaperColour() =>
-        Paper.Background is SolidColorBrush { Color: var c } ? string.Create(CultureInfo.InvariantCulture, $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}") : "none";
+    private string PaperColour() => Hex((Paper.Background as SolidColorBrush)?.Color);
+
+    // The caption buttons' colours as Windows was given them ("none": Windows' own).
+    private string CaptionColours()
+    {
+        var bar = AppWindow.TitleBar;
+        return $"fg {Hex(bar.ButtonForegroundColor)} hover-fg {Hex(bar.ButtonHoverForegroundColor)} hover-bg {Hex(bar.ButtonHoverBackgroundColor)} "
+            + $"pressed-fg {Hex(bar.ButtonPressedForegroundColor)} pressed-bg {Hex(bar.ButtonPressedBackgroundColor)} "
+            + $"inactive-fg {Hex(bar.ButtonInactiveForegroundColor)} bg {Hex(bar.ButtonBackgroundColor)} inactive-bg {Hex(bar.ButtonInactiveBackgroundColor)}";
+    }
 
     // The screen's first list with items (in tree order: the main table, or Start a run's presets), and how many of
     // its rows are wholly inside both the list and the window. Null when the screen has no such list.
