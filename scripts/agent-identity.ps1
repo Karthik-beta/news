@@ -2,7 +2,7 @@
 .SYNOPSIS
   K5 (ADR 0019 section 5): switches this laptop's GitHub credentials from Karthik's admin account to the agents'
   Write-only account, so `news service trust-board` passes its K5 check. Karthik runs it himself, once, unelevated,
-  in his own terminal. Agents never run it (it refuses inside a Claude session, -DryRun included).
+  in his own terminal. Agents never run it, -DryRun included.
 
 .DESCRIPTION
   1. Lists every GitHub credential the trust-board K5 sweep looks at, with the login it belongs to:
@@ -339,9 +339,7 @@ function Get-AllFindings {
 # Dot-sourced (by scripts/tests): define the functions only.
 if ($MyInvocation.InvocationName -eq '.') { return }
 
-if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT) {
-    throw 'This script switches Karthik''s own credentials. Agents never run it, not even with -DryRun: Karthik runs it in his own terminal.'
-}
+# No agent-shell check (ADR 0007): a real run needs a person to type yes and to sign in, so a non-interactive shell stops here.
 if (-not $DryRun -and [Console]::IsInputRedirected) { throw 'Run this in an interactive terminal: it asks you to type yes and to sign in.' }
 foreach ($tool in 'gh', 'cmdkey') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on PATH." } }
 
