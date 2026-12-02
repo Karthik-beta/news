@@ -14,3 +14,4 @@ File names: `NNNN-short-title.md`. Status is one of proposed, accepted, supersed
 | [0014](0014-lean-page-call.md) | The lean page call (flags as built; spike measurements to come) | proposed | 2026-11-28 |
 | [0015](0015-evaluation-and-promotion.md) | Evaluation and promotion (Critic, Audit, Huddle) | proposed | 2026-11-28 |
 | [0019](0019-board-reimagined.md) | Board re-imagined (WinUI 3, MSIX, signed-client trust) | accepted | 2026-12-01 |
+| [0020](0020-agent-client-on-the-hotline.md) | Agent client on the Hotline (`news mcp`) | proposed | 2026-12-02 |

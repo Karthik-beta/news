@@ -11,6 +11,7 @@ mod eval;
 mod fixer;
 mod home;
 mod jobs;
+pub mod mcp;
 mod nose;
 mod press;
 mod proof;
@@ -74,6 +75,8 @@ pub async fn run(cli: Cli, _path: &str, shape: &Shape) -> NewsResult<Reply> {
         C::Run(cmd) => run::run(cmd).await,
         C::Standing(cmd) => run::standing(cmd).await,
         C::Service(cmd) => run::service(cmd).await,
+        // Served by `main` before any command runs: stdout belongs to the MCP client.
+        C::Mcp => Err(NewsError::internal("`news mcp` is served by main")),
         // G tier: the CLI forms are always gated (ADR 0008 §6.3).
         C::Publish { .. } => run::gated("publish"),
         C::Home(HomeCmd::Publish { .. }) => run::gated("home publish"),
@@ -111,6 +114,7 @@ pub async fn run(cli: Cli, _path: &str, shape: &Shape) -> NewsResult<Reply> {
 #[cfg(test)]
 pub const BUILT: &[&str] = &[
     "version",
+    "mcp",
     "db.migrate",
     "db.status",
     "components",

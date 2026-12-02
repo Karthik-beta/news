@@ -104,6 +104,8 @@ pub enum Command {
     /// The Bureau service
     #[command(subcommand)]
     Service(ServiceCmd),
+    /// MCP server on stdio for Claude Code: operate the Bureau (ADR 0020, docs/mcp-bureau.md)
+    Mcp,
     /// Dispatch: the job queue
     #[command(subcommand)]
     Jobs(JobsCmd),
