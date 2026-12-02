@@ -18,17 +18,14 @@
 
     <!-- Wordmark, palette field, status words, Windows' caption buttons. Nothing else (R2). -->
     <TitleBar x:Name="AppTitleBar" Height="{StaticResource NewsBoardTitlebar}" IsBackButtonVisible="False" IsPaneToggleButtonVisible="False">
-      <!-- Fluent centres the content at its own width, which left the palette as wide as its placeholder (about 240 epx,
-           64 at 720). Stretched, it fills the space between wordmark and status up to board.palette-max-width, centred. -->
-      <TitleBar.Resources>
-        <HorizontalAlignment x:Key="TitleBarContentHorizontalAlignment">Stretch</HorizontalAlignment>
-      </TitleBar.Resources>
       <TitleBar.LeftHeader>
         <TextBlock Margin="16,0,16,0" VerticalAlignment="Center" Style="{StaticResource NewsWordmarkTextStyle}" Text="News Board" />
       </TitleBar.LeftHeader>
-      <!-- TODO(palette): Ctrl+K focuses this field; the palette itself is a later screen PR. -->
+      <!-- TODO(palette): Ctrl+K focuses this field; the palette itself is a later screen PR.
+           Its width is set from the content cell's (FitPalette): Fluent sizes the content to its own width, which left
+           the field as wide as its placeholder (about 240 epx, 64 at 720). -->
       <TitleBar.Content>
-        <AutoSuggestBox x:Name="Palette" MaxWidth="{StaticResource NewsBoardPaletteMaxWidth}" HorizontalAlignment="Stretch" VerticalAlignment="Center" PlaceholderText="Search runs, pages and commands" />
+        <AutoSuggestBox x:Name="Palette" MaxWidth="{StaticResource NewsBoardPaletteMaxWidth}" VerticalAlignment="Center" Loaded="FitPalette" PlaceholderText="Search runs, pages and commands" />
       </TitleBar.Content>
       <!-- The status in words. The Fixture build says so here, before the status, instead of opening a second bar:
            "Fixture data: Service up" is the fake Bureau's state, never the real one's (ADR 0019 section 6.5). -->

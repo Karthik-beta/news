@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
@@ -216,6 +217,21 @@ public sealed partial class MainWindow : Window
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
         package.SetText(Shell.BannerTitle + ". " + Shell.BannerMessage);
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+    }
+
+    // design/board.md: the palette field fills the title bar's content cell (the space between wordmark and status),
+    // less 16 epx, up to board.palette-max-width. Fluent's TitleBar would size it to its placeholder instead, and once it
+    // judges the content too wide it left-aligns it for good; an explicit width below the cell's avoids both.
+    private void FitPalette(object sender, RoutedEventArgs e)
+    {
+        Palette.Loaded -= FitPalette;
+        if (VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(Palette)) is FrameworkElement cell)
+        {
+            cell.SizeChanged += (_, args) => Fit(args.NewSize.Width);
+            Fit(cell.ActualWidth);
+        }
+
+        void Fit(double cellWidth) => Palette.Width = Math.Clamp(cellWidth - 16, 0, Palette.MaxWidth);
     }
 
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
