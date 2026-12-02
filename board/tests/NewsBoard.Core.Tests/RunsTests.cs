@@ -23,6 +23,7 @@ public sealed class RunsTests
             new RunRow[]
             {
                 new RunRow("r_f4v8", "Frontpage r_f4v8", "08:40", "19 min", "171,000", "Waiting for approval", ""),
+                new RunRow("r_h5n3", "Huddle r_h5n3", "07:58", "1 h 2 min", "0", "Waiting for approval", ""),
                 new RunRow("r_a7k2", "Edition r_a7k2", "06:00", "2 h 59 min", "2,061,000", "Running", ""),
                 new RunRow("r_s2p7", "Salvage r_s2p7", "29 Nov 20:02", "29 min", "508,000", "Succeeded", ""),
             },
@@ -33,7 +34,7 @@ public sealed class RunsTests
 
         hotline.Replies["run.list"] = Reply("run.list.json", "active_edition_only");
         await vm.LoadOlderAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(4, vm.Runs.Count);
+        Assert.Equal(5, vm.Runs.Count);
         Assert.False(vm.HasOlder);
         using var args = JsonDocument.Parse(hotline.Sent[^1].Args);
         Assert.Equal("2026-11-29T20:02:11.000000Z|1679091c", args.RootElement.GetProperty("cursor").GetString());
@@ -49,7 +50,7 @@ public sealed class RunsTests
         await vm.RefreshAsync(TestContext.Current.CancellationToken);
         await vm.OpenFirstAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(new RunRow("r_z3t6", "Flash r_z3t6", "30 Nov 21:00", "14 min", "0", "", "Failed"), vm.Runs[2]);
+        Assert.Equal(new RunRow("r_z3t6", "Flash r_z3t6", "30 Nov 21:00", "14 min", "0", "", "Failed"), vm.Runs[3]);
         Assert.Equal(("run.show", """{"run":"r_z3t6"}"""), hotline.Sent.Single(s => s.Command == "run.show"));
         Assert.True(vm.HasFailure);
         Assert.Equal("source sec-edgar returned 429 for 3 attempts", vm.FailureReason);
@@ -272,7 +273,7 @@ public sealed class RunsTests
         Assert.Equal("", vm.AnswerStrong);
         Assert.Single(hotline.Sent, s => s.Command == "run.cancel");
         Assert.Contains(("run.cancel", """{"run":"r_a7k2"}"""), hotline.Sent);
-        Assert.Equal(3, vm.Runs.Count);
+        Assert.Equal(4, vm.Runs.Count);
 
         hotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
         hotline.Replies["run.cancel"] = Reply("run.cancel.json", "wrong_state");

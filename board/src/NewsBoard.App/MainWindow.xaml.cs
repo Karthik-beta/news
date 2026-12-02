@@ -85,7 +85,7 @@ public sealed partial class MainWindow : Window
 
         if (options.ScreenshotPath is { } screenshot)
         {
-            _ = CaptureAsync(firstRefresh, screenshot, options.ScreenshotScreen);
+            _ = CaptureAsync(firstRefresh, screenshot, options);
             return;
         }
 #endif

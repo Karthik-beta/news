@@ -64,6 +64,7 @@ styles. Refer to its keys (`NewsPaperBrush`, `NewsLabelTextStyle`, `NewsBoardPan
 | `--self-test` | all | Renders every screen from built-in data (`BuiltInFixture`), then times a warm switch to each; opens **no** pipe. Prints `self-test switch-ms <screen> <ms>` per screen and `self-test first-frame-ms <n> screens ok`, and exits 0. Exit 1 on a start-up failure (with a crash report), 2 if a screen threw, looked empty (no page, almost no words, a list that drew no rows, a read with no built-in answer) or switched in over 200 ms; each reason goes to stderr |
 | `--pipe news-hotline-test-<id>` | `Fixture` only | Talks to the fake Bureau on that pipe, skips the server check and puts "Fixture data, not the Bureau:" before the title-bar status (design/board.md D9). Any other name is refused. Release has no such code: its pipe is the constant `news-hotline` |
 | `--theme light\|dark`, `--size <w>x<h>`, `--screen <slug>`, `--screenshot <png>` | `Fixture` only | The screenshot harness (`tools/screens.ps1`): fixed theme and window size; shows the screen (`desk` by default, slugs as in `newsboard://screen/` links), prints `switch-ms <slug> <ms>` (a warm switch to it) and `screen-check ok` or why it looks empty, writes the window as a PNG and exits 0 (3 on a failure) |
+| `--open-form`, `--switch-theme light\|dark` | `Fixture` only | With `--screenshot`: `--open-form` opens the chosen preset's form on Start a run (drilled in where the layout is stacked) and prints `form-in-view yes\|no`; `--switch-theme` (with `--screen settings`) picks that theme on the Theme bar once loaded and prints `theme-switch <theme> paper <before> <after>`, the window's paper as `#AARRGGBB` |
 
 Anything else on the command line is ignored. A second launch hands its activation to the first instance, which
 acts only on a `newsboard://run/<run>`, `newsboard://gate/<run>/<gate>` or `newsboard://screen/<name>` link
@@ -83,7 +84,8 @@ In `.github/workflows/ci.yml`, gated on the `board` area; the required check is 
   time and each screen's warm switch go to the job summary. The step also fails if the Release exe contains the fixture pipe prefix. It builds
   `news-fake-bureau` first: `FakeBureauTests` approve a gate against it end to end, and `tools/screens.ps1`
   screenshots every screen in `needs-you`, the Desk in every scenario and the empty or failed states of the screens
-  that have one, light and dark, at 1280x800 and 720x480 (artifact `board-screens`, with `perf.json`; fails when a
+  that have one, light and dark, at 1280x800 and 720x480, Start a run again with its form open, and Settings with a live
+  theme switch each way (artifact `board-screens`, with `perf.json`; fails when a
   warm screen switch passes 200 ms, twice the budget, or a screen looks empty in `needs-you`).
 
 - **Board MSIX probe (Windows):** packs the MSIX (`packaging/pack.ps1`), signs it as the release does with a

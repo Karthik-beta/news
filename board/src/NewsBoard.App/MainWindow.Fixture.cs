@@ -20,8 +20,9 @@ namespace NewsBoard.Desktop;
 /// </summary>
 public sealed partial class MainWindow
 {
-    private async Task CaptureAsync(Task firstRefresh, string path, ScreenInfo screen)
+    private async Task CaptureAsync(Task firstRefresh, string path, StartOptions options)
     {
+        var screen = options.ScreenshotScreen;
 #pragma warning disable CA1031 // The harness must exit with a code whatever went wrong.
         try
         {
@@ -50,11 +51,21 @@ public sealed partial class MainWindow
                 }
             }
 
+            // The live theme switch, by the Settings page's own Theme bar: the paper colour the window resolves before and after.
+            if (options.SwitchTheme is { } theme)
+            {
+                var settings = ContentFrame.Content as SettingsPage ?? throw new InvalidOperationException("--switch-theme needs --screen settings.");
+                var before = PaperColour();
+                settings.SelectTheme(theme);
+                await FramesAsync(6);
+                await Console.Out.WriteLineAsync($"theme-switch {theme} paper {before} {PaperColour()}");
+            }
+
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
-            // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback. (A cast from a resource
-            // lookup is fine here, in the JIT-only Fixture build; AOT code reads brushes from typed properties.)
-            Root.Background = (Brush)Application.Current.Resources["SolidBackgroundFillColorBaseBrush"];
+            // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback, which is the paper
+            // (read from the window, so it is the colour of the theme the window is in now).
+            Root.Background = Paper.Background;
             await NextFrameAsync();
             await NextFrameAsync();
 
@@ -71,6 +82,21 @@ public sealed partial class MainWindow
             }
 
             await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"window {Root.ActualWidth:F0}x{Root.ActualHeight:F0}"));
+
+            // Start a run: the chosen preset in view, and its form at the top (--open-form drills in where the layout is stacked).
+            // After the rows check above, which is of the list as the window first shows it.
+            if (ContentFrame.Content is StartRunPage start)
+            {
+                if (options.OpenForm)
+                {
+                    start.OpenForm();
+                }
+
+                await FramesAsync(3);
+                start.ScrollToChosen();
+                await FramesAsync(3);
+                await Console.Out.WriteLineAsync("form-in-view " + (start.FormInView(Root) ? "yes" : "no"));
+            }
 
             var bitmap = new RenderTargetBitmap();
             await bitmap.RenderAsync(Root);
@@ -100,6 +126,10 @@ public sealed partial class MainWindow
         }
 #pragma warning restore CA1031
     }
+
+    // The window's paper as "#AARRGGBB", from the brush its ThemeResource resolved to.
+    private string PaperColour() =>
+        Paper.Background is SolidColorBrush { Color: var c } ? string.Create(CultureInfo.InvariantCulture, $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}") : "none";
 
     // The screen's first list with items (in tree order: the main table, or Start a run's presets), and how many of
     // its rows are wholly inside both the list and the window. Null when the screen has no such list.
