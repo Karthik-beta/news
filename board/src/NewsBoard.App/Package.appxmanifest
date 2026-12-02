@@ -41,8 +41,8 @@
             <uap5:ExecutionAlias Alias="newsboard.exe" />
           </uap5:AppExecutionAlias>
         </uap5:Extension>
-        <!-- Start at sign-in ships off while both Boards coexist (sections 4 and 12); the switch-over release calls
-             RequestEnableAsync once. -->
+        <!-- Start at sign-in ships off (sections 4 and 12); Board calls RequestEnableAsync once, at its first
+             run (StartAtSignIn.cs), and never again, so Karthik's choice in Windows Settings stands. -->
         <desktop:Extension Category="windows.startupTask" Executable="NewsBoard.exe" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="BoardAtSignIn" Enabled="false" DisplayName="News Board" />
         </desktop:Extension>

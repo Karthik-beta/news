@@ -4,9 +4,9 @@
 
 How the News design system (Direction E) maps onto WinUI 3 and Fluent 2 for the new News Board. `tokens.json` wins for values and `principles.md` for rules; this document only decides what Fluent's defaults become in Board. Decisions keep the draft's ids (W1–W15) so they can be overruled by name; the conflicts settled while reconciling are listed under [Reconciliation](#reconciliation-1-dec-2026) with their ids (R1–R16).
 
-The egui Board's rules (`layout.md`, "Board (the desktop app)") stay in force for the egui app until it is removed; everything below is for the WinUI app only.
+Board is the WinUI app in `board/`. The egui Board and its rules (formerly `layout.md`, "Board (the desktop app)") were removed on 2 Dec 2026.
 
-Inherited unchanged from the egui Board: tokens only, generated from `tokens.json`; light and dark follow Windows with a manual override; rules and spacing instead of boxes; label buttons carry no colour; bold is Fira Sans 600; answers sit under the control that sent them; every target at least 24 epx high.
+Inherited unchanged from the egui Board (removed 2 Dec 2026): tokens only, generated from `tokens.json`; light and dark follow Windows with a manual override; rules and spacing instead of boxes; label buttons carry no colour; bold is Fira Sans 600; answers sit under the control that sent them; every target at least 24 epx high.
 
 **Items marked "to confirm in spike"** depend on WinUI behaviour that has not been tried on Windows App SDK 2.7 yet. The Phase 3 spike settles each one before the shell is built on it; if one fails, the fallback named next to it applies and the spike PR updates this file.
 
@@ -62,7 +62,7 @@ Why: ink tokens are checked for 4.5:1 on `paper` and `wash` only, and Mica's tin
 
 ## Type ramp (W5)
 
-Board ships five static faces (`cli/crates/news-board/assets/fonts/`, copied as content to `Assets/Fonts/`): Fira Sans 400, 500 and 600 (tabular figures frozen in), Literata 400 (opsz 16) and Literata 700 (opsz 18). Each face is its own `FontFamily` resource. **Code never sets `FontWeight`**: on a single-weight face Windows would synthesise a fake bold. `ContentControlThemeFontFamily` (the default for every Fluent control) is Fira Sans 400; Segoe UI Variable never appears.
+Board ships five static faces (`board/assets/fonts/`, copied as content to `Assets/Fonts/`): Fira Sans 400, 500 and 600 (tabular figures frozen in), Literata 400 (opsz 16) and Literata 700 (opsz 18). Each face is its own `FontFamily` resource. **Code never sets `FontWeight`**: on a single-weight face Windows would synthesise a fake bold. `ContentControlThemeFontFamily` (the default for every Fluent control) is Fira Sans 400; Segoe UI Variable never appears.
 
 | WinUI style key | Fluent default | Board face | Size token (epx) | Line (epx) | Use |
 |---|---|---|---|---|---|
@@ -374,7 +374,7 @@ Values are never copied by hand into XAML or C#. **Built 1 Dec 2026: `tokens.jso
 | `font.line-height.figure` | 1.15 | From `typography.md` |
 | `font.line-height.figure-s` | 1.0 | From `typography.md` |
 
-`tokens.css` gains them harmlessly; the egui `build.rs` ignores the `board` group. No new colour, font or motion token.
+`tokens.css` gains them harmlessly. No new colour, font or motion token.
 
 **Output.** `bun run tokens` (`design/tokens/build.mjs`) writes, besides `tokens.css`, **`NewsTokens.g.xaml`**, a WinUI `ResourceDictionary`, to the Board app's `Themes/` folder (one path constant in `build.mjs`; the folder the Board ADR names).
 
@@ -419,7 +419,7 @@ Conflicts between the rules draft, the prototype, the identity draft and the pan
 |---|---|---|---|
 | R1 | Backdrop: rules Mica (base); prototype Mica Alt | **Mica base**, chrome only | Mica Alt is for tabbed title bars; Board has none. The paper is the identity, not the wallpaper's tint |
 | R2 | Title bar: prototype adds an app glyph, hamburger, global Back and a theme icon button | **Wordmark, palette field, status words, caption buttons only** | An icon-only button breaks "every command has words"; Back belongs to drill-ins; theme is a setting; the taskbar already shows the icon |
-| R3 | Wordmark: rules crimson "News Board"; prototype ink, 13 epx; identity "Board" alone in the title bar | **Crimson "News Board", Literata 700, 18.5** | The wordmark is a fixed crimson job on the site and in egui Board; the full name is what Alt+Tab and the taskbar show |
+| R3 | Wordmark: rules crimson "News Board"; prototype ink, 13 epx; identity "Board" alone in the title bar | **Crimson "News Board", Literata 700, 18.5** | The wordmark is a fixed crimson job on the site and was in the egui Board; the full name is what Alt+Tab and the taskbar show |
 | R4 | Navigation: rules words only, 168, always open; prototype icons, 232, collapses to an icon rail below 1100, selected item filled and bold | **Words only, 168, always open, no fill; Top below 960; items in Fira Sans 500** | Icons as markers are on the "never" list; a fill is a box; 500 is the site's navigation weight |
 | R5 | Current-screen indicator: rules crimson; prototype ink | **Crimson** | Principle 2 item 5 and the egui Board; one meaning for "current screen" across the product |
 | R6 | Answers: prototype shows every answer in a floating, shadowed toast; rules keep the InfoBar for service state | **Answer under its control, else in the answer line; the banner only for service state, docked, wash with a 2 epx ink rule** | Layout B's rule; principle 1 (no shadows) |

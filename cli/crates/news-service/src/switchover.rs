@@ -1,32 +1,28 @@
-//! The egui Board's entry points during the WinUI Board's coexistence and at switch-over (ADR 0019 §12).
+//! The one-time cleanup of the egui Board's entry points (ADR 0019 §12). The egui Board is gone
+//! (removed on 2 Dec 2026, together with the switch-over), but a laptop that had it still carries what
+//! it wrote.
 //!
-//! Coexistence: the first time the pinned, packaged Board connects, the all-users "News Board" shortcut
-//! is renamed "News Board (old)", so Start never shows two identical entries.
+//! At its start the service removes, once, the HKCU `Run` value `NewsBoard` (only when it starts the
+//! installed `news.exe` with `board`), the all-users shortcut under either name ("News Board.lnk", or
+//! "News Board (old).lnk" if a coexistence build renamed it), and this user's `News Board.lnk` when it
+//! targets the installed `news.exe` with `board`, then records a marker in the admin-only install
+//! folder. The service does this, not Board: a packaged app's writes to HKCU and AppData are
+//! virtualised into its own store. A shortcut is touched only when it is a regular file (no symbolic
+//! link, junction or other reparse point).
 //!
-//! Switch-over: the service that carries [`SWITCHED_OVER`] removes, once, the HKCU `Run` value
-//! `NewsBoard` (only when it starts the installed `news.exe` with `board`), the all-users shortcut under
-//! either name, and this user's `News Board.lnk` when it targets the installed `news.exe` with `board`,
-//! then records a marker in the admin-only install folder. The service does this, not Board: a packaged
-//! app's writes to HKCU and AppData are virtualised into its own store. A shortcut is touched only when
-//! it is a regular file (no symbolic link, junction or other reparse point).
+//! Nothing writes these entries any more, so once the laptop has been cleaned this module can be
+//! deleted (with `news_win::remove_logon_entry` and `start_menu_programs`).
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 
-/// `true` from the switch-over PR on: the release built from it is the switch-over release, and the
-/// service it installs cleans up at its first start. Decision (1 Dec 2026, Karthik can overrule): a
-/// release gate, not a Standing key, so it needs no database, nothing that can write PostgreSQL can
-/// trigger it, and it runs only once Karthik has installed the switch-over `news.exe`.
-pub const SWITCHED_OVER: bool = false;
-
-/// Recorded in the install folder once the switch-over cleanup has run.
+/// Recorded in the install folder once the cleanup has run.
 pub const MARKER: &str = "board-switched-over";
 
-/// The old Board's shortcut (`news_win::SHORTCUT_NAME`, which exists on Windows only).
+/// The egui Board's all-users and per-user shortcut.
 pub const SHORTCUT_NAME: &str = "News Board.lnk";
 
-/// The all-users shortcut's name during coexistence.
+/// The all-users shortcut's name after a coexistence build renamed it.
 pub const OLD_SHORTCUT: &str = "News Board (old).lnk";
 
 /// No shortcut News wrote is anywhere near this size; anything larger is not read.
@@ -49,7 +45,7 @@ impl Machine for Win {
         news_win::logon_entry()
     }
     fn delete_run_value(&self) -> io::Result<()> {
-        news_win::set_logon_entry(None)
+        news_win::remove_logon_entry()
     }
     fn record(&self, path: &Path) -> io::Result<()> {
         news_win::write_admin_private(path, b"")
@@ -82,44 +78,22 @@ impl Places {
     }
 }
 
-/// At the service's start: the switch-over cleanup, when this release carries it. Returns what to log.
+/// At the service's start: the cleanup (a no-op off Windows, and once the marker is there). Returns
+/// what to log.
 pub fn at_start() -> Vec<String> {
-    if !SWITCHED_OVER || !cfg!(windows) {
+    if !cfg!(windows) {
         return Vec::new();
     }
     match Places::installed() {
         Ok(p) => switch_over(&p, &Win),
         Err(e) => vec![format!(
-            "board switch-over: cannot find the install or Start menu folders ({e}); it runs again at the next start"
+            "board cleanup: cannot find the install or Start menu folders ({e}); it runs again at the next start"
         )],
     }
 }
 
-/// When the packaged Board has connected: rename the all-users shortcut, once per service run.
-pub fn on_packaged_board() -> Option<String> {
-    static DONE: AtomicBool = AtomicBool::new(false);
-    if DONE.swap(true, Ordering::SeqCst) {
-        return None;
-    }
-    let [common, _] = news_win::start_menu_programs().ok()?;
-    rename_old(&common)
-}
-
-/// Coexistence: `News Board.lnk` becomes `News Board (old).lnk` in `common`, when it is a regular file.
-pub fn rename_old(common: &Path) -> Option<String> {
-    let from = common.join(SHORTCUT_NAME);
-    match regular(&from) {
-        Ok(false) => None,
-        Ok(true) => Some(match std::fs::rename(&from, common.join(OLD_SHORTCUT)) {
-            Ok(()) => "the old Board's Start menu shortcut is now \"News Board (old)\"".to_owned(),
-            Err(e) => format!("cannot rename {}: {e}", from.display()),
-        }),
-        Err(e) => Some(format!("left {}: {e}", from.display())),
-    }
-}
-
-/// Switch-over: remove the old Board's log-on entry and shortcuts, once (see the module docs). The
-/// marker is written only when nothing failed, so a failure is tried again at the next start.
+/// Remove the old Board's log-on entry and shortcuts, once (see the module docs). The marker is
+/// written only when nothing failed, so a failure is tried again at the next start.
 pub fn switch_over(p: &Places, m: &dyn Machine) -> Vec<String> {
     let marker = p.install_dir.join(MARKER);
     if std::fs::symlink_metadata(&marker).is_ok() {
@@ -533,24 +507,15 @@ mod tests {
             let target = dir.as_path().join("target.lnk");
             std::fs::write(&target, b"x").unwrap();
             std::os::unix::fs::symlink(&target, p.common_programs.join(OLD_SHORTCUT)).unwrap();
-            assert!(rename_old(&p.common_programs).unwrap().starts_with("left"));
         }
         let m = Fake::new(None);
         let said = switch_over(&p, &m);
         assert!(p.common_programs.join(SHORTCUT_NAME).is_dir(), "{said:?}");
         #[cfg(unix)]
-        assert!(dir.as_path().join("target.lnk").exists());
-    }
-
-    #[test]
-    fn coexistence_renames_the_all_users_shortcut() {
-        let dir = scratch("e");
-        let p = places(dir.as_path());
-        assert_eq!(rename_old(&p.common_programs), None);
-        std::fs::write(p.common_programs.join(SHORTCUT_NAME), b"x").unwrap();
-        assert!(rename_old(&p.common_programs).is_some());
-        assert!(p.common_programs.join(OLD_SHORTCUT).is_file());
-        assert!(!p.common_programs.join(SHORTCUT_NAME).exists());
+        {
+            assert!(dir.as_path().join("target.lnk").exists());
+            assert!(std::fs::symlink_metadata(p.common_programs.join(OLD_SHORTCUT)).is_ok());
+        }
     }
 
     /// The parser against a link Windows itself wrote (WScript.Shell, as `news service install` did).

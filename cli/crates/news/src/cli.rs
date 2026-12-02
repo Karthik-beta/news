@@ -104,8 +104,6 @@ pub enum Command {
     /// The Bureau service
     #[command(subcommand)]
     Service(ServiceCmd),
-    /// Board: the desktop app (opens a window; every control action goes through it)
-    Board(BoardArgs),
     /// Dispatch: the job queue
     #[command(subcommand)]
     Jobs(JobsCmd),
@@ -221,7 +219,7 @@ pub enum ServiceCmd {
         #[arg(long)]
         new_password: bool,
     },
-    /// Stop and remove the service and Board's log-on entry
+    /// Stop and remove the service
     Uninstall {
         /// Set by the elevated re-launch
         #[arg(long, hide = true)]
@@ -252,20 +250,6 @@ pub enum ServiceCmd {
     Stop,
     /// The SCM's view of the service, with the last error
     Status,
-}
-
-/// `news board` is handled before this parser runs (`main`): the window needs the main thread and no
-/// envelope. The command exists here so `news --help` lists it.
-#[derive(Args, Debug)]
-pub struct BoardArgs {
-    /// Start minimised (the log-on entry uses this)
-    #[arg(long)]
-    pub minimized: bool,
-    /// Open on an item, e.g. `gate:r_51d2.plan` or `run:r_51d2` (a toast's click)
-    #[arg(long, value_name = "KIND:ID")]
-    pub open: Option<String>,
-    /// `autostart on|off|status`: Board's log-on entry
-    pub action: Vec<String>,
 }
 
 #[derive(Subcommand, Debug)]

@@ -1,18 +1,18 @@
-"""Makes Board's TTFs from the site's self-hosted WOFF2 files (egui reads TTF/OTF, not WOFF2).
+"""Makes Board's TTFs from the site's self-hosted WOFF2 files (static TTFs, not WOFF2).
 
 Run from the repo root after `bun run --cwd site sync-fonts` (fills the git-ignored site/public/fonts/):
-    python -I cli/crates/news-board/assets/fonts/convert.py
+    python -I board/assets/fonts/convert.py
 Needs fontTools and brotli. Nothing is downloaded: the sources are site/public/fonts/.
 
-- Fira Sans 400, 500, 600 (Latin): tabular figures are frozen into the cmap, since egui cannot turn on
+- Fira Sans 400, 500, 600 (Latin): tabular figures are frozen into the cmap, since the interface cannot turn on
   OpenType features (design/typography.md asks for tabular numerals in tables and aligned figures).
 - Literata (Latin, variable opsz/wght): two static instances, 400 at opsz 16 (reading text) and 700 at
   opsz 18 (headings and the wordmark at Board's heading size). Two static files are smaller than the
-  variable one and need no per-face axis settings in egui.
+  variable one and need no per-face axis settings in XAML.
 - Names: set_names() gives every file the shared family ("Fira Sans", "Literata") with its own style, weight and
   bold flags. WinUI (DirectWrite) reads the family from the name table; before this the Fira 500/600 files were
-  separate families ("Fira Sans Medium") and Literata Bold called itself "Regular". egui reads no names, so the
-  egui Board is unaffected. To fix the committed TTFs without the WOFF2 sources, run with --names-only.
+  separate families ("Fira Sans Medium") and Literata Bold called itself "Regular". To fix the committed TTFs
+  without the WOFF2 sources, run with --names-only.
 """
 
 import sys

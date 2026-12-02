@@ -392,9 +392,9 @@ fn non_utf8_argument_is_rejected_without_a_panic() {
         use std::os::windows::ffi::OsStringExt;
         std::ffi::OsString::from_wide(&[0xD800])
     };
-    // In the subcommand's place, and after `board` (which `main` handles before clap).
-    let board = std::ffi::OsString::from("board");
-    for args in [vec![&bad], vec![&board, &bad]] {
+    // In the subcommand's place, and after a real subcommand.
+    let service = std::ffi::OsString::from("service");
+    for args in [vec![&bad], vec![&service, &bad]] {
         let assert = news().args(&args).assert().code(2);
         let stderr = String::from_utf8_lossy(&assert.get_output().stderr).into_owned();
         assert!(

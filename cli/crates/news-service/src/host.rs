@@ -114,7 +114,7 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     for (level, note) in &vault_notes {
         say(level, note);
     }
-    // ADR 0019 §12: the old Board's entry points go once the switch-over release runs.
+    // ADR 0019 §12: a laptop that had the egui Board is left clean, once.
     for note in crate::switchover::at_start() {
         say("info", &note);
     }
@@ -401,16 +401,15 @@ pub mod hotline {
     pub fn listen(pipe: &str, svc: Arc<Bureau>, marker: Arc<news_win::Job>) -> std::io::Result<()> {
         let sid = news_win::current_user_sid()?;
         let sddl = news_win::sddl_for(&sid);
-        // Board is the installed, admin-only binary (ADR 0007 decision 12) or the pinned package
-        // under WindowsApps (ADR 0019), never a build under the user's own folders, even when this
-        // service was started from one. Both paths come from the known-folder API.
+        // Board is the pinned package under WindowsApps (ADR 0019), never anything under the user's own
+        // folders, even when this service was started from one. Both paths come from the known-folder API.
         let install = news_win::install_paths()?;
         let program_files = install
             .dir
             .parent()
             .ok_or_else(|| std::io::Error::other("the install folder has no parent"))?
             .to_path_buf();
-        let classifier = Arc::new(Classifier::new(Win, program_files, install.exe.clone()));
+        let classifier = Arc::new(Classifier::new(Win, program_files));
         let dir = Arc::new(install.dir);
         let first = news_win::create_pipe(pipe, &sddl, true)?;
         let pipe = pipe.to_owned();
@@ -436,14 +435,7 @@ pub mod hotline {
                         let svc: Arc<dyn Service> = svc;
                         // WinVerifyTrust reads the file: off the async threads.
                         let classified = tokio::task::spawn_blocking(move || {
-                            let p = peer(&facts, &sid, &dir, &classifier);
-                            // The new Board is installed and pinned: the old shortcut becomes "(old)".
-                            if matches!(p.client, news_hotline::Client::PackagedBoard { .. })
-                                && let Some(note) = crate::switchover::on_packaged_board()
-                            {
-                                tracing::info!("{note}");
-                            }
-                            p
+                            peer(&facts, &sid, &dir, &classifier)
                         })
                         .await;
                         let Ok(peer) = classified else {

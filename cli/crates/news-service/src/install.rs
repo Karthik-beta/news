@@ -7,8 +7,8 @@
 //! administrators can write, grants his account the "Log on as a service" right, registers that path
 //! under his own account with a delayed automatic start, restart on failure and only the privileges
 //! the service needs, lets his account start and stop it (so Board's "Start service" needs no
-//! elevation). It adds no log-on entry or Start menu shortcut for the old Board any more: the WinUI
-//! Board brings its own, and the service removes the old ones at switch-over (ADR 0019 §12).
+//! elevation). It adds no log-on entry or Start menu shortcut: the WinUI Board brings its own, and the
+//! service removes the egui Board's old ones once at start (ADR 0019 §12).
 //! `--dry-run` prints the plan and changes nothing. Running `install` again updates the registration and the installed binary, which
 //! keeps the stored password when the service already logs on as his account; after changing his
 //! Windows password he runs `install --new-password`.
@@ -585,13 +585,6 @@ pub fn uninstall(elevated: bool) -> Result<Value, NewsError> {
     }
     let r = news_win::scm::uninstall(SERVICE_NAME)
         .map_err(|e| io("cannot remove the service", e))
-        .and_then(|()| {
-            news_win::set_logon_entry(None).map_err(|e| io("cannot remove Board's log-on entry", e))
-        })
-        .and_then(|()| {
-            news_win::set_start_menu_shortcut(None)
-                .map_err(|e| io("cannot remove Board's Start menu shortcut", e))
-        })
         .map(|()| {
             // Best effort: a binary still running (this one, say) stays until it exits.
             let dir = install_paths().dir;
@@ -741,7 +734,7 @@ mod tests {
         let text = v.to_string().to_lowercase();
         assert!(text.contains("log on as a service"));
         assert!(!text.contains("\"password\""));
-        // The old Board's entries are no longer created (ADR 0019 §12).
+        // No log-on entry or Start shortcut is created (ADR 0019 §12).
         assert!(!text.contains("log-on entry") && !text.contains("start menu"));
     }
 

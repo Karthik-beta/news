@@ -136,10 +136,14 @@ if ($Board) {
     Import-Module Appx -UseWindowsPowerShell -WarningAction SilentlyContinue
     # Install the exact copy verified above first; -AppInstallerFile would download it again. Then register the channel for updates.
     Add-AppxPackage -Path $msix
-    Add-AppxPackage -AppInstallerFile $appinstaller
+    # Registering the channel makes Windows fetch the package again from GitHub; on a slow link it times out
+    # (0x80072EE2). The verified copy is already installed, so that only costs automatic updates.
+    $channel = $true
+    try { Add-AppxPackage -AppInstallerFile $appinstaller -ErrorAction Stop }
+    catch { $channel = $false; Write-Warning "Automatic Board updates are not set up ($($_.Exception.Message.Split([char]10)[0].Trim())). Board works; update it with this script, or run it again later." }
     $installed = Get-AppxPackage -Name News.Board | Where-Object PackageFamilyName -EQ $boardFamily
     if (-not $installed) { throw 'Add-AppxPackage finished, but News Board is not installed.' }
-    Write-Host "News Board $($installed.Version) is installed; Windows keeps it updated. Open it from Start. Once it has connected, the old Board's Start entry is renamed ""News Board (old)""."
+    Write-Host "News Board $($installed.Version) is installed$(if ($channel) { '; Windows keeps it updated' }). Open it from Start. The Bureau service removes the old egui Board's log-on entry and Start shortcuts once, at its next start."
     return
 }
 

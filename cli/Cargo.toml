@@ -36,7 +36,6 @@ news-service = { path = "crates/news-service" }
 news-win = { path = "crates/news-win" }
 news-ledger = { path = "crates/news-ledger" }
 news-connectors = { path = "crates/news-connectors" }
-news-board = { path = "crates/news-board" }
 
 # Third party. TLS only in the Runner (news-wire, rustls): PostgreSQL, ClickHouse and the OTel collector are
 # all on loopback.
@@ -66,11 +65,6 @@ tracing = "0.1"
 tracing-opentelemetry = { version = "0.34", default-features = false }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "registry"] }
 uuid = { version = "1", features = ["v4", "serde"] }
-# Board (egui). `egui` alone is pure Rust and builds everywhere; `eframe` (the window) and the toast
-# crate are Windows-only target dependencies of news-board, so Linux CI never builds them.
-egui = { version = "=0.37.0", default-features = false, features = ["default_fonts"] }
-eframe = { version = "=0.37.0", default-features = false, features = ["glow", "default_fonts", "accesskit"] }
-tauri-winrt-notification = "=0.8.1"
 windows-service = "=0.8.1"
 unicode-normalization = "0.1"
 # Taster's embedder (ADR 0011), behind news-taster's `embed` feature. ort downloads its ONNX Runtime binary at
@@ -96,9 +90,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Cryptography",
     "Win32_Security_Authentication_Identity",
     "Wdk_System_Threading",
-    "Win32_System_DataExchange",
-    "Win32_System_Memory",
-    "Win32_System_Ole",
     "Win32_Security_Cryptography",
     "Win32_Security_Cryptography_Catalog",
     "Win32_Security_Cryptography_Sip",

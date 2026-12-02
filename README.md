@@ -41,7 +41,7 @@ This is safe to re-run. It:
 
 | Command | Does |
 |---|---|
-| `news board` · `news service install` | Board, the desktop app, and the Bureau service's one-time install (you run it in your own terminal; `--dry-run` first). See `cli/crates/news-board/README.md` and `cli/crates/news-service/README.md` |
+| `news service install` | The Bureau service's one-time install (you run it in your own terminal; `--dry-run` first). See `cli/crates/news-service/README.md`. Board, the desktop app, is the WinUI app in `board/` (`board/README.md`) |
 | `bun run doctor` | Checks tools, `.env`, containers and services (`-- --e2e` adds the telemetry round trip) |
 | `bun run dev` | Site at http://127.0.0.1:4321 |
 | `bun run typecheck` · `bun run test` · `bun run lint` | Checks across all workspaces (`bun run test` is the unit level) |
