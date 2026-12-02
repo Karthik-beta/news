@@ -67,6 +67,15 @@ pub async fn standing(cmd: StandingCmd) -> NewsResult<Reply> {
 /// Why Redirection Guard is off, when it is: set once by `news service run`, before anything else.
 static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
 
+/// Pin the telemetry settings recorded in `database.env`'s text (see `news_store::TELEMETRY_VARS`).
+fn pin_telemetry(text: &str) {
+    news_telemetry::pin_settings(
+        news_store::TELEMETRY_VARS
+            .iter()
+            .filter_map(|k| Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))),
+    );
+}
+
 /// Where PostgreSQL is, and warnings for the service log. Once `news service install` has recorded
 /// the settings (`news_win::DB_FILE` in the admin-only install folder) only those are used: the
 /// environment and the repository's `.env` can be written at the user's unelevated level, so they
@@ -77,15 +86,6 @@ static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new
 /// values). The recorded settings also pin the write API's origin (`news_press::api::pin_origin`).
 /// Nothing else is read from the files and nothing is put in the process environment, so tool
 /// children still never see it.
-/// Pin the telemetry settings recorded in `database.env`'s text (see `news_store::TELEMETRY_VARS`).
-fn pin_telemetry(text: &str) {
-    news_telemetry::pin_settings(
-        news_store::TELEMETRY_VARS
-            .iter()
-            .filter_map(|k| Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))),
-    );
-}
-
 fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
     use news_store::{DbConfig, SCHEMA_VAR, URL_VAR, dotenv_value};
     let installed = news_win::install_paths()

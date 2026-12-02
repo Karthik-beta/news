@@ -2,7 +2,8 @@
 // Every cloud piece of the live site as containers on 127.0.0.1, so a whole Edition can be run and read locally.
 //   up     builds the image if needed, starts everything, checks it end to end, prints the two URLs and the write key
 //   down   stops the containers; published pages and data stay in their volumes
-//   reset  stops them and deletes the volumes (all local pages, search rows and reports); the write key is kept
+//   reset  stops them, deletes the volumes (all local pages, search rows and reports) and drops the news_local database;
+//          the write key is kept
 // Runs under `bun --no-env-file`: nothing from .env reaches Docker Compose.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import { join } from "node:path";
 import { makeBundle, makeMeta } from "../workers/shared/src/testing/fixtures";
 import { newSecret } from "./env-file";
 import { root, run } from "./lib";
+import { dropLocalDatabase, ensureLocalDatabase, LOCAL_DB, localDb, masked, migrateLocalDatabase } from "./local-db";
 
 const EDGE = Number(process.env.NEWS_LOCAL_EDGE_PORT || 8787);
 const API = Number(process.env.NEWS_LOCAL_API_PORT || 8788);
@@ -81,6 +83,20 @@ async function up(): Promise<number> {
     console.error(`✗ ${problem}`);
     return 1;
   }
+  // The local runs' own database, so nothing local is ever recorded in the live one (docs/local-deployment.md).
+  let db: ReturnType<typeof localDb>;
+  try {
+    db = localDb();
+  } catch (e) {
+    console.error(`✗ ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+  const dbProblem = ensureLocalDatabase(db) ?? migrateLocalDatabase(db);
+  if (dbProblem) {
+    console.error(`✗ ${dbProblem}`);
+    return 1;
+  }
+  console.log(`✓ database ${LOCAL_DB} ready and migrated`);
   const status = compose(["up", "-d", "--build", "--wait"]);
   if (status !== 0) {
     console.error(
@@ -98,6 +114,8 @@ async function up(): Promise<number> {
 
   Site (open in a browser)   ${SITE_URL}
   Write API origin           ${API_ORIGIN}      put NEWS_API_ORIGIN=${API_ORIGIN} in .env
+  Database (local runs)      ${masked(db.url)}
+                             put DATABASE_URL=<that URL, with the real password> in .env: local runs are recorded there, never in the live database
   Write key (local test)     ${writeKey()}
                              enter it in Board > Settings > Write API key (steps: docs/local-deployment.md)
 
@@ -109,8 +127,17 @@ const command = process.argv[2];
 if (import.meta.main) {
   if (command === "up") process.exit(await up());
   else if (command === "down") process.exit(compose(["down", "--remove-orphans"]));
-  else if (command === "reset") process.exit(compose(["down", "--volumes", "--remove-orphans"]));
-  else {
+  else if (command === "reset") {
+    const status = compose(["down", "--volumes", "--remove-orphans"]);
+    let dropped: string | undefined;
+    try {
+      dropped = dropLocalDatabase(localDb());
+    } catch (e) {
+      dropped = e instanceof Error ? e.message : String(e);
+    }
+    if (dropped) console.error(`✗ ${dropped}`);
+    process.exit(status || (dropped ? 1 : 0));
+  } else {
     console.error("usage: bun scripts/local.ts up | down | reset");
     process.exit(2);
   }

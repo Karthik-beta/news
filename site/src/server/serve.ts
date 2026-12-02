@@ -97,7 +97,7 @@ export async function serve(request: Request, m: PageMatch, deps: ServeDeps): Pr
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
   }
-  deps.note?.("miss");
+  if (deps.cache) deps.note?.("miss");
   const name = policyOf(m, res.status);
   if (!name) return withPolicy(res, "no-store");
   const policy = POLICY[name];

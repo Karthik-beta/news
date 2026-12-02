@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { AwsClient } from "aws4fetch";
 
-const endpoint = `http://${process.env.NEWS_DYNAMODB_UPSTREAM ?? "dynamodb:8000"}`;
+const endpoint = `http://${process.env.NEWS_DYNAMODB_UPSTREAM ?? "news-local-dynamodb:8000"}`;
 const table = process.env.NEWS_DYNAMODB_TABLE ?? "news-local";
 const aws = new AwsClient({
   accessKeyId: process.env.NEWS_DYNAMODB_ACCESS_KEY_ID ?? "AKIDLOCAL",

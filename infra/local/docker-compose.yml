@@ -24,8 +24,8 @@ x-worker: &worker
   mem_limit: 768m
   cpus: 1
 
-x-env: &env # DynamoDB Local answers on dynamodb:8000; each container forwards its own 127.0.0.1:8000 to it (entrypoint.mjs).
-  NEWS_DYNAMODB_UPSTREAM: dynamodb:8000
+x-env: &env # DynamoDB Local answers on news-local-dynamodb:8000; each container forwards its own 127.0.0.1:8000 to it (entrypoint.mjs).
+  NEWS_DYNAMODB_UPSTREAM: news-local-dynamodb:8000
   NEWS_DYNAMODB_ENDPOINT: http://127.0.0.1:8000
   NEWS_DYNAMODB_REGION: us-east-1
   NEWS_DYNAMODB_TABLE: news-local
@@ -219,9 +219,9 @@ services:
     container_name: news-local-edge
     environment:
       <<: *env
-      NEWS_UPSTREAM_SITE: http://site:8789
-      NEWS_UPSTREAM_MCP: http://mcp:8790
-      NEWS_UPSTREAM_SEARCH: http://search:8791
+      NEWS_UPSTREAM_SITE: http://news-local-site:8789
+      NEWS_UPSTREAM_MCP: http://news-local-mcp:8790
+      NEWS_UPSTREAM_SEARCH: http://news-local-search:8791
     command:
       [
         "wrangler",
@@ -264,7 +264,9 @@ volumes:
     name: news-local-state
 
 networks:
-  # The main stack's network, where the OTel collector (news-otel) lives; `bun run infra:up` first.
+  # The main stack's network, where the OTel collector (news-otel) lives; `bun run infra:up` first. It also holds the main
+  # stack's own `dynamodb` and `postgres`, so always address this project's containers by their unique names
+  # (news-local-dynamodb, news-local-site, ...), never by `dynamodb` or `site`.
   news:
     name: news_default
     external: true

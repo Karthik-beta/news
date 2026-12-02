@@ -26,20 +26,22 @@ bun run infra:up
 bun run clickhouse:setup
 ```
 
-3. Start the mock. The first run builds the image (several minutes). It publishes a test page through the api, reads it from the site, withdraws it, then prints the site URL, the api origin and the write key:
+3. Start the mock. The first run builds the image (several minutes). It creates the `news_local` database in the existing `news-postgres` container and migrates it (`news db migrate`, the same path as `bun run setup`; needs the CLI built), starts the containers, publishes a test page through the api, reads it from the site, withdraws it, then prints the site URL, the api origin, the local database URL (password hidden) and the write key:
 
 ```powershell
 bun run local:up
 ```
 
-4. Add two lines to `.env` in the repository (the key itself never goes in `.env`):
+4. Edit `.env` in the repository. Keep the old `DATABASE_URL` line as a comment so you can restore it, point `DATABASE_URL` at the same URL with the database name `news_local` (what step 3 printed, with your real password), and add the two lines below (the write key itself never goes in `.env`):
 
 ```
+# DATABASE_URL=<the live line, kept here>
+DATABASE_URL=postgres://news:<password>@127.0.0.1:5433/news_local
 NEWS_API_ORIGIN=http://127.0.0.1:8788
 NEWS_DEPLOYMENT=local
 ```
 
-5. In an **administrator** terminal, record them in the service (`news service install` copies the write API's origin and the telemetry settings into the admin-only `database.env`; the service ignores `.env` and its own environment for them):
+5. In an **administrator** terminal, record them in the service (`news service install` copies the database URL, the write API's origin and the telemetry settings into the admin-only `database.env`; the service ignores `.env` and its own environment for them):
 
 ```powershell
 & "$env:ProgramFiles\News\news.exe" service install
@@ -66,10 +68,10 @@ bun run local:events --since 2h
 ## Stop, wipe, go back to live
 
 - Stop the containers and keep the pages: `bun run local:down`. Delete every local page, search row and report: `bun run local:reset`.
-- To go live: remove `NEWS_API_ORIGIN` and `NEWS_DEPLOYMENT` from `.env` (or set them to the live origin and `live`), run `news service install` in an administrator terminal (step 5), restart the service (step 6), replace the **Write API key** in Board with the real one, and run `bun run local:down`. Local and live events never mix: every row and span carries `deployment`, `local` here and `live` otherwise.
+- To go live: restore the live `DATABASE_URL` line in `.env`, remove `NEWS_API_ORIGIN` and `NEWS_DEPLOYMENT` (or set them to the live origin and `live`), run `news service install` in an administrator terminal (step 5), restart the service (step 6), replace the **Write API key** in Board with the real one, and run `bun run local:down`. Local and live events never mix: every row and span carries `deployment`, `local` here and `live` otherwise.
 
 ## What the mock is not
 
-- Pages a local run publishes are recorded as published in this laptop's PostgreSQL, like any run. Going live later publishes new runs; it does not resend them.
+- **Decision (2 Dec, overrule it if you disagree):** local runs have their own PostgreSQL database, `news_local`, so pages a local run publishes are never recorded as published in the live `news` database, and going live later is not affected by them. I chose a separate database over a separate schema (`NEWS_DB_SCHEMA`) because it leaves the live database untouched, including its extensions and any table the service creates; both are recorded by `news service install`. `bun run local:up` creates and migrates it (never writing a row into the live one); `bun run local:reset` drops it. The cost: Board shows the local database's runs and settings (sources, Standing values, enabled sources) while it is installed, which start empty (`local:up` runs `news sources sync` on it, as `bun run setup` does for the live one), so enable the sources you want in Board before the first Edition.
 - The site's prerendered pages (about, methodology) name the live origin in their canonical links.
 - DynamoDB TTL (expiry of idempotency records) is not switched on locally.
