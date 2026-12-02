@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Stages the latest news.exe built by CI on main for the Bureau service, without compiling anything on this laptop.
-  Then press Update in Board (Settings, Service) to swap it in and restart.
+  Then press Update the service in Board (Settings, Updates) to swap it in and restart. Board can also do all of this
+  itself from bureau-channel (Settings, Updates); this script stays for a first install of Board and for when Board cannot.
 
 .DESCRIPTION
   1. Finds the latest successful "Release exe" run for main (.github/workflows/release-exe.yml).
@@ -180,6 +181,6 @@ if ($LASTEXITCODE -ne 0) { throw "Staging failed (exit $LASTEXITCODE): $out" }
 # the staged file in the admin-only folder.
 $staged = (($out | Select-Object -Last 1) | ConvertFrom-Json).data.sha256
 if ($staged -ne $got) {
-    throw "Refusing: the staged copy ($staged) is not the verified build ($got). Do NOT press Update in Board; run this script again."
+    throw "Refusing: the staged copy ($staged) is not the verified build ($got). Do NOT press Update the service in Board; run this script again."
 }
-Write-Host "Verified build staged. In Board, open Settings and press Update under Service; it swaps the build in and restarts the service. Then restart Board."
+Write-Host "Verified build staged. In Board, open Settings, Updates and press Update the service; it swaps the build in and restarts the service. Then restart Board."

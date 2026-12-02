@@ -71,6 +71,9 @@ public static class NewsFormat
     public static string DateLine(DateTimeOffset now, TimeZoneInfo zone) =>
         FullDate(now, zone) + ", " + TimeZoneInfo.ConvertTime(now, zone).ToString("HH:mm", Culture) + " " + ZoneLabel(zone);
 
+    /// <summary>A download's size in decimal megabytes, one place: <c>31.4 MB</c>.</summary>
+    public static string Megabytes(long bytes) => Number(bytes / 1_000_000m, 1) + " MB";
+
     /// <summary>Waits and durations: <c>42 s</c>, <c>12 min</c>, <c>2 h 5 min</c>, <c>3 days</c>.</summary>
     public static string Duration(TimeSpan span)
     {

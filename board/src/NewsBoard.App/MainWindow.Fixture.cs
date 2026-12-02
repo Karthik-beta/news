@@ -61,6 +61,13 @@ public sealed partial class MainWindow
                 await Console.Out.WriteLineAsync($"theme-switch {theme} paper {before} {PaperColour()}");
             }
 
+            // --updates: Settings opens on its Updates section, which shows that canned state.
+            if (options.Updates is not null && ContentFrame.Content is SettingsPage updatesPage)
+            {
+                updatesPage.ShowSection("updates");
+                await FramesAsync(3);
+            }
+
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
             // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback, which is the paper

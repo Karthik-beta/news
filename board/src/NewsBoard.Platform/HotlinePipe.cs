@@ -104,7 +104,7 @@ public static class HotlinePipe
         return new string(buffer, 0, (int)size);
     }
 
-    private static string ProgramFiles()
+    internal static string ProgramFiles()
     {
         // From the known-folder API, never the environment, which any process running as Karthik can change.
         var result = NativeMethods.SHGetKnownFolderPath(NativeMethods.FolderProgramFiles, 0, 0, out var path);

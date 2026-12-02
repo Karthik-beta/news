@@ -45,6 +45,9 @@ public sealed class StartOptions
     /// <summary>Fixture only: <c>light</c> or <c>dark</c>, chosen on the Settings page once it has loaded (the live switch); null for none.</summary>
     public string? SwitchTheme { get; private init; }
 
+    /// <summary>Fixture only: the canned update state Settings, Updates shows (<c>current</c>, <c>available</c> or <c>failed</c>), opening that section; null for none.</summary>
+    public string? Updates { get; private init; }
+
     /// <summary>Fixture only: after the PNG, show the window as the screen draws it (caption buttons and backdrop, which
     /// the PNG cannot hold), print its rectangle and wait for the harness to copy the screen.</summary>
     public bool WindowShot { get; private init; }
@@ -89,6 +92,12 @@ public sealed class StartOptions
             throw new ArgumentException("--switch-theme takes light or dark.", nameof(args));
         }
 
+        var updates = Value(args, "--updates");
+        if (updates is not (null or "current" or "available" or "failed"))
+        {
+            throw new ArgumentException("--updates takes current, available or failed.", nameof(args));
+        }
+
         var screen = Screens.Of(Screen.Desk);
         if (Value(args, "--screen") is { } slug)
         {
@@ -108,6 +117,7 @@ public sealed class StartOptions
             ScreenshotPath = Value(args, "--screenshot"),
             OpenForm = args.Contains("--open-form", StringComparer.Ordinal),
             SwitchTheme = switchTheme,
+            Updates = updates,
             WindowShot = args.Contains("--window-shot", StringComparer.Ordinal),
         };
 #else

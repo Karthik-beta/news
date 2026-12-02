@@ -10,7 +10,7 @@ CommunityToolkit.Mvvm. Decisions: [ADR 0019](../docs/adr/0019-board-reimagined.m
 |---|---|---|
 | `NewsBoard.slnx` | The solution CI builds | Windows |
 | `Board.Linux.slnf` | The projects that build and test on Linux | Linux |
-| `src/NewsBoard.App/` | The app: `Program` (start-up guard, single instance), `App` (composition root), `MainWindow` (title bar, pane, banner), `Views/`, `Themes/` | Windows |
+| `src/NewsBoard.App/` | The app: `Program` (start-up guard, single instance), `App` (composition root), `MainWindow` (title bar, pane, banner), `WindowsUpdateHost` (Settings, Updates on Windows), `Views/`, `Themes/` | Windows |
 | `src/NewsBoard.Core/` | No WinUI, no Win32: view models (`Shell/`), `NewsFormat`, `GateHash` and `CanonicalJson`, `Redact`, the Hotline frame codec and client (`Hotline/`) | Linux, Windows |
 | `src/NewsBoard.Platform/` | The only Win32 code: the verified Hotline pipe (ADR 6.3) and the package check | Windows |
 | `tests/NewsBoard.Core.Tests/` | xUnit v3: approval-hash goldens, frame bytes, formatting, links, the high-tier guard, redaction, the shell view model | Linux, Windows |
@@ -65,6 +65,7 @@ styles. Refer to its keys (`NewsPaperBrush`, `NewsLabelTextStyle`, `NewsBoardPan
 | `--pipe news-hotline-test-<id>` | `Fixture` only | Talks to the fake Bureau on that pipe, skips the server check and puts "Fixture data, not the Bureau:" before the title-bar status (design/board.md D9). Any other name is refused. Release has no such code: its pipe is the constant `news-hotline` |
 | `--theme light\|dark`, `--size <w>x<h>`, `--screen <slug>`, `--screenshot <png>` | `Fixture` only | The screenshot harness (`tools/screens.ps1`): fixed theme and window size; shows the screen (`desk` by default, slugs as in `newsboard://screen/` links), prints `switch-ms <slug> <ms>` (a warm switch to it) and `screen-check ok` or why it looks empty, writes the window as a PNG and exits 0 (3 on a failure) |
 | `--open-form`, `--switch-theme light\|dark` | `Fixture` only | With `--screenshot`: `--open-form` opens the chosen preset's form on Start a run (drilled in where the layout is stacked) and prints `form-in-view yes\|no`; `--switch-theme` (with `--screen settings`) picks that theme on the Theme bar once loaded and prints `theme-switch <theme> paper <before> <after>`, the window's paper as `#AARRGGBB` |
+| `--updates current\|available\|failed` | `Fixture` only | Settings, Updates (and the Desk's update line) from canned data that never reaches GitHub; with `--screen settings` the page opens on its Updates section |
 
 Anything else on the command line is ignored. A second launch hands its activation to the first instance, which
 acts only on a `newsboard://run/<run>`, `newsboard://gate/<run>/<gate>` or `newsboard://screen/<name>` link
@@ -103,3 +104,25 @@ is published. The StartupTask `BoardAtSignIn` ships `Enabled="false"`; Board ask
 
 To update a package, change `Directory.Packages.props`; the lock files must be regenerated in CI (there is no SDK
 on the laptop).
+
+## Updates (Settings, Updates)
+
+Board updates itself and the Bureau service from the public releases (ADR 0019 §10.3), with the checks
+`scripts/update-bureau.ps1` makes. Core logic is in `src/NewsBoard.Core/Updates/` (`UpdateChannel`: manifests and
+decisions; `UpdatesViewModel`: the flows); the Windows side is `src/NewsBoard.App/WindowsUpdateHost.cs` (downloads,
+`gh`, the elevated stage, `PackageManager`) and `src/NewsBoard.Platform/PackageUpdate.cs` (`WinVerifyTrust`,
+`RegisterApplicationRestart`).
+
+- **Needs:** the GitHub CLI on PATH, signed in (`winget install GitHub.cli`, then `gh auth login`), started before
+  Board so Board's PATH has it. Without it the update buttons refuse and say so.
+- **Update the service:** downloads bureau-channel's `news.exe` to `LocalState\updates\`, checks its SHA-256 against
+  `bureau.json` and its attestation (`release-exe.yml`, main, the manifest's commit), stages it through
+  `%ProgramFiles%\News\news.exe service stage` (one UAC prompt), checks the staged hash, sends `service.update`, and
+  waits for the service to come back with the new commit (it says "Service restarting" meanwhile).
+- **Update Board:** downloads the newest `board-v*` package, checks its SHA-256, attestation (`board-release.yml`) and
+  signer against `%ProgramFiles%\News\board-trust.json`, then installs it over itself; Windows closes Board and opens it
+  again.
+- **First install** of Board, or when Board cannot update: `pwsh scripts/update-bureau.ps1 -Board` (Board) and
+  `pwsh scripts/update-bureau.ps1` (the service).
+- **Screenshots:** the Fixture build's `--updates available|current|failed` shows Settings, Updates (or the Desk's
+  line) from canned data (`CannedUpdateHost`), which never reaches GitHub; `--self-test` uses `current`.

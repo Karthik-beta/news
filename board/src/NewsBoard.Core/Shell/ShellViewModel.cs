@@ -2,6 +2,7 @@ using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NewsBoard.Core.Desk;
 using NewsBoard.Core.Hotline;
+using NewsBoard.Core.Updates;
 
 namespace NewsBoard.Core.Shell;
 
@@ -11,12 +12,21 @@ namespace NewsBoard.Core.Shell;
 /// </summary>
 public sealed partial class ShellViewModel : ObservableObject, IDisposable
 {
-    private readonly IHotline _hotline;
+    // How long after service.update a dropped pipe means "restarting", not "not reachable".
+    private static readonly TimeSpan RestartGrace = TimeSpan.FromMinutes(10);
 
-    /// <summary>A shell that reads the service through <paramref name="hotline"/>.</summary>
-    public ShellViewModel(IHotline hotline, TimeProvider time)
+    private readonly IHotline _hotline;
+    private readonly TimeProvider _time;
+    private DateTimeOffset _restartingUntil;
+
+    /// <summary>
+    /// A shell that reads the service through <paramref name="hotline"/> and checks for updates through
+    /// <paramref name="updates"/> (canned and up to date when none is given: tests and the self-test).
+    /// </summary>
+    public ShellViewModel(IHotline hotline, TimeProvider time, IUpdateHost? updates = null)
     {
         _hotline = hotline;
+        _time = time;
         Guard = new HTierGuard(time);
         Features = new ServiceFeatures();
         Desk = new DeskViewModel(hotline, Guard);
@@ -28,6 +38,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Settings = new SettingsViewModel(hotline, time, Guard, () => Zone);
         HomeVersions = new HomeVersionsViewModel(hotline, Guard, time, () => Zone, Features);
         Docker = new DockerViewModel(hotline, time, Guard, () => Zone);
+        Updates = new UpdatesViewModel(hotline, updates ?? new CannedUpdateHost("current"), Guard, time, () => Zone)
+        {
+            ServiceRestarting = () => _restartingUntil = _time.GetUtcNow() + RestartGrace,
+        };
+        Updates.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UpdatesViewModel.DeskLine))
+            {
+                Desk.UpdateLine = Updates.DeskLine;
+            }
+        };
         StatusWords = "Connecting";
         BannerTitle = "Connecting to the Bureau service";
         BannerMessage = "";
@@ -64,6 +85,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>The Docker screen's view model.</summary>
     public DockerViewModel Docker { get; }
+
+    /// <summary>Settings, Updates: Board's and the service's versions and their updates.</summary>
+    public UpdatesViewModel Updates { get; }
 
     /// <summary>The commands the service answers, for per-feature gating.</summary>
     public ServiceFeatures Features { get; }
@@ -132,6 +156,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or JsonException or UnauthorizedAccessException)
         {
+            // After Update the service, the service exits and Windows starts the new build within a minute: wait.
+            if (_time.GetUtcNow() < _restartingUntil)
+            {
+                Show("Service restarting", "The service is restarting with its update", "Board reconnects on its own when it is back, usually within a minute.");
+                return;
+            }
+
             Show("Service not reachable", "Board cannot reach the Bureau service", e.Message);
         }
     }

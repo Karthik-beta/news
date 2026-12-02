@@ -3,7 +3,9 @@
 # refuses it unless `gh attestation verify` proves it came from this workflow on main at the run's own commit, and
 # stages it through the installed (admin-only) news.exe so Board's update swaps it in. Why in CI: the release build is
 # the heaviest job in the project and the laptop's worn battery can't sustain it (1 Dec 2026 critical-battery
-# shutdown). Not a required check.
+# shutdown). Not a required check. The publish job then replaces the public rolling release bureau-channel's
+# news.exe, news.exe.sha256, news.exe.intoto.jsonl and bureau.json (commit, sha256, built_at), which Board's Settings,
+# Updates downloads and verifies the same way before it stages the build (ADR 0019 section 10.2, amended 2 Dec 2026).
 #
 # No build cache on purpose: any job on the main ref can write a main-scope cache entry, and a restored target/ would
 # be linked into an attested binary that runs elevated. A cold build costs only (free, public-repo) runner minutes.
@@ -54,7 +56,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch, 2026-11-15
         with:
           toolchain: stable
+      # service.ping's build reads <version>+<commit>, which Board's Settings, Updates compares with bureau-channel.
       - run: cargo build --locked --release -p news
+        env:
+          NEWS_BUILD_COMMIT: ${{ github.sha }}
       - name: Record the commit and hash beside the binary
         shell: pwsh
         env:
@@ -65,11 +70,52 @@ jobs:
           $env:COMMIT | Set-Content -NoNewline out/commit.txt
           (Get-FileHash out/news.exe -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline out/news.exe.sha256
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
         with:
           subject-path: cli/out/news.exe
+      # The bundle goes beside the binary, so Board can verify a download offline of the attestations API.
+      - name: Keep the attestation bundle
+        shell: pwsh
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: Copy-Item -LiteralPath $env:BUNDLE out/news.exe.intoto.jsonl
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: news-exe
           path: cli/out/
           retention-days: 30
           if-no-files-found: error
+
+  publish:
+    name: Publish to bureau-channel
+    # The public rolling release Board's Settings, Updates reads (ADR 0019 section 10.2, amended 2 Dec 2026): news.exe,
+    # its hash and attestation bundle, then bureau.json last, so a reader never sees a manifest ahead of its binary.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: news-exe
+          path: out
+      - name: Check, write bureau.json and replace the channel's files
+        run: |
+          set -euo pipefail
+          cd out
+          [ "$(cat commit.txt)" = "$GITHUB_SHA" ] || { echo "commit.txt is not $GITHUB_SHA"; exit 1; }
+          [ "$(sha256sum news.exe | cut -d' ' -f1)" = "$(cat news.exe.sha256)" ] || { echo 'news.exe does not match its hash'; exit 1; }
+          jq -n --arg commit "$GITHUB_SHA" --arg sha "$(cat news.exe.sha256)" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg run "$GITHUB_RUN_ID" '{commit: $commit, sha256: $sha, built_at: $at, run_id: $run}' > bureau.json
+          if ! gh release view bureau-channel --repo "$REPO" > /dev/null 2>&1; then
+            gh release create bureau-channel --repo "$REPO" --target "$GITHUB_SHA" --title 'Bureau update channel' \
+              --notes 'news.exe for the newest main commit that passed CI, with its hash and attestation, replaced by each build. Board installs it from Settings, Updates.' \
+              --latest=false
+          fi
+          gh release upload bureau-channel news.exe news.exe.sha256 news.exe.intoto.jsonl --repo "$REPO" --clobber
+          gh release upload bureau-channel bureau.json --repo "$REPO" --clobber
+          echo "Published $GITHUB_SHA to bureau-channel." >> "$GITHUB_STEP_SUMMARY"
