@@ -6,10 +6,10 @@
 .DESCRIPTION
   Brings Karthik-beta/news to this state, changing only what differs. It prints every change first, then asks before
   applying (-DryRun only prints). Running it again changes nothing.
-  - Ruleset "main: code owners" on refs/heads/main: a pull request that touches a path in .github/CODEOWNERS needs
-    the code owner's approval, a new push dismisses earlier approvals, and nobody (admins included) can bypass it.
+  - No "main: code owners" ruleset: agents use Karthik's own login, and GitHub never lets an author approve their own
+    pull request, so code-owner review would block every such PR (ADR 0019 section 5, 2 Dec). An old one is removed.
   - main's branch protection keeps "Board" among its required checks.
-  - Environment board-release: you as the required reviewer, prevent self-review on, deployment branches main only,
+  - Environment board-release: you as the required reviewer, prevent self-review off (one login), deployment branches main only,
     admins cannot bypass.
 
 .EXAMPLE
@@ -29,52 +29,14 @@ $owner = 'Karthik-beta'
 $rulesetName = 'main: code owners'
 $environment = 'board-release'
 
-# The ruleset as it must be (the body of POST/PUT /repos/{repo}/rulesets).
-function New-RulesetBody {
-    @{
-        name         = $rulesetName
-        target       = 'branch'
-        enforcement  = 'active'
-        bypass_actors = @()
-        conditions   = @{ ref_name = @{ include = @('refs/heads/main'); exclude = @() } }
-        rules        = @(@{
-                type       = 'pull_request'
-                parameters = @{
-                    required_approving_review_count   = 0
-                    dismiss_stale_reviews_on_push     = $true
-                    require_code_owner_review         = $true
-                    require_last_push_approval        = $false
-                    required_review_thread_resolution = $false
-                }
-            })
-    }
-}
-
-# What differs between the current ruleset (GET /rulesets/{id}, or $null) and New-RulesetBody.
-function Get-RulesetChange($Current) {
-    if (-not $Current) { return @("create ruleset '$rulesetName': code-owner review on main, approvals dismissed by a new push, no bypass") }
-    $out = @()
-    if ($Current.enforcement -ne 'active') { $out += "ruleset '$rulesetName': enforcement $($Current.enforcement) -> active" }
-    if (@($Current.bypass_actors).Count) { $out += "ruleset '$rulesetName': remove $(@($Current.bypass_actors).Count) bypass actor(s)" }
-    if ((@($Current.conditions.ref_name.include) -join ',') -ne 'refs/heads/main' -or @($Current.conditions.ref_name.exclude).Count) {
-        $out += "ruleset '$rulesetName': target refs/heads/main only"
-    }
-    $pr = @($Current.rules | Where-Object type -EQ 'pull_request')[0]
-    $want = (New-RulesetBody).rules[0].parameters
-    foreach ($k in $want.Keys | Sort-Object) {
-        if (-not $pr -or $pr.parameters.$k -ne $want[$k]) { $out += "ruleset '$rulesetName': $k -> $($want[$k])" }
-    }
-    $out
-}
-
 # What differs between the current environment (GET /environments/{name}, or $null) and the one wanted.
 function Get-EnvironmentChange($Current, [long] $ReviewerId) {
-    if (-not $Current) { return @("create environment ${environment}: you as required reviewer, prevent self-review, main only, no admin bypass") }
+    if (-not $Current) { return @("create environment ${environment}: you as required reviewer, main only, no admin bypass") }
     $out = @()
     $rule = @($Current.protection_rules | Where-Object type -EQ 'required_reviewers')[0]
     $ids = @($rule.reviewers | ForEach-Object { $_.reviewer.id })
     if ($ids.Count -ne 1 -or $ids[0] -ne $ReviewerId -or @($rule.reviewers)[0].type -ne 'User') { $out += "${environment}: required reviewer -> you only" }
-    if ($rule.prevent_self_review -ne $true) { $out += "${environment}: prevent self-review -> on" }
+    if ($rule.prevent_self_review -ne $false) { $out += "${environment}: prevent self-review -> off" }
     $policy = $Current.deployment_branch_policy
     if (-not $policy -or $policy.protected_branches -ne $false -or $policy.custom_branch_policies -ne $true) {
         $out += "${environment}: deployment branches -> selected branches"
@@ -111,14 +73,10 @@ function Get-Gh([string] $Path) {
 $me = Invoke-Gh @('user')
 if ($me.login -cne $owner) { throw "Run this with your own GitHub login ($owner); gh is signed in as $($me.login). Agents never run it." }
 if (-not (Invoke-Gh @("repos/$repo")).permissions.admin) { throw "$owner has no admin rights on $repo through this gh login." }
-if (-not (Get-Gh "repos/$repo/contents/.github/CODEOWNERS?ref=main")) {
-    throw '.github/CODEOWNERS is not on main yet: merge the pull request that adds it first, or code-owner review has nothing to enforce.'
-}
 
 $summary = Get-Gh "repos/$repo/rulesets"
 $id = @($summary | Where-Object name -CEQ $rulesetName)[0].id
-$ruleset = if ($id) { Invoke-Gh @("repos/$repo/rulesets/$id") }
-$changes = @(Get-RulesetChange $ruleset)
+$changes = @(if ($id) { "remove ruleset '$rulesetName' (one GitHub login: authors cannot approve their own PRs)" })
 
 $protection = Invoke-Gh @("repos/$repo/branches/main/protection")
 $addBoard = 'Board' -cnotin @($protection.required_status_checks.contexts)
@@ -137,10 +95,9 @@ $changes | ForEach-Object { Write-Host "  - $_" }
 if ($DryRun) { Write-Host 'Dry run: nothing applied.'; return }
 if ((Read-Host 'Apply these changes? (y/N)') -notmatch '^(y|yes)$') { Write-Host 'Nothing applied.'; return }
 
-if (@(Get-RulesetChange $ruleset).Count) {
-    if ($id) { Invoke-Gh @('--method', 'PUT', "repos/$repo/rulesets/$id") (New-RulesetBody) | Out-Null }
-    else { Invoke-Gh @('--method', 'POST', "repos/$repo/rulesets") (New-RulesetBody) | Out-Null }
-    Write-Host "Applied: ruleset '$rulesetName'."
+if ($id) {
+    Invoke-Gh @('--method', 'DELETE', "repos/$repo/rulesets/$id") | Out-Null
+    Write-Host "Applied: removed ruleset '$rulesetName'."
 }
 if ($addBoard) {
     Invoke-Gh @('--method', 'POST', "repos/$repo/branches/main/protection/required_status_checks/contexts") @{ contexts = @('Board') } | Out-Null
@@ -149,7 +106,7 @@ if ($addBoard) {
 if ($envChanges) {
     Invoke-Gh @('--method', 'PUT', "repos/$repo/environments/$environment") @{
         wait_timer               = 0
-        prevent_self_review      = $true
+        prevent_self_review      = $false
         reviewers                = @(@{ type = 'User'; id = $me.id })
         deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true }
         can_admins_bypass        = $false
