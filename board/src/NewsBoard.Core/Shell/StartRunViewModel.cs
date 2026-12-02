@@ -614,7 +614,7 @@ public sealed partial class StartRunViewModel : ObservableObject
         }
     }
 
-    // The running form step's summary.form is the object form_sha covers (news-board logic::open_form).
+    // The running form step's summary.form is the object form_sha covers.
     private void ShowForm(PresetRow row, JsonElement detail)
     {
         var shortId = detail.GetProperty("run").GetProperty("short_id").GetString() ?? "";

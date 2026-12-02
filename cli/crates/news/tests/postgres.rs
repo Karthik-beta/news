@@ -22,8 +22,6 @@
 // `news_store`; each makes and drops its own schema (see `fixture`).
 #[path = "postgres/ai.rs"]
 mod ai;
-#[path = "postgres/board.rs"]
-mod board;
 #[path = "postgres/chief.rs"]
 mod chief;
 #[path = "postgres/chief_gaps.rs"]

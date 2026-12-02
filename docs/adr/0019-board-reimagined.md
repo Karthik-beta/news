@@ -93,7 +93,7 @@ News wins on content; Fluent wins on window chrome and system surfaces. This rec
 - **No cards, no shadows on content.** Rules and spacing structure everything.
 - **Accent is ink.** The app's accent resources are overridden to ink. Crimson's jobs are a short fixed list owned by the Board design spec (`design/board.md`, R15): one status job, marking what needs Karthik, plus the brand jobs the site already fixes (the wordmark, the current screen, form errors, charts). Never a count, a failure, a button or a toast.
 - **No green or red for good or bad.** InfoBar severities are said in words with a glyph; success has no colour.
-- **Type.** Fira Sans (interface) and Literata (wordmark, headings) from the frozen-`tnum` Latin subsets in `cli/crates/news-board/assets/fonts/`, packaged; Segoe Fluent Icons for glyphs only, always with words where meaning matters.
+- **Type.** Fira Sans (interface) and Literata (wordmark, headings) from the frozen-`tnum` Latin subsets in `board/assets/fonts/` (moved there from the egui crate, 2 Dec 2026), packaged; Segoe Fluent Icons for glyphs only, always with words where meaning matters.
 - **Motion.** Page transitions off (they cost the 100 ms switch budget); nothing animates on its own; the Windows "Animation effects" setting is respected.
 - **Theme.** Follows Windows with a manual override; High Contrast uses the system resources unchanged.
 - **Charts.** Drawn with XAML shapes from data by one small chart component following `design/charts.md`. No chart library.
@@ -185,7 +185,7 @@ At connect the service reads from the client's token (opened once with `TOKEN_QU
 
 `admit` for `Tier::H`:
 1. same user SID; **integrity exactly Medium** (`S-1-16-8192`: below is refused at connect, above is an elevated client and is refused); not in the marker job; in this order, unchanged apart from the integrity ceiling;
-2. then **either** the legacy rule (image is the installed `%ProgramFiles%\News\news.exe` and argv[1] is `board`), kept only until removal (§12);
+2. then **either** the legacy rule (image is the installed `%ProgramFiles%\News\news.exe` and argv[1] is `board`), which existed only until removal and was deleted on 2 Dec 2026 (§12, note);
 3. **or** the package rule, every part in this order, each a distinct refusal:
    1. the token's package family equals the pinned family in `board-trust.json`, else `not_board`; a missing or unreadable pin file refuses with `board_not_trusted` and Board shows the one command that fixes it;
    2. the image's final path equals `<FOLDERID_ProgramFiles>\WindowsApps\<package full name from the token>\NewsBoard.exe`, compared case-insensitively. The path is taken from `QueryFullProcessImageNameW`, the file is opened with `FILE_FLAG_OPEN_REPARSE_POINT` (a reparse point anywhere refuses) and share-read, deny-write, and normalised with `GetFinalPathNameByHandleW`; else `not_installed_package`. The known-folder path comes from `SHGetKnownFolderPath`, never the environment. This defeats Developer Mode look-alikes and `Invoke-CommandInDesktopPackage`; if Karthik ever moves app storage to another drive it fails closed and Board says why;
@@ -198,7 +198,7 @@ A required test, not an assumption (S3): a copy of a pinned-signed `NewsBoard.ex
 
 ```rust
 // news-hotline
-pub enum Client { PackagedBoard { full_name: String }, LegacyBoard, Other(Refusal) }
+pub enum Client { PackagedBoard { full_name: String }, Other(Refusal) }
 pub struct Peer { pub pid: u32, pub same_user: bool, pub integrity: Integrity,
                   pub in_marker_job: bool, pub client: Client, pub image: Option<String> }
 pub enum Refusal { WrongUser, LowIntegrity, Elevated, InAiJob, NotOurImage, NotBoard,
@@ -412,6 +412,12 @@ Triggered like `release-exe.yml` (CI `workflow_run` on `main`, succeeded and sti
    - `news service install` stops creating them, and the egui Board stops writing its `Run` value (`set_logon_entry`), so running it by hand as the fallback does not bring it back;
    - the Board release enables its StartupTask once.
 3. **Removal**, 14 days after switch-over unless Karthik objects: one PR deletes `cli/crates/news-board`, the `board` subcommand, eframe, egui and their delay-load build rules, `set_logon_entry`, `set_start_menu_shortcut`, `Client::LegacyBoard` and its branch in `Classifier::classify`, and moves the fonts to `board/`. After it the H tier admits the package rule only, and the elevated binary carries no GUI code.
+
+**Note, 2 Dec 2026 (Karthik's decision): switch over and remove at once.** There is no coexistence period and no 14-day wait; one PR does items 2 and 3 together. It is merged only after the new Board is installed (K11), because until then the egui Board is the only Update and approval UI. Where this differs from the text above:
+
+- There is no `SWITCHED_OVER` release gate. The service's one-time cleanup (the HKCU `Run` value `NewsBoard`, the all-users shortcut under either name, the per-user shortcut, then the marker `board-switched-over`) runs at every service start until the marker exists, so a laptop that had the egui Board is left clean. The coexistence rename to "News Board (old)" is gone; the cleanup still removes a shortcut under that name. `set_logon_entry` became the delete-only `remove_logon_entry`, which only the cleanup calls; `news service install` and `uninstall` no longer touch either entry.
+- The removal list is done in full, with `copy_text`, `logon_entry_exists`, `detach_console_if_alone`, `tauri-winrt-notification`, `Classifier::new`'s installed-`news.exe` parameter and the egui client's PostgreSQL test (`cli/crates/news/tests/postgres/board.rs`) removed too. A client without a package identity is now `Other(not_board)`; `not_our_image` is no longer produced but stays in the contract and the table. The fonts are in `board/assets/fonts/`.
+- Not part of that PR: the Board release's one-time `RequestEnableAsync` for the StartupTask (item 2, third bullet). The manifest still ships `Enabled="false"` and Board does not call it, so the new Board does not start at sign-in until that lands; it starts from the Start menu.
 
 | Migrated item | Where it is today | Migration |
 |---|---|---|

@@ -117,7 +117,7 @@ Turn a stream of public, primary-source releases (filings, statistics, central-b
 ### 2.2 Who drives what
 
 ```
- Karthik ──Board (news board, egui)──┐   status board, gates, run detail, settings and schedules, Docker health
+ Karthik ──Board (WinUI 3, board/)──┐   status board, gates, run detail, settings and schedules, Docker health
          ──terminal (news …)─────────┤   status and low-risk commands only; no H-tier action
                                      ▼
           Hotline: Karthik's user only, local only; control commands refused
@@ -1241,14 +1241,13 @@ Existing TD commands keep their names; each new command group is a tool family n
 
 The first design's `news run intent`, `next`, `submit`, `hook-prompt` and `ticket` are retired (ADR 0007): Chief advances runs inside the service, and drafts arrive through `news ai accept`.
 
-**Service and Board** (`news service …`, `news board`; ADR 0007)
+**Service and Board** (`news service …`; ADR 0007, ADR 0019)
 
 | Command | Does | Tier |
 | --- | --- | --- |
 | `news service run` | The Bureau service itself; Windows starts it. In a terminal it runs in the foreground, for development and tests | — |
 | `news service install` / `uninstall` | Registers or removes the Windows service under Karthik's account; Windows asks for his password. Run by Karthik in his own terminal, because they come before the service exists; Windows administration, not a Hotline action | Karthik only |
 | Update (Board: `service.update`) | Waits for a safe point, swaps the binary, restarts; live runs resume | H |
-| `news board [--open <kind>:<id>]` | Opens Board, optionally on one run, gate or source (used by toasts) | — |
 | `news standing show [<key>]` / `history [<key>]` | Settings and schedules from Standing, the versioned settings table (§8.1). Changing them is a Board action (`standing.set`), which writes one new version | R |
 
 **Dispatch tools** (`news jobs …`, the queue)
@@ -1372,7 +1371,7 @@ The cap and reserve values are Karthik's settings, set later in Board; this docu
 **Decision.** [ADR 0007](docs/adr/0007-bureau-service-and-board.md) (D17–D21 in §11). In short:
 
 - **The Bureau service** (`news service run`) is a Windows service that logs on as Karthik's account, because `claude -p` uses his Claude login and Docker runs under his user. It hosts Chief, Rota, the Dispatch workers for every pool and Ghost (Rust). It calls Plate, the warm Bun render server on 127.0.0.1. Runs continue with Board closed.
-- **Board** (`news board`) is a pure-Rust egui/eframe desktop app in the same `news.exe`. It talks only to the service. It opens minimised at log-on. If the service is down it shows an offline banner, a "Start service" button and the last error. It follows the Windows light or dark setting, with a manual override, and its themes are generated from `design/tokens/tokens.json` (the `news-design-system` skill applies).
+- **Board** is a WinUI 3 desktop app in its own MSIX package (`board/`, ADR 0019), not part of `news.exe`. It talks only to the service, over the Hotline. It opens minimised at sign-in. If the service is down it shows an offline banner, a "Start service" button and the last error. It follows the Windows light or dark setting, with a manual override, and its themes are generated from `design/tokens/tokens.json` (the `news-design-system` skill applies).
 - **Control** goes only over a named pipe locked to Karthik's user and to local clients. Only Board may send H-tier actions; Karthik's terminal (the `news` CLI) may read status and use the low-risk tiers; any process the service spawned for `claude -p` is refused (§9.3).
 - **Laptop only.** Nothing is exposed to the network and there is no remote access.
 
@@ -1388,7 +1387,7 @@ Control comes first; later screens land in Board as their features are built.
 | 1 | **Docker health** | Health of the News containers (PostgreSQL, the OTel collector) with Start and Stop; the shared ClickHouse is health-checked only, never stopped |
 | 2 | **Service log and AI calls** | A live service log, and one record per `claude -p` call: step, model, tokens, time, result, error, with its brief and output viewable (from `ai_calls`, §9.2) |
 | 3 | **Content & sources** | Stories and their scores (the Pitch), pages, source health, the Diary, dead jobs with retry |
-| 4 | **Analytics** | The panels of §9.2 and TD "Telemetry", read from ClickHouse and drawn with simple egui_plot charts styled by the tokens |
+| 4 | **Analytics** | The panels of §9.2 and TD "Telemetry", read from ClickHouse and drawn with simple charts styled by the tokens |
 | 5 | **Whole project** | Published-content actions: withdraw or correct a page, roll back the home curation, Errata reports. Cloud free-tier usage and alarms (Cloudflare Workers, R2, D1; DynamoDB). Deploy buttons that trigger the existing GitHub Actions deploy workflow for `main`, with its run history (no local wrangler deploys). Development status: PRs, CI and issues, read-only |
 
 Step 5 reads cloud and GitHub data with tokens Karthik creates (Cloudflare analytics, read-only; AWS read-only for DynamoDB and CloudWatch metrics; a GitHub fine-grained token for this repository with read access to pull requests, issues and checks, and Actions read and write, which GitHub requires to dispatch a workflow. Karthik approved Board running the deploy workflow. Actions write also allows other Actions operations, such as re-running or cancelling runs; Board itself only dispatches the deploy workflow on `main`); he enters them in Board, which stores them in Credential Manager.
@@ -1562,7 +1561,7 @@ A scheduled heavy run gets no offer: it queues, and is skipped and noted if it w
 | **One heavy run at a time** | The partial unique index `runs_one_heavy` (§5.5) admits one heavy run in `running` or `waiting_ai`. Another heavy run queues for the slot instead of being refused (D20): scheduled ones up to the late limit, manual ones until started or cancelled, or Karthik pauses the running one. A run waiting at a gate or paused does not hold the slot. |
 | **Every run resumable** | All state is in PostgreSQL (§5.5, §5.8). The service continues live runs after a crash, a restart, an update or a closed lid, and resumes usage-limit pauses on its own at the reset time. |
 | **Every run ends in a Wrap** | Success, failure, cancel and a skipped queued run all go through one function that writes `runs.summary` (the Wrap) and the terminal status in one transaction, and a check constraint rejects a terminal status without a summary (§5.5). Pause is not an end. |
-| **Approvals come only from Karthik** | Gate answers are H-tier actions: accepted only over the Hotline, only from Board (the installed `news.exe` running as `news board`), from Karthik's user, from a process outside the service's AI job objects, and only for the `subject_sha` of what is waiting. Gate answers are accepted only from Board. Each approval records its origin (`board`) and is listed in the Wrap. This protects against a model acting on its own or on injected text; it is not a boundary against other software running as Karthik's user (ADR 0007, residual risks). |
+| **Approvals come only from Karthik** | Gate answers are H-tier actions: accepted only over the Hotline, only from Board (the packaged WinUI Board: pinned package family, image and signer; ADR 0019 §6.2), from Karthik's user, from a process outside the service's AI job objects, and only for the `subject_sha` of what is waiting. Gate answers are accepted only from Board. Each approval records its origin (`board`) and is listed in the Wrap. This protects against a model acting on its own or on injected text; it is not a boundary against other software running as Karthik's user (ADR 0007, residual risks). |
 
 #### Notifications
 
@@ -1792,7 +1791,7 @@ Daily materialised views roll these up for Board.
 
 **Traces.** Rust uses `tracing` with an OpenTelemetry OTLP exporter to the existing collector, which already writes `otel_traces` to ClickHouse. One trace per run; spans per step and job. Ghost sets `OTEL_RESOURCE_ATTRIBUTES=news.run_id=…,news.job_id=…,news.step=…` on each `claude -p`, so Claude Code's own `claude_code.api_request` events and `claude_code.token.usage` metrics [69] join to our jobs.
 
-**Board's Analytics screen for this system** (adds to the TD list; egui_plot charts styled by the tokens):
+**Board's Analytics screen for this system** (adds to the TD list; charts styled by the tokens):
 
 | Area | Panels |
 | --- | --- |
@@ -1819,7 +1818,7 @@ Daily materialised views roll these up for Board.
 
 - Control commands (start, gate answers, pause, resume, cancel, queue and settings changes) reach the service only over a named pipe whose DACL grants Karthik's SID alone, created as the first instance of its name and rejecting remote clients. The service checks each client's token; Board and the CLI check that the server is the installed service.
 - Every `claude -p` runs in a Job Object the service owns, without breakaway, so it and everything it starts carry the spawn marker; the pipe refuses control commands from any process in such a job and logs the attempt for Board's Problems.
-- H-tier actions (starts, gate answers, pauses, resumes, cancels, Lineup and Standing changes, maintenance actions) are accepted only from Board: the service checks that the client is the installed `news.exe` running as `news board`. Karthik's terminal reads status and runs the low-risk tiers only. There is no `CLAUDECODE` guard.
+- H-tier actions (starts, gate answers, pauses, resumes, cancels, Lineup and Standing changes, maintenance actions) are accepted only from Board: the service checks that the client is the packaged Board (ADR 0019 §6.2). Karthik's terminal reads status and runs the low-risk tiers only. There is no `CLAUDECODE` guard.
 - Approvals are bound to `subject_sha` and record their origin (`board`); schedules are settings, changed only from Board.
 - Residual risks: other software running as Karthik can open the Hotline and read status, and to act it would have to drive Board itself or replace the installed `news.exe`. A Claude Code development session can read status and run R and W commands, but no H-tier action (ADR 0007).
 
@@ -1922,7 +1921,7 @@ Settled on 15 November 2026: Karthik chose D2 himself and adopted the recommenda
 | D14 | SEC contact e-mail in the User-Agent | Personal address or a dedicated one | **A dedicated address**, kept in Standing as `NEWS_CONTACT_EMAIL` (in `.env` before ADR 0007; SEC requires a contact [18]) |
 | D15 | Human reading sample | None, or 5 random pages a week | **5 a week** in the Huddle workflow; it calibrates A7 |
 | D16 | A second heavy run while one is running | (a) refuse with the blocking run and the next commands; (b) queue it | **Superseded by D20**. It was (a), because nothing would have driven a queued run |
-| D17 | Host and control surface | (a) a Windows service logged on as Karthik, hosting Chief, Rota, the Dispatch workers and Ghost (Rust), with Board, an egui desktop app, in one `news.exe`; (b) keep `/bureau` and add a service; (c) a Bun web dashboard; (d) a webview app | **(a)**, Karthik's choice (ADR 0007, §8.1). One control surface, Rust only, runs continue with Board closed. The renderer stays a warm Bun server |
+| D17 | Host and control surface | (a) a Windows service logged on as Karthik, hosting Chief, Rota, the Dispatch workers and Ghost (Rust), with Board, a desktop app (egui in `news.exe` when decided; the WinUI 3 app in `board/` since ADR 0019); (b) keep `/bureau` and add a service; (c) a Bun web dashboard; (d) a webview app | **(a)**, Karthik's choice (ADR 0007, §8.1). One control surface, Rust only, runs continue with Board closed. The renderer stays a warm Bun server |
 | D18 | How control commands reach Chief | (a) a named pipe (the Hotline) locked to Karthik's user and local clients, H-tier actions accepted only from Board, refused for processes the service spawned for `claude -p` (Job Object marker); (b) start tickets and a prompt hook; (c) an HTTP API on 127.0.0.1 | **(a)**, Karthik's choice (ADR 0007, §9.3). Replaces start tickets, the prompt hook and the agent deny-list. On 16 Nov 2026 Karthik added: H-tier actions only from Board; the terminal reads status and runs low-risk tiers; no `CLAUDECODE` guard |
 | D19 | Scheduled AI runs | (a) allowed: a schedule Karthik sets counts as his approval to start; scheduled Editions publish pages that pass Proof; gated presets still wait in Board; (b) only runs Karthik starts | **(a)**, Karthik's choice (P8 as rewritten, §5.6). Missed slots run once for the latest only; usage limits pause and resume on their own; quiet hours and the quota guard apply (§7.4) |
 | D20 | A heavy run while another holds the slot | (a) queue it: scheduled runs wait up to the late limit, a manual Start offers "Queue it" or "Pause the running one and start this"; (b) refuse (D16) | **(a)**, Karthik's choice (§5.5, §8.1) |
@@ -2027,7 +2026,7 @@ Karthik replaced the `/bureau` entry point with the Bureau service and Board ([A
 | This design | §2.2, §2.3 | Who drives what: Board over the Hotline to the service (the terminal reads status only); the CPI example runs on a schedule |
 | This design | §3.9 | Ghost is Rust in the service; the spawn marker (Job Object) on every `claude -p` |
 | This design | §5.1–§5.9 | `runs.origin` is `board` or `schedule`; `start_tickets` dropped; approvals' origin `board`; draft and form steps replace session steps; the Lineup; the service hosts the workers and Rota (preset schedules, missed slots, quiet hours, quota guard); usage limits resume on their own; service update |
-| This design | §6 | H tier is Board only, over the Hotline; `news run intent`, `next`, `submit`, `hook-prompt` and `ticket` retired; `news service`, `news board` and settings commands added |
+| This design | §6 | H tier is Board only, over the Hotline; `news run intent`, `next`, `submit`, `hook-prompt` and `ticket` retired; `news service` and settings commands added (`news board` too, removed 2 Dec 2026) |
 | This design | §7 | No interactive session; A8 and A11 are `claude -p` drafts; Huddle has no AI; §7.4 quota guard |
 | This design | §8 | §8.1 replaced by "Board and the Bureau service" (screens in build order, presets with arguments, status board, control actions, queue offer, guarantees, notifications, settings); §8.2 drafts and forms instead of session steps, the deny-list rationale removed; §8.3–§8.13 triggers are schedules and Board |
 | This design | §9–§15 | Security of the control path and the service account; Board's Analytics screen; build order with the service step after wave 1; D17–D21; risks; glossary; names |
@@ -2052,7 +2051,7 @@ The approved names (Karthik, final). **Bureau** is the whole laptop system, and 
 | Name | What it is | Kind | How it starts, or CLI group | Where described |
 | --- | --- | --- | --- | --- |
 | Bureau | Everything in this document: the laptop side of News, running as a Windows service logged on as Karthik's account | System, service | `news service run\|install\|uninstall` (updates: Board `service.update`) | §1, §2, §8.1 |
-| Board | The desktop app (egui) in `news.exe`: runs and approvals, settings and schedules, Docker health, the service log, content and sources, analytics, whole-project actions. Replaces `/bureau` and the planned web dashboard (TD "Board") | App | `news board` | §8.1, §9.2 |
+| Board | The WinUI 3 desktop app (`board/`, ADR 0019): runs and approvals, settings and schedules, Docker health, the service log, content and sources, analytics, whole-project actions. Replaces `/bureau` and the planned web dashboard (TD "Board") | App | `board/` | §8.1, §9.2 |
 
 **Gathering**
 

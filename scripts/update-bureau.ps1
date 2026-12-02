@@ -139,7 +139,7 @@ if ($Board) {
     Add-AppxPackage -AppInstallerFile $appinstaller
     $installed = Get-AppxPackage -Name News.Board | Where-Object PackageFamilyName -EQ $boardFamily
     if (-not $installed) { throw 'Add-AppxPackage finished, but News Board is not installed.' }
-    Write-Host "News Board $($installed.Version) is installed; Windows keeps it updated. Open it from Start. Once it has connected, the old Board's Start entry is renamed ""News Board (old)""."
+    Write-Host "News Board $($installed.Version) is installed; Windows keeps it updated. Open it from Start. The Bureau service removes the old egui Board's log-on entry and Start shortcuts once, at its next start."
     return
 }
 

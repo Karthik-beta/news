@@ -1,6 +1,6 @@
 //! Windows administration for `news service install` and Board (ADR 0007 decisions 11 and 12): the
 //! Credential Manager, the no-echo password prompt, elevation, the "Log on as a service" right and
-//! the per-user log-on entry for Board, the admin-only install folder, and the service's access list.
+//! the removal of the egui Board's per-user log-on entry, the admin-only install folder, and the service's access list.
 //! Behind safe functions, like the rest of this crate.
 
 use std::io;
@@ -25,7 +25,7 @@ use windows_sys::Win32::System::Console::{
 };
 use windows_sys::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_OPTION_NON_VOLATILE, REG_SZ,
-    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW, RegSetValueExW,
+    RegCloseKey, RegCreateKeyExW, RegDeleteValueW, RegQueryValueExW,
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcessToken, WaitForSingleObject,
@@ -353,7 +353,7 @@ pub fn grant_service_logon(sid: &str) -> io::Result<()> {
     Ok(())
 }
 
-// ---- Board's log-on entry --------------------------------------------------------------------------
+// ---- The egui Board's log-on entry (cleaned up by the service once) ---------------------------------
 
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const RUN_VALUE: &str = "NewsBoard";
@@ -382,31 +382,15 @@ fn open_run_key(access: u32) -> io::Result<HKEY> {
     Ok(h)
 }
 
-/// Set (or with `None`, remove) the current user's log-on entry; `command` is the whole command line.
+/// Remove the current user's log-on entry (the egui Board's `Run` value); already gone is success.
 #[allow(unsafe_code)]
-pub fn set_logon_entry(command: Option<&str>) -> io::Result<()> {
+pub fn remove_logon_entry() -> io::Result<()> {
     let h = open_run_key(KEY_SET_VALUE)?;
     let name = wide(RUN_VALUE);
-    let st = match command {
-        Some(c) => {
-            let v = wide(c);
-            // SAFETY: `h` is open; `v` is a NUL-terminated UTF-16 string of the byte length passed.
-            unsafe {
-                RegSetValueExW(
-                    h,
-                    name.as_ptr(),
-                    0,
-                    REG_SZ,
-                    v.as_ptr().cast(),
-                    (v.len() * 2) as u32,
-                )
-            }
-        }
-        // SAFETY: `h` is open; `name` is NUL-terminated.
-        None => match unsafe { RegDeleteValueW(h, name.as_ptr()) } {
-            2 => 0, // ERROR_FILE_NOT_FOUND: already gone
-            other => other,
-        },
+    // SAFETY: `h` is open; `name` is NUL-terminated.
+    let st = match unsafe { RegDeleteValueW(h, name.as_ptr()) } {
+        2 => 0, // ERROR_FILE_NOT_FOUND: already gone
+        other => other,
     };
     // SAFETY: closes the key opened above.
     unsafe { RegCloseKey(h) };
@@ -414,22 +398,6 @@ pub fn set_logon_entry(command: Option<&str>) -> io::Result<()> {
         return Err(io::Error::from_raw_os_error(st as i32));
     }
     Ok(())
-}
-
-/// Whether the log-on entry exists.
-#[allow(unsafe_code)]
-pub fn logon_entry_exists() -> bool {
-    let Ok(h) = open_run_key(KEY_QUERY_VALUE) else {
-        return false;
-    };
-    let name = wide(RUN_VALUE);
-    let mut len = 0u32;
-    // SAFETY: a size-only query on an open key.
-    let st =
-        unsafe { RegQueryValueExW(h, name.as_ptr(), null(), null_mut(), null_mut(), &mut len) };
-    // SAFETY: closes the key opened above.
-    unsafe { RegCloseKey(h) };
-    st == 0
 }
 
 /// The log-on entry's command line; `None` when there is none, or when it is not a plain string
@@ -480,20 +448,6 @@ pub fn start_menu_programs() -> io::Result<[PathBuf; 2]> {
         known_folder(&FOLDERID_CommonPrograms)?,
         known_folder(&FOLDERID_Programs)?,
     ])
-}
-
-/// Drop this process's console when it is the only process attached to it (a log-on start gets a
-/// console of its own), so Board shows no console window. A terminal shared with a shell is kept.
-#[allow(unsafe_code)]
-pub fn detach_console_if_alone() {
-    use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList};
-    let mut pids = [0u32; 2];
-    // SAFETY: `pids` holds the 2 entries passed; the call reports how many processes share the console.
-    let n = unsafe { GetConsoleProcessList(pids.as_mut_ptr(), 2) };
-    if n == 1 {
-        // SAFETY: detaches this process from its console.
-        unsafe { FreeConsole() };
-    }
 }
 
 // ---- Security descriptors --------------------------------------------------------------------------
@@ -664,74 +618,6 @@ fn known_folder(id: &windows_sys::core::GUID) -> io::Result<PathBuf> {
     // SAFETY: frees the string (the API asks for this even on failure; null is allowed).
     unsafe { CoTaskMemFree(p.cast()) };
     dir
-}
-
-// ---- Board's Start menu shortcut -------------------------------------------------------------------
-
-/// The shortcut's file name in the all-users Start menu.
-pub const SHORTCUT_NAME: &str = "News Board.lnk";
-
-/// Creates (or with `None`, removes) "News Board" in the all-users Start menu
-/// (`%ProgramData%\Microsoft\Windows\Start Menu\Programs`), which only administrators can write, pointing
-/// at `exe board`. Needs an elevated process. Windows makes a .lnk through COM (IShellLink), which
-/// windows-sys doesn't wrap, so Windows PowerShell does it, found through the known-folder API, with an
-/// empty environment (no user PSModulePath or profile can load code into this elevated child) and only
-/// .NET calls (no cmdlets, so no modules load). The paths reach it as variables, never inside the script.
-pub fn set_start_menu_shortcut(exe: Option<&std::path::Path>) -> io::Result<()> {
-    use windows_sys::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_System};
-    let lnk = known_folder(&FOLDERID_CommonPrograms)?.join(SHORTCUT_NAME);
-    let Some(exe) = exe else {
-        return match std::fs::remove_file(&lnk) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
-            _ => Ok(()),
-        };
-    };
-    write_shortcut(&known_folder(&FOLDERID_System)?, &lnk, exe)
-}
-
-/// Writes `lnk` pointing at `exe board`, through Windows PowerShell under `system` (see above).
-fn write_shortcut(
-    system: &std::path::Path,
-    lnk: &std::path::Path,
-    exe: &std::path::Path,
-) -> io::Result<()> {
-    let powershell = system.join(r"WindowsPowerShell\v1.0\powershell.exe");
-    const SCRIPT: &str = "$ErrorActionPreference = 'Stop'; \
-        $w = [Activator]::CreateInstance([Type]::GetTypeFromProgID('WScript.Shell')); \
-        $s = $w.CreateShortcut($env:NEWS_LNK); \
-        $s.TargetPath = $env:NEWS_EXE; \
-        $s.Arguments = 'board'; \
-        $s.WorkingDirectory = [IO.Path]::GetDirectoryName($env:NEWS_EXE); \
-        $s.IconLocation = $env:NEWS_EXE + ',0'; \
-        $s.Description = 'News Board: runs, approvals and settings for the Bureau service'; \
-        $s.Save()";
-    let root = system
-        .parent()
-        .map(std::path::Path::to_path_buf)
-        .unwrap_or_default();
-    let out = std::process::Command::new(&powershell)
-        .args([
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-        ])
-        .args(["-Command", SCRIPT])
-        .env_clear()
-        .env("SystemRoot", &root)
-        .env("NEWS_LNK", lnk)
-        .env("NEWS_EXE", exe)
-        .output()?;
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!(
-            "Windows PowerShell could not write {}: {}",
-            lnk.display(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )))
-    }
 }
 
 /// Give `path` an access list only administrators can write: owner Administrators and a protected
@@ -1247,23 +1133,6 @@ pub fn let_user_identify_this_process(sid: &str) -> io::Result<()> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_board_shortcut_points_at_the_exe_with_board() {
-        use windows_sys::Win32::UI::Shell::FOLDERID_System;
-        let dir = std::env::temp_dir().join(format!("news-lnk-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let lnk = dir.join(SHORTCUT_NAME);
-        let exe = Path::new(r"C:\Program Files\News\news.exe");
-        write_shortcut(&known_folder(&FOLDERID_System).unwrap(), &lnk, exe).unwrap();
-        let bytes = std::fs::read(&lnk).unwrap();
-        // A shell link starts with its header size, 0x4C, and holds the argument as UTF-16.
-        assert_eq!(bytes[0], 0x4C);
-        // At any byte offset: the string need not start on an even one.
-        let board: Vec<u8> = "board".encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert!(bytes.windows(board.len()).any(|w| w == board));
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 
     #[test]
     fn this_process_can_be_made_identifiable_by_its_own_user() {

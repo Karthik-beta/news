@@ -318,11 +318,8 @@ mod stub {
     pub fn grant_service_logon(_sid: &str) -> io::Result<()> {
         unsupported()
     }
-    pub fn set_logon_entry(_command: Option<&str>) -> io::Result<()> {
+    pub fn remove_logon_entry() -> io::Result<()> {
         unsupported()
-    }
-    pub fn logon_entry_exists() -> bool {
-        false
     }
     pub fn logon_entry() -> io::Result<Option<String>> {
         unsupported()
@@ -330,17 +327,10 @@ mod stub {
     pub fn start_menu_programs() -> io::Result<[std::path::PathBuf; 2]> {
         unsupported()
     }
-    pub fn set_start_menu_shortcut(_exe: Option<&std::path::Path>) -> io::Result<()> {
-        unsupported()
-    }
     pub fn allow_user_to_control(_service: &str, _sid: &str) -> io::Result<()> {
         unsupported()
     }
     pub fn let_user_identify_this_process(_sid: &str) -> io::Result<()> {
-        unsupported()
-    }
-    pub fn detach_console_if_alone() {}
-    pub fn copy_text(_text: &str) -> io::Result<()> {
         unsupported()
     }
     /// Nothing to refuse: junctions are a Windows feature.

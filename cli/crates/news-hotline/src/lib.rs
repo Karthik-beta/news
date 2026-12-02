@@ -305,13 +305,12 @@ pub enum Integrity {
     System,
 }
 
-/// Who a client is, decided at connect from the kernel's facts (ADR 0019 §6.2): the egui Board
-/// (`news.exe board` from the install folder, kept until its removal), the packaged Board (pinned
-/// package family, installed image, pinned signer), or anything else with the reason it is not Board.
+/// Who a client is, decided at connect from the kernel's facts (ADR 0019 §6.2): the packaged Board
+/// (pinned package family, installed image, pinned signer), or anything else with the reason it is
+/// not Board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Client {
     PackagedBoard { full_name: String },
-    LegacyBoard,
     Other(Refusal),
 }
 
@@ -335,7 +334,9 @@ impl Peer {
             same_user: true,
             integrity: Integrity::Medium,
             in_marker_job: false,
-            client: Client::LegacyBoard,
+            client: Client::PackagedBoard {
+                full_name: "News.Board_1.0.0.0_x64__test".into(),
+            },
             image: None,
         }
     }
@@ -392,7 +393,7 @@ pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
         return Err(Refusal::InAiJob);
     }
     match &p.client {
-        Client::PackagedBoard { .. } | Client::LegacyBoard => Ok(()),
+        Client::PackagedBoard { .. } => Ok(()),
         Client::Other(r) => Err(*r),
     }
 }
@@ -703,7 +704,6 @@ mod tests {
     fn admission_table() {
         let base = Peer::board();
         let clients = [
-            Client::LegacyBoard,
             Client::PackagedBoard {
                 full_name: "News.Board_1.0.7.0_x64__abc".into(),
             },

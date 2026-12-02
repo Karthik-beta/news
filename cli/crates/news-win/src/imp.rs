@@ -347,59 +347,6 @@ pub fn server_image(client: &NamedPipeClient) -> io::Result<String> {
     image_path(p.0)
 }
 
-/// Puts `text` on the Windows clipboard as Unicode text, for Board's Copy buttons. Direct Win32 calls
-/// rather than eframe's `clipboard` feature: that feature's arboard crashed the release `news.exe board`
-/// at start (1 Dec 2026) inside the delay-load helper for the GUI DLLs (`news/build.rs`).
-#[allow(unsafe_code)]
-pub fn copy_text(text: &str) -> io::Result<()> {
-    use windows_sys::Win32::Foundation::GlobalFree;
-    use windows_sys::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
-    };
-    use windows_sys::Win32::System::Memory::{
-        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
-    };
-    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
-    let units: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-    let bytes = units.len() * 2;
-    // SAFETY: no owner window; closed below on every path once opened.
-    if unsafe { OpenClipboard(null_mut()) } == 0 {
-        return Err(last());
-    }
-    // SAFETY: the clipboard is open; the moveable block is locked, filled with exactly `bytes` bytes,
-    // unlocked, and then owned by the clipboard (freed here only if SetClipboardData refuses it).
-    let result = unsafe {
-        if EmptyClipboard() == 0 {
-            Err(last())
-        } else {
-            let h = GlobalAlloc(GMEM_MOVEABLE, bytes);
-            if h.is_null() {
-                Err(last())
-            } else {
-                let p = GlobalLock(h).cast::<u16>();
-                if p.is_null() {
-                    let e = last();
-                    GlobalFree(h);
-                    Err(e)
-                } else {
-                    std::ptr::copy_nonoverlapping(units.as_ptr(), p, units.len());
-                    GlobalUnlock(h);
-                    if SetClipboardData(u32::from(CF_UNICODETEXT), h).is_null() {
-                        let e = last();
-                        GlobalFree(h);
-                        Err(e)
-                    } else {
-                        Ok(())
-                    }
-                }
-            }
-        }
-    };
-    // SAFETY: closes the clipboard opened above.
-    unsafe { CloseClipboard() };
-    result
-}
-
 /// A Job Object.
 #[derive(Debug)]
 pub struct Job(Handle);

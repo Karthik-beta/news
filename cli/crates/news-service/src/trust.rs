@@ -1,8 +1,7 @@
 //! Which Hotline client is Board (ADR 0019 §6.2), and `news service trust-board` (§5).
 //!
 //! A client is classified once, at connect, while the service holds its process handle (so the pid
-//! cannot be reused under it). The egui Board keeps today's rule (the installed `news.exe` with
-//! argv[1] `board`) until its removal. The packaged Board must have the pinned package family in its
+//! cannot be reused under it). The packaged Board must have the pinned package family in its
 //! token, run `NewsBoard.exe` from exactly `<Program Files>\WindowsApps\<its package full name>\`, opened
 //! without following a link, and carry exactly one Authenticode signature that `WinVerifyTrust`
 //! accepts (or reports only an untrusted root for) whose leaf's SHA-256 is pinned in the admin-only
@@ -178,32 +177,23 @@ pub struct Classifier<P> {
     platform: P,
     /// `FOLDERID_ProgramFiles` (from the known-folder API, never the environment).
     program_files: PathBuf,
-    /// The installed `news.exe` (the egui Board's image).
-    installed_exe: PathBuf,
     /// (volume, file id, final path) -> the signer leaf's SHA-256, for signatures that passed.
     verdicts: Mutex<HashMap<(u64, u128, String), [u8; 32]>>,
 }
 
 impl<P: Platform> Classifier<P> {
-    pub fn new(platform: P, program_files: PathBuf, installed_exe: PathBuf) -> Self {
+    pub fn new(platform: P, program_files: PathBuf) -> Self {
         Self {
             platform,
             program_files,
-            installed_exe,
             verdicts: Mutex::default(),
         }
     }
 
     pub fn classify(&self, f: &PeerFacts, trust: Option<&BoardTrust>) -> Client {
+        // Only a packaged app can be Board: anything without a package identity is not.
         let Some(family) = f.package_family.as_deref() else {
-            if !news_win::same_image(&f.image, &self.installed_exe.to_string_lossy()) {
-                return Client::Other(Refusal::NotOurImage);
-            }
-            return if f.argv.get(1).map(String::as_str) == Some("board") {
-                Client::LegacyBoard
-            } else {
-                Client::Other(Refusal::NotBoard)
-            };
+            return Client::Other(Refusal::NotBoard);
         };
         match self.packaged(f, family, trust) {
             Ok(full_name) => Client::PackagedBoard { full_name },
@@ -576,11 +566,7 @@ mod tests {
 
     #[test]
     fn a_client_chosen_path_is_refused_before_any_file_access() {
-        let c = Classifier::new(
-            NeverOpens,
-            PathBuf::from(PF),
-            PathBuf::from(format!(r"{PF}\News\news.exe")),
-        );
+        let c = Classifier::new(NeverOpens, PathBuf::from(PF));
         for image in [
             format!(r"\\attacker.example\share\WindowsApps\{FULL}\NewsBoard.exe"),
             r"\\attacker.example@SSL\DavWWWRoot\NewsBoard.exe".to_owned(),
@@ -602,12 +588,7 @@ mod tests {
     }
 
     fn classify(fake: Fake, f: &PeerFacts, t: Option<&BoardTrust>) -> Client {
-        Classifier::new(
-            Counting(fake, AtomicU32::new(0)),
-            PathBuf::from(PF),
-            PathBuf::from(format!(r"{PF}\News\news.exe")),
-        )
-        .classify(f, t)
+        Classifier::new(Counting(fake, AtomicU32::new(0)), PathBuf::from(PF)).classify(f, t)
     }
 
     #[test]
@@ -626,11 +607,7 @@ mod tests {
 
     #[test]
     fn the_packaged_board_is_admitted_and_its_verdict_cached() {
-        let c = Classifier::new(
-            Counting(good(), AtomicU32::new(0)),
-            PathBuf::from(PF),
-            PathBuf::from(format!(r"{PF}\News\news.exe")),
-        );
+        let c = Classifier::new(Counting(good(), AtomicU32::new(0)), PathBuf::from(PF));
         let want = Client::PackagedBoard {
             full_name: FULL.into(),
         };
@@ -847,7 +824,7 @@ mod tests {
     }
 
     #[test]
-    fn the_egui_board_keeps_todays_rule() {
+    fn a_client_with_no_package_is_never_board() {
         let news = format!(r"{PF}\News\news.exe");
         let unpackaged = |image: &str, argv: &[&str]| PeerFacts {
             image: image.to_owned(),
@@ -857,28 +834,15 @@ mod tests {
             ..packaged()
         };
         let t = trust();
-        for (f, want) in [
-            (
-                unpackaged(&news, &[news.as_str(), "board"]),
-                Client::LegacyBoard,
-            ),
-            (
-                unpackaged(&news.to_uppercase(), &[news.as_str(), "board"]),
-                Client::LegacyBoard,
-            ),
-            (
-                unpackaged(&news, &[news.as_str(), "run", "status"]),
-                Client::Other(Refusal::NotBoard),
-            ),
-            (
-                unpackaged(r"C:\dev\news\target\debug\news.exe", &["news", "board"]),
-                Client::Other(Refusal::NotOurImage),
-            ),
-            (
-                unpackaged(r"C:\Program Files\PowerShell\7\pwsh.exe", &["pwsh"]),
-                Client::Other(Refusal::NotOurImage),
-            ),
+        // The retired `news.exe board` included: the installed image with `board` is refused like any other.
+        for f in [
+            unpackaged(&news, &[news.as_str(), "board"]),
+            unpackaged(&news.to_uppercase(), &[news.as_str(), "board"]),
+            unpackaged(&news, &[news.as_str(), "run", "status"]),
+            unpackaged(r"C:\dev\news\target\debug\news.exe", &["news", "board"]),
+            unpackaged(r"C:\Program Files\PowerShell\7\pwsh.exe", &["pwsh"]),
         ] {
+            let want = Client::Other(Refusal::NotBoard);
             assert_eq!(classify(good(), &f, Some(&t)), want, "{f:?}");
             assert_eq!(classify(good(), &f, None), want, "{f:?}");
         }

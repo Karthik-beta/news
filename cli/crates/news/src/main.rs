@@ -135,24 +135,6 @@ fn exit(code: i32) -> ExitCode {
 fn main() -> ExitCode {
     // Before any reqwest client is built (Ticker, OTLP exporter, Runner); see the function's doc.
     news_wire::runner::install_tls_provider();
-    // Board is a window: it needs the main thread and prints no envelope. It also needs `board` as
-    // argv[1], which the Hotline checks (ADR 0007 decision 8), so it is not routed through clap.
-    // `args_os`, not `args`: `args` panics on an argument that is not Unicode, before clap can turn it
-    // into a usage error.
-    let argv: Vec<std::ffi::OsString> = std::env::args_os().collect();
-    if argv.get(1).is_some_and(|a| a == "board") {
-        let rest: Option<Vec<String>> = argv[2..]
-            .iter()
-            .map(|a| a.to_str().map(str::to_owned))
-            .collect();
-        return match rest {
-            Some(rest) => exit(news_board::run(&rest)),
-            None => {
-                eprintln!("news board: an argument is not valid Unicode");
-                exit(2)
-            }
-        };
-    }
     // Credentials: the service installs its vault reader in `service run`; elsewhere (the terminal)
     // only the environment is read.
     let started = Instant::now();
@@ -414,7 +396,7 @@ mod tests {
         let have = commands::schema_commands();
         for (path, _) in leaves() {
             // `board` opens a window and prints no envelope: it has no contract.
-            if path == "publish" || path == "board" {
+            if path == "publish" {
                 continue;
             }
             assert!(

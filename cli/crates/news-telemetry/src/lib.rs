@@ -7,7 +7,7 @@
 //!
 //! * [`KINDS`] and [`handle`]: the analytics ingestion job, the daily Cloudflare Web Analytics pull
 //!   into `traffic_daily` (`traffic.pull`; TD "Event sources": cloud usage pulled through their APIs).
-//!   Ticker owns it; it was Board's until the name `news-board` went to the desktop app (#29).
+//!   Ticker owns it.
 //!
 //! Telemetry never fails a command: when ClickHouse or the collector is down, the call still succeeds
 //! and the problem is logged at `debug`. `NEWS_TELEMETRY=off` turns both off.

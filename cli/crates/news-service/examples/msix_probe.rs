@@ -60,7 +60,6 @@ mod probe {
     fn client_verdict(c: &Client) -> &'static str {
         match c {
             Client::PackagedBoard { .. } => "ok",
-            Client::LegacyBoard => "legacy_board",
             Client::Other(r) => r.as_str(),
         }
     }
@@ -101,7 +100,7 @@ mod probe {
                     .package_full_name
                     .as_ref()
                     .map(|full| program_files.join("WindowsApps").join(full).join(BOARD_EXE));
-                let c = Classifier::new(Win, program_files, install.exe.clone());
+                let c = Classifier::new(Win, program_files);
                 (facts, c, image, Some(held))
             }
             Some("file") => {
@@ -121,7 +120,7 @@ mod probe {
                     package_family: Some(family_name(PACKAGE_NAME, PUBLISHER)),
                     package_full_name: Some(full),
                 };
-                let c = Classifier::new(Win, work, install.exe.clone());
+                let c = Classifier::new(Win, work);
                 (facts, c, Some(exe), None)
             }
             _ => return Err("usage: msix_probe serve|file --pins <dir> [...]".into()),

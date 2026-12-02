@@ -300,7 +300,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: cli
-      - run: cargo test --locked -p news-win -p news-hotline -p news-fake-bureau -p news-ghost -p news-service -p news-board
+      - run: cargo test --locked -p news-win -p news-hotline -p news-fake-bureau -p news-ghost -p news-service
       # M11 (ADR 0019): what a Low-integrity child can read of Credential Manager. The test passes on any
       # answer and prints it (the run above hides a passing test's output), also into the job summary.
       - name: Low-integrity child vs Credential Manager (results)
