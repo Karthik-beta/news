@@ -200,7 +200,7 @@ When Windows' "Animation effects" is off (`UISettings.AnimationsEnabled == false
 - **Smallest window 720 × 480 epx** (`board.window-min-width`, `-height`).
 - **Title bar:** WinUI `TitleBar` with `ExtendsContentIntoTitleBar`, tall, 48 epx (`board.titlebar`), on Mica. Left to right:
   - the wordmark "News Board" (`NewsWordmarkTextStyle`, crimson) with `space.5` before it (R3: the full name, not "Board" alone as `identity.md` proposed: the title bar is where the brand sits, and "Board" alone is ambiguous in Alt+Tab);
-  - the palette field, centred in the space between wordmark and status, filling it up to `board.palette-max-width` (560 epx; Karthik, 2 Dec 2026: it had sat at its placeholder's width): "Search runs, pages and commands" with `Ctrl` `K` chips;
+  - the palette field, centred in the space between wordmark and status, filling it up to `board.palette-max-width` (560 epx; Karthik, 2 Dec 2026: it had sat at its placeholder's width): "Search runs, pages and commands" ("Search" below 960 epx, where the long one would clip) with `Ctrl` `K` chips;
   - the status in words, `type.label`, `ink-2` (`color.live` while the service is up): "Service up" and, when it matters, "Docker healthy";
   - Windows' caption buttons, foreground `color.ink`, hover `color.wash` (close keeps Windows' own red hover: it is the OS's control).
   - Nothing else: no app icon (the taskbar shows the tile), no hamburger, no global Back, no theme button (R2). Theme lives in Settings and the palette.

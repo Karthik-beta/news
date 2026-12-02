@@ -225,6 +225,8 @@ public sealed partial class MainWindow : Window
 
         // design/board.md D9: the Fixture notice shortens below 960 epx so the palette field keeps a usable width.
         FixtureWords.Text = top ? "Fixture data:" : "Fixture data, not the Bureau:";
+        Palette.PlaceholderText = top ? "Search" : "Search runs, pages and commands"; // the long one clips below 960
+
         if (Nav.PaneDisplayMode == mode)
         {
             return;

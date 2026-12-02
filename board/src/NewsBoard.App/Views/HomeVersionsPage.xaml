@@ -19,11 +19,11 @@
           <Grid Padding="0,0,0,5">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="120" />
-              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="120" />
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="120" />
               <ColumnDefinition Width="70" />
-              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="100" />
             </Grid.ColumnDefinitions>
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Curation" />
             <TextBlock Grid.Column="1" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Published" />
@@ -40,11 +40,11 @@
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="100" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Margin="0,5,16,5" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="1" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Published}" TextWrapping="Wrap" />
