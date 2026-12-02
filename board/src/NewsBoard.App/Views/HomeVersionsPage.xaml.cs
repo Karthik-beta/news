@@ -51,6 +51,9 @@ public sealed partial class HomeVersionsPage
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            // Dialogs sit outside Root, in the popup layer: Board's theme, not Windows'.
+            RequestedTheme = ActualTheme,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = row.ConfirmTitle,
             Content = row.ConfirmBody,
             PrimaryButtonText = row.ActionName,

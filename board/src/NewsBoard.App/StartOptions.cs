@@ -48,6 +48,10 @@ public sealed class StartOptions
     /// <summary>Fixture only: the canned update state Settings, Updates shows (<c>current</c>, <c>available</c> or <c>failed</c>), opening that section; null for none.</summary>
     public string? Updates { get; private init; }
 
+    /// <summary>Fixture only: after the PNG, show the window as the screen draws it (caption buttons and backdrop, which
+    /// the PNG cannot hold), print its rectangle and wait for the harness to copy the screen.</summary>
+    public bool WindowShot { get; private init; }
+
     /// <summary>A run driven by a script, not Karthik: no single-instance hand-off and no saved placement.</summary>
     public bool Automated => SelfTest || ScreenshotPath is not null;
 
@@ -114,6 +118,7 @@ public sealed class StartOptions
             OpenForm = args.Contains("--open-form", StringComparer.Ordinal),
             SwitchTheme = switchTheme,
             Updates = updates,
+            WindowShot = args.Contains("--window-shot", StringComparer.Ordinal),
         };
 #else
         return new StartOptions { SelfTest = selfTest };

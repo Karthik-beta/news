@@ -160,6 +160,8 @@ public sealed partial class DeskPage
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            // Dialogs sit outside Root, in the popup layer: Board's theme, not Windows'.
+            RequestedTheme = ActualTheme,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = ViewModel.RejectQuestion,
             Content = "The run stops at this gate. This cannot be undone.",
