@@ -276,11 +276,13 @@ mod stub {
     pub fn cred_delete(_target: &str) -> io::Result<()> {
         unsupported()
     }
-    pub fn cred_secrets(_want: impl Fn(&str) -> bool) -> Vec<zeroize::Zeroizing<Vec<u8>>> {
-        Vec::new()
+    pub fn cred_secrets(
+        _want: impl Fn(&str) -> bool,
+    ) -> io::Result<Vec<zeroize::Zeroizing<Vec<u8>>>> {
+        unsupported()
     }
-    pub fn user_env(_name: &str) -> Option<zeroize::Zeroizing<String>> {
-        None
+    pub fn env_var(_machine: bool, _name: &str) -> io::Result<Option<zeroize::Zeroizing<String>>> {
+        unsupported()
     }
     pub fn read_password(_prompt: &str) -> io::Result<zeroize::Zeroizing<Vec<u16>>> {
         unsupported()

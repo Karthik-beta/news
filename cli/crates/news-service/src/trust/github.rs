@@ -38,7 +38,7 @@ const OPTIONAL_PERMISSION: (&str, &str) = ("contents", "read");
 
 /// What `.github/CODEOWNERS` on `main` must give to Karthik alone (§5, "The identity split"):
 /// folders and files, without a leading `/`.
-pub const OWNED_PATHS: [&str; 9] = [
+pub const OWNED_PATHS: [&str; 11] = [
     ".github",
     "board/signing",
     "board/packaging",
@@ -46,12 +46,19 @@ pub const OWNED_PATHS: [&str; 9] = [
     "cli/crates/news-hotline",
     "scripts/update-bureau.ps1",
     "cli/crates/news-service/src/trust.rs",
+    "cli/crates/news-service/src/trust",
+    "cli/crates/news-wire/src/runner.rs",
     "cli/crates/news-service/src/vault.rs",
     "cli/crates/news-service/src/install.rs",
 ];
 
-/// The environment variables `gh` and git read a GitHub token from (K5).
-pub const TOKEN_VARIABLES: [&str; 3] = ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN"];
+/// The environment variables `gh`, git and the GitHub MCP server read a GitHub token from (K5).
+pub const TOKEN_VARIABLES: [&str; 4] = [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_PERSONAL_ACCESS_TOKEN",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Method {
@@ -388,8 +395,10 @@ pub async fn check_app<H: Http>(h: &H, token: &str, client_id: &str) -> Result<(
     if total != 1 {
         return Err(app(format!("{total} installations, not one")));
     }
-    if i["client_id"].as_str().is_some_and(|c| c != client_id) {
-        return Err(app("the installation is another app's".into()));
+    if i["client_id"].as_str() != Some(client_id) {
+        return Err(app(
+            "the installation is not this app's (its client_id differs or is missing)".into(),
+        ));
     }
     if !i["account"]["login"]
         .as_str()
@@ -443,7 +452,8 @@ pub async fn check_app<H: Http>(h: &H, token: &str, client_id: &str) -> Result<(
 // ---- 3. K4 and K5 -------------------------------------------------------------------------------
 
 /// The rules on `main`, CODEOWNERS and the `board-release` environment are as K4 sets them.
-pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<(), NewsError> {
+/// Returns the ids of the rulesets that require code-owner review, for [`confirm_no_bypass`].
+pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<Vec<u64>, NewsError> {
     let k4 = |what: String| {
         NewsError::precondition(format!("K4 is not in force: {what}")).with_hint(
             "run `pwsh scripts/board-ruleset.ps1` with your own login (K4), then trust-board again",
@@ -453,16 +463,29 @@ pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<(), NewsError> {
     let rules = get_json(h, token, &format!("{repo}/rules/branches/main"))
         .await?
         .unwrap_or_default();
-    let code_owner_review = rules.as_array().is_some_and(|a| {
-        a.iter().any(|r| {
-            r["type"] == "pull_request" && r["parameters"]["require_code_owner_review"] == true
+    let code_owner_rules: Vec<&Value> = rules
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter(|r| {
+                    r["type"] == "pull_request"
+                        && r["parameters"]["require_code_owner_review"] == true
+                })
+                .collect()
         })
-    });
-    if !code_owner_review {
+        .unwrap_or_default();
+    if code_owner_rules.is_empty() {
         return Err(k4(
             "the rules on main do not require code-owner review".into()
         ));
     }
+    let mut rulesets: Vec<u64> = code_owner_rules
+        .iter()
+        .map(|r| r["ruleset_id"].as_u64())
+        .collect::<Option<_>>()
+        .ok_or_else(|| k4("a code-owner rule on main names no ruleset".into()))?;
+    rulesets.sort_unstable();
+    rulesets.dedup();
     let c = get_json(
         h,
         token,
@@ -531,7 +554,40 @@ pub async fn check_k4<H: Http>(h: &H, token: &str) -> Result<(), NewsError> {
     if !main_only {
         return Err(k4(format!("{ENVIRONMENT} does not deploy from main only")));
     }
-    Ok(())
+    Ok(rulesets)
+}
+
+/// The K4 condition trust-board cannot read with Karthik's app token (a ruleset's bypass list
+/// needs Administration, which the app must not have): he checks it by hand and types `yes`.
+pub fn confirm_no_bypass(
+    rulesets: &[u64],
+    say: &mut dyn FnMut(&str),
+    answer: &mut dyn FnMut() -> std::io::Result<String>,
+) -> Result<(), NewsError> {
+    let links: Vec<String> = rulesets
+        .iter()
+        .map(|id| format!("  https://github.com/{OWNER}/{REPO}/settings/rules/{id}"))
+        .collect();
+    say(&format!(
+        "K4, checked by you: open each ruleset that requires code-owner review on main\n{}\n\
+         Its \"Bypass list\" must be empty: no role (not Write, Maintain or Repository admin), no \
+         team, no user, no app (not Claude, not any bot) and no deploy key. Type yes if every one \
+         is empty, anything else to stop:",
+        links.join("\n")
+    ));
+    let reply = answer().map_err(|e| {
+        NewsError::precondition(format!(
+            "cannot read your answer ({e}); nothing was changed"
+        ))
+    })?;
+    if reply.trim().eq_ignore_ascii_case("yes") {
+        Ok(())
+    } else {
+        Err(NewsError::precondition(
+            "K4 is not confirmed: nobody but you may bypass the main ruleset; nothing was changed",
+        )
+        .with_hint("empty the ruleset's bypass list (K4), then run trust-board again"))
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -593,9 +649,9 @@ fn codeowners_gap(text: &str, owner: &str) -> Option<&'static str> {
     })
 }
 
-/// No GitHub credential found on the laptop belongs to a repository admin. Each is used once, to
-/// ask `/user` who it is (one `/user` rejects is ignored); the app token then reads that user's
-/// permission. Returns how many were checked.
+/// No GitHub credential found on the laptop belongs to Karthik or to a repository admin. Each is
+/// used once, to ask `/user` who it is (one `/user` rejects is ignored); the app token then reads
+/// that user's permission. Returns how many were checked.
 pub async fn check_k5<H: Http>(
     h: &H,
     token: &str,
@@ -624,6 +680,11 @@ pub async fn check_k5<H: Http>(
                 message(&v)
             )));
         };
+        if login.eq_ignore_ascii_case(OWNER) {
+            return Err(NewsError::precondition(K5_REFUSAL).with_details(json!({
+                "admin_login": login,
+            })));
+        }
         let p = get_json(
             h,
             token,
@@ -649,6 +710,91 @@ pub fn hosts_yml_tokens(text: &str) -> Vec<Zeroizing<String>> {
         .filter(|v| !v.is_empty())
         .map(|v| Zeroizing::new(v.to_owned()))
         .collect()
+}
+
+/// Tokens for github.com in git's credential store (`~/.git-credentials`: `https://user:token@host`).
+pub fn git_credentials_tokens(text: &str) -> Vec<Zeroizing<String>> {
+    text.lines()
+        .filter_map(|l| reqwest::Url::parse(l.trim()).ok())
+        .filter(|u| {
+            u.host_str().is_some_and(|h| {
+                h.eq_ignore_ascii_case("github.com") || h.eq_ignore_ascii_case("api.github.com")
+            })
+        })
+        .filter_map(|u| {
+            let secret = u.password().unwrap_or(u.username());
+            (!secret.is_empty()).then(|| Zeroizing::new(secret.to_owned()))
+        })
+        .collect()
+}
+
+/// Passwords for github.com (or `default`) in a `_netrc` / `.netrc`.
+pub fn netrc_tokens(text: &str) -> Vec<Zeroizing<String>> {
+    let mut out = Vec::new();
+    let mut github = false;
+    let mut words = text.split_whitespace();
+    while let Some(w) = words.next() {
+        match w {
+            "machine" => {
+                github = words.next().is_some_and(|m| {
+                    m.eq_ignore_ascii_case("github.com") || m.eq_ignore_ascii_case("api.github.com")
+                });
+            }
+            "default" => github = true,
+            "password" => {
+                if let Some(p) = words.next().filter(|_| github) {
+                    out.push(Zeroizing::new(p.to_owned()));
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Every value of a [`TOKEN_VARIABLES`] key anywhere in a JSON file such as `~/.claude.json`
+/// (where MCP servers keep `GITHUB_PERSONAL_ACCESS_TOKEN` in their `env`).
+pub fn json_tokens(text: &str) -> Result<Vec<Zeroizing<String>>, String> {
+    fn walk(v: &Value, out: &mut Vec<Zeroizing<String>>) {
+        match v {
+            Value::Object(m) => {
+                for (k, v) in m {
+                    match v {
+                        Value::String(s) if TOKEN_VARIABLES.contains(&k.as_str()) => {
+                            if !s.is_empty() {
+                                out.push(Zeroizing::new(s.clone()));
+                            }
+                        }
+                        _ => walk(v, out),
+                    }
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
+            _ => {}
+        }
+    }
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    walk(&v, &mut out);
+    Ok(out)
+}
+
+/// A credential store's text: `None` when the file does not exist; any other read error refuses
+/// (K5 must not pass because a store could not be read).
+pub fn read_store(path: &std::path::Path) -> Result<Option<Zeroizing<String>>, NewsError> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => Ok(Some(Zeroizing::new(t))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(unreadable(&path.display().to_string(), &e.to_string())),
+    }
+}
+
+/// The refusal when a place K5 must look cannot be read.
+pub fn unreadable(place: &str, why: &str) -> NewsError {
+    NewsError::precondition(format!(
+        "cannot read {place} ({why}), so K5 cannot check it; nothing was changed"
+    ))
+    .with_hint("fix the access to it (or remove it), then run trust-board again")
 }
 
 /// A Credential Manager target holding a github.com token: `gh`'s keyring entries
@@ -696,13 +842,15 @@ pub fn seal(key: &crypto_box::PublicKey, plain: &[u8]) -> Result<String, NewsErr
 }
 
 /// Set the sealed PFX (base64) and its password as `board-release` secrets, and the pin as its
-/// variable. Any refusal is an error; nothing here touches the laptop.
+/// variable. Any refusal is an error; nothing here touches the laptop. `changed` is set once GitHub
+/// may hold anything new: after a write succeeds, or one fails without an answer or with a 5xx.
 pub async fn upload<H: Http>(
     h: &H,
     token: &str,
     pfx: &[u8],
     password: &str,
     pin_hex: &str,
+    changed: &mut bool,
 ) -> Result<(), NewsError> {
     let env = format!("/repos/{OWNER}/{REPO}/environments/{ENVIRONMENT}");
     let key = get_json(h, token, &format!("{env}/secrets/public-key"))
@@ -735,14 +883,18 @@ pub async fn upload<H: Http>(
                 Body::Json(body),
             )
             .await
+            .inspect_err(|_| *changed = true)
             .map_err(net(&path))?;
         if !r.ok() {
+            // A 4xx is a clean refusal; a 5xx may have been applied.
+            *changed |= r.status >= 500;
             return Err(NewsError::upstream(format!(
                 "GitHub refused {name} ({}): {}",
                 r.status,
                 message(&r.json())
             )));
         }
+        *changed = true;
     }
     let var = json!({"name": PIN_VARIABLE, "value": pin_hex});
     let path = format!("{env}/variables/{PIN_VARIABLE}");
@@ -907,6 +1059,8 @@ pub(crate) mod tests {
 /cli/crates/news-hotline/ @Karthik-beta
 /scripts/update-bureau.ps1 @Karthik-beta
 /cli/crates/news-service/src/trust.rs @Karthik-beta
+/cli/crates/news-service/src/trust/ @Karthik-beta
+/cli/crates/news-wire/src/runner.rs @Karthik-beta
 /cli/crates/news-service/src/vault.rs @Karthik-beta
 /cli/crates/news-service/src/install.rs @Karthik-beta
 /board/src/ @agents-test
@@ -938,7 +1092,7 @@ pub(crate) mod tests {
             Method::Get,
             &api(&format!("{repo}/rules/branches/main")),
             200,
-            json!([{"type": "deletion"}, {"type": "pull_request",
+            json!([{"type": "deletion", "ruleset_id": 9}, {"type": "pull_request", "ruleset_id": 9,
                 "parameters": {"require_code_owner_review": true, "required_approving_review_count": 0}}]),
         );
         m.set(
@@ -1166,11 +1320,19 @@ pub(crate) mod tests {
                 "2 installations",
             ),
             (
+                "no client_id",
+                "/user/installations",
+                200,
+                json!({"total_count": 1, "installations": [{"id": 77,
+                "account": {"login": OWNER}, "repository_selection": "selected", "permissions": good_perms.clone()}]}),
+                "not this app's",
+            ),
+            (
                 "wrong app",
                 "/user/installations",
                 200,
                 inst("Iv23liOTHER", "selected", good_perms.clone()),
-                "another app",
+                "not this app's",
             ),
             (
                 "all repositories",
@@ -1278,7 +1440,7 @@ pub(crate) mod tests {
 
     #[test]
     fn k4_must_be_in_force() {
-        assert!(block(check_k4(&github_ok(), APP_TOKEN)).is_ok());
+        assert_eq!(block(check_k4(&github_ok(), APP_TOKEN)).unwrap(), [9]);
         let repo = format!("/repos/{OWNER}/{REPO}");
         let env = format!("{repo}/environments/{ENVIRONMENT}");
         let env_with = |patch: &dyn Fn(&mut Value)| {
@@ -1304,6 +1466,31 @@ pub(crate) mod tests {
                 200,
                 json!([{"type": "pull_request", "parameters": {"require_code_owner_review": false}}]),
                 "code-owner review",
+            ),
+            (
+                "a code-owner rule with no ruleset",
+                format!("{repo}/rules/branches/main"),
+                200,
+                json!([{"type": "pull_request", "parameters": {"require_code_owner_review": true}}]),
+                "names no ruleset",
+            ),
+            (
+                "CODEOWNERS misses trust/",
+                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
+                200,
+                owners(
+                    &CODEOWNERS.replace("/cli/crates/news-service/src/trust/ @Karthik-beta\n", ""),
+                ),
+                "cli/crates/news-service/src/trust",
+            ),
+            (
+                "CODEOWNERS misses runner.rs",
+                format!("{repo}/contents/.github/CODEOWNERS?ref=main"),
+                200,
+                owners(
+                    &CODEOWNERS.replace("/cli/crates/news-wire/src/runner.rs @Karthik-beta\n", ""),
+                ),
+                "news-wire/src/runner.rs",
             ),
             (
                 "no CODEOWNERS",
@@ -1575,6 +1762,90 @@ pub(crate) mod tests {
             json!({}),
         );
         assert!(block(check_k5(&m, APP_TOKEN, &creds(&["test-odd-cred"]))).is_err());
+        // Karthik's own login stops it even if its permission read says less than admin.
+        m.set(
+            Method::Get,
+            &perm("Karthik-beta"),
+            200,
+            json!({"permission": "write", "role_name": "write"}),
+        );
+        m.on(
+            Method::Get,
+            &api("/user"),
+            Some("test-own-cred"),
+            200,
+            json!({"login": "karthik-BETA"}),
+        );
+        assert_eq!(
+            precondition_message(block(check_k5(&m, APP_TOKEN, &creds(&["test-own-cred"])))),
+            K5_REFUSAL
+        );
+        assert!(
+            m.sent(Method::Get, &perm("karthik-BETA")).is_empty(),
+            "refused before the read"
+        );
+    }
+
+    #[test]
+    fn the_ruleset_bypass_list_is_confirmed_by_hand() {
+        let mut said = String::new();
+        let ok = confirm_no_bypass(&[9, 12], &mut |s| said.push_str(s), &mut || {
+            Ok(" Yes\r\n".into())
+        });
+        assert!(ok.is_ok());
+        assert!(said.contains("https://github.com/Karthik-beta/news/settings/rules/9"));
+        assert!(said.contains("/settings/rules/12") && said.contains("Bypass list"));
+        for answer in ["", "no", "y", "yes please"] {
+            let r = confirm_no_bypass(&[9], &mut |_| {}, &mut || Ok(answer.to_owned()));
+            assert!(
+                r.unwrap_err().message.contains("not confirmed"),
+                "{answer:?}"
+            );
+        }
+        let r = confirm_no_bypass(&[9], &mut |_| {}, &mut || {
+            Err(std::io::Error::other("closed"))
+        });
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn more_credential_stores_are_read_and_a_store_that_cannot_be_read_refuses() {
+        let strs = |v: Vec<Zeroizing<String>>| v.iter().map(|z| z.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            strs(git_credentials_tokens(
+                "https://someone:test-store-token@github.com\nhttps://x:test-other@gitlab.com\n\nnot a url\n"
+            )),
+            ["test-store-token"]
+        );
+        assert_eq!(
+            strs(netrc_tokens(
+                "machine gitlab.com login a password test-not-github\nmachine github.com\n  login someone\n  password test-netrc\ndefault login b password test-default\n"
+            )),
+            ["test-netrc", "test-default"]
+        );
+        let claude = r#"{"mcpServers": {"github": {"command": "x", "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "test-mcp"}}},
+            "projects": {"D:/p": {"mcpServers": {"gh": {"env": {"GH_TOKEN": "test-project"}}}}}, "other": "test-ignored"}"#;
+        assert_eq!(
+            strs(json_tokens(claude).unwrap()),
+            ["test-mcp", "test-project"]
+        );
+        assert!(json_tokens("{not json").is_err());
+        // Missing is fine; present but unreadable (here a folder) refuses.
+        let dir = std::env::temp_dir().join(format!("news-k5-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(read_store(&dir.join("absent")).unwrap().is_none());
+        std::fs::write(dir.join("present"), "test").unwrap();
+        assert_eq!(
+            read_store(&dir.join("present")).unwrap().unwrap().as_str(),
+            "test"
+        );
+        assert!(
+            read_store(&dir)
+                .unwrap_err()
+                .message
+                .contains("K5 cannot check it")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1616,7 +1887,15 @@ pub(crate) mod tests {
     fn the_upload_seals_both_secrets_for_the_environment_key_and_sets_the_pin() {
         let m = github_ok();
         let pfx = b"\x30\x82test pfx bytes".to_vec();
-        block(upload(&m, APP_TOKEN, &pfx, "test-password", "ab12")).unwrap();
+        block(upload(
+            &m,
+            APP_TOKEN,
+            &pfx,
+            "test-password",
+            "ab12",
+            &mut false,
+        ))
+        .unwrap();
         let sk = crypto_box::SecretKey::from(SEAL_SECRET_KEY);
         let env = format!("/repos/{OWNER}/{REPO}/environments/{ENVIRONMENT}");
         for (name, want) in [
@@ -1659,7 +1938,15 @@ pub(crate) mod tests {
             201,
             json!({}),
         );
-        block(upload(&m, APP_TOKEN, &pfx, "test-password", "ab12")).unwrap();
+        block(upload(
+            &m,
+            APP_TOKEN,
+            &pfx,
+            "test-password",
+            "ab12",
+            &mut false,
+        ))
+        .unwrap();
         assert_eq!(
             m.sent(Method::Post, &api(&format!("{env}/variables")))
                 .len(),
@@ -1669,6 +1956,7 @@ pub(crate) mod tests {
         for (method, path, status) in [
             (Method::Get, format!("{env}/secrets/public-key"), 404),
             (Method::Put, format!("{env}/secrets/{PFX_SECRET}"), 403),
+            (Method::Put, format!("{env}/secrets/{PFX_SECRET}"), 500),
             (Method::Put, format!("{env}/secrets/{PASSWORD_SECRET}"), 422),
             (
                 Method::Patch,
@@ -1678,10 +1966,23 @@ pub(crate) mod tests {
         ] {
             let m = github_ok();
             m.set(method, &api(&path), status, json!({"message": "no"}));
+            let mut changed = false;
             assert!(
-                block(upload(&m, APP_TOKEN, &pfx, "test-password", "ab12")).is_err(),
+                block(upload(
+                    &m,
+                    APP_TOKEN,
+                    &pfx,
+                    "test-password",
+                    "ab12",
+                    &mut changed
+                ))
+                .is_err(),
                 "{path}"
             );
+            // GitHub may hold something new once the first secret was set.
+            let clean =
+                path.ends_with("public-key") || (path.ends_with(PFX_SECRET) && status < 500);
+            assert_eq!(changed, !clean, "{path} {status}");
         }
         let m = github_ok();
         m.set(
@@ -1691,7 +1992,7 @@ pub(crate) mod tests {
             json!({"key_id": "k", "key": "c2hvcnQ="}),
         );
         assert!(
-            block(upload(&m, APP_TOKEN, &pfx, "p", "ab")).is_err(),
+            block(upload(&m, APP_TOKEN, &pfx, "p", "ab", &mut false)).is_err(),
             "a short key"
         );
     }

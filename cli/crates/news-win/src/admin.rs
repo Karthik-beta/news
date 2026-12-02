@@ -109,13 +109,19 @@ pub fn cred_delete(target: &str) -> io::Result<()> {
 /// The secrets of this user's credentials whose target name `want` accepts (`trust-board`'s K5
 /// check). Only matching blobs are copied, into zeroed-on-drop buffers.
 #[allow(unsafe_code)]
-pub fn cred_secrets(want: impl Fn(&str) -> bool) -> Vec<Zeroizing<Vec<u8>>> {
+pub fn cred_secrets(want: impl Fn(&str) -> bool) -> io::Result<Vec<Zeroizing<Vec<u8>>>> {
     use windows_sys::Win32::Security::Credentials::CredEnumerateW;
     let mut count = 0u32;
     let mut list: *mut *mut CREDENTIALW = null_mut();
     // SAFETY: no filter (every credential of this user); `list` receives an array freed with CredFree.
     if unsafe { CredEnumerateW(null(), 0, &mut count, &mut list) } == 0 {
-        return Vec::new();
+        let e = last();
+        // ERROR_NOT_FOUND: this user has no credentials at all.
+        return if e.raw_os_error() == Some(1168) {
+            Ok(Vec::new())
+        } else {
+            Err(e)
+        };
     }
     let mut out = Vec::new();
     for i in 0..count as usize {
@@ -139,23 +145,33 @@ pub fn cred_secrets(want: impl Fn(&str) -> bool) -> Vec<Zeroizing<Vec<u8>>> {
     }
     // SAFETY: frees the array CredEnumerateW allocated, once.
     unsafe { CredFree(list.cast()) };
-    out
+    Ok(out)
 }
 
-/// A string value under `HKCU\Environment` (the user's persistent environment), unexpanded.
+/// A string value of the persistent environment, unexpanded: the user's (`HKCU\Environment`) or,
+/// with `machine`, the system's (`HKLM\...\Session Manager\Environment`). `Ok(None)` when it is not
+/// set; any other failure is an error, so a caller can refuse rather than pass.
 #[allow(unsafe_code)]
-pub fn user_env(name: &str) -> Option<Zeroizing<String>> {
+pub fn env_var(machine: bool, name: &str) -> io::Result<Option<Zeroizing<String>>> {
+    use windows_sys::Win32::System::Registry::HKEY_LOCAL_MACHINE;
     use windows_sys::Win32::System::Registry::{
         RRF_NOEXPAND, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegGetValueW,
     };
-    let key = wide("Environment");
+    let (root, key) = if machine {
+        (
+            HKEY_LOCAL_MACHINE,
+            wide(r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        )
+    } else {
+        (HKEY_CURRENT_USER, wide("Environment"))
+    };
     let value = wide(name);
     let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND;
     let mut len = 0u32;
     // SAFETY: a size-only query; both names are NUL-terminated.
     let st = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            root,
             key.as_ptr(),
             value.as_ptr(),
             flags,
@@ -164,14 +180,21 @@ pub fn user_env(name: &str) -> Option<Zeroizing<String>> {
             &mut len,
         )
     };
-    if st != 0 || len < 2 {
-        return None;
+    // ERROR_FILE_NOT_FOUND: the value (or, for HKCU, the key) does not exist.
+    if st == 2 {
+        return Ok(None);
+    }
+    if st != 0 {
+        return Err(io::Error::from_raw_os_error(st as i32));
+    }
+    if len < 2 {
+        return Ok(None);
     }
     let mut buf = Zeroizing::new(vec![0u16; (len as usize).div_ceil(2)]);
     // SAFETY: `buf` holds `len` bytes; RegGetValueW writes at most that and updates `len`.
     let st = unsafe {
         RegGetValueW(
-            HKEY_CURRENT_USER,
+            root,
             key.as_ptr(),
             value.as_ptr(),
             flags,
@@ -180,12 +203,15 @@ pub fn user_env(name: &str) -> Option<Zeroizing<String>> {
             &mut len,
         )
     };
+    // Includes ERROR_MORE_DATA (the value grew between the two calls): an error, not "unset".
     if st != 0 {
-        return None;
+        return Err(io::Error::from_raw_os_error(st as i32));
     }
     let units = &buf[..(len as usize / 2).min(buf.len())];
     let end = units.iter().position(|&u| u == 0).unwrap_or(units.len());
-    String::from_utf16(&units[..end]).ok().map(Zeroizing::new)
+    String::from_utf16(&units[..end])
+        .map(|t| Some(Zeroizing::new(t)))
+        .map_err(|_| io::Error::other(format!("{name} is not valid UTF-16")))
 }
 
 // ---- DPAPI ---------------------------------------------------------------------------------------
