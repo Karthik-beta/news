@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
@@ -23,6 +24,9 @@ public sealed partial class MainWindow : Window
 
     // True while code moves the selection, so OnNavSelectionChanged neither navigates nor re-enters Go.
     private bool _settingSelection;
+
+    // Below 960 epx (Top navigation), where the title bar's words shorten (FitTitleWords).
+    private bool _narrow;
 
     private Screen? _current;
 
@@ -59,6 +63,13 @@ public sealed partial class MainWindow : Window
 
         AddShortcuts();
         ApplyMinimumSize();
+        Shell.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ShellViewModel.IsBannerOpen))
+            {
+                FitTitleWords();
+            }
+        };
         Shell.Desk.Navigate = Go;
         Activated += (_, e) =>
         {
@@ -218,10 +229,40 @@ public sealed partial class MainWindow : Window
         Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
     }
 
+    // design/board.md: the palette field fills the title bar's content cell (the space between wordmark and status),
+    // less 16 epx, up to board.palette-max-width. Fluent's TitleBar would size it to its placeholder instead, and once it
+    // judges the content too wide it left-aligns it for good; an explicit width below the cell's avoids both.
+    private void FitPalette(object sender, RoutedEventArgs e)
+    {
+        Palette.Loaded -= FitPalette;
+        if (VisualTreeHelper.GetParent(VisualTreeHelper.GetParent(Palette)) is FrameworkElement cell)
+        {
+            cell.SizeChanged += (_, args) => Fit(args.NewSize.Width);
+            Fit(cell.ActualWidth);
+        }
+
+        void Fit(double cellWidth) => Palette.Width = Math.Clamp(cellWidth - 16, 0, Palette.MaxWidth);
+    }
+
+    // design/board.md D9: below 960 epx the title bar's words shorten so the palette field keeps a usable width. The
+    // Fixture notice drops "not the Bureau", and while the banner (directly below) says the state in full, the status
+    // words step aside.
+    private void FitTitleWords()
+    {
+        var quiet = _narrow && Shell.IsBannerOpen;
+        StatusText.Visibility = quiet ? Visibility.Collapsed : Visibility.Visible;
+        FixtureWords.Text = !_narrow ? "Fixture data, not the Bureau:" : quiet ? "Fixture data" : "Fixture data:";
+    }
+
     private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var top = e.NewSize.Width < (double)Application.Current.Resources["NewsBoardStackBelow"];
         var mode = top ? NavigationViewPaneDisplayMode.Top : NavigationViewPaneDisplayMode.Left;
+
+        _narrow = top;
+        FitTitleWords();
+        Palette.PlaceholderText = top ? "Search" : "Search runs, pages and commands"; // the long one clips below 960
+
         if (Nav.PaneDisplayMode == mode)
         {
             return;

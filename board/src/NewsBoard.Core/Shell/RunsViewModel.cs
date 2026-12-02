@@ -41,6 +41,11 @@ public sealed record RunRow(string Id, string Run, string Started, string Took, 
     /// <summary>The status in words when it failed; empty otherwise.</summary>
     public string ResultStrong { get; set; } = ResultStrong;
 
+    /// <summary>The run is running: its result words show in <c>color.live</c> (design/board.md, live states).</summary>
+    public bool IsRunning => Result == RunningWords;
+
+    internal const string RunningWords = "Running";
+
     /// <summary>What a screen reader says for the row.</summary>
     public override string ToString() => Run + ", " + Result + ResultStrong + (Started.Length > 0 ? ", started " + Started + ", took " + Took : "");
 }
@@ -142,12 +147,15 @@ public sealed partial class RunsViewModel : ObservableObject
     private readonly IHotline _hotline;
     private readonly TimeProvider _time;
     private readonly Func<TimeZoneInfo> _zone;
+
+    // The status board's stalled runs (the Desk's last read): run.list has no stalled flag, and a stalled run is not live.
+    private readonly Func<IReadOnlySet<string>> _stalled;
     private string? _cursor;
 
     // Bumped by every OpenAsync, so a slower reply for a run no longer open cannot overwrite the detail.
     private int _generation;
 
-    /// <summary>A Runs screen that reads through <paramref name="hotline"/>; times in <paramref name="zone"/>.</summary>
+    /// <summary>A Runs screen that reads through <paramref name="hotline"/>; times in <paramref name="zone"/>; a running run in <paramref name="stalled"/> reads "Stalled".</summary>
     public RunsViewModel(
         IHotline hotline,
         HTierGuard guard,
@@ -156,9 +164,11 @@ public sealed partial class RunsViewModel : ObservableObject
         ObservableCollection<RunRow> runs,
         ObservableCollection<StepRow> steps,
         ObservableCollection<LogRow> log,
-        ObservableCollection<AiCallRow> aiCalls)
+        ObservableCollection<AiCallRow> aiCalls,
+        Func<IReadOnlySet<string>>? stalled = null)
     {
         _hotline = hotline;
+        _stalled = stalled ?? (() => new HashSet<string>(StringComparer.Ordinal));
         _time = time;
         _zone = zone;
         Guard = guard;
@@ -456,7 +466,7 @@ public sealed partial class RunsViewModel : ObservableObject
             var status = Text(item, "status");
             var shortId = Text(item, "short_id");
             var started = At(item, "started_at");
-            var words = RunWords(status);
+            var words = status == "running" && _stalled().Contains(shortId) ? "Stalled" : RunWords(status);
             var failed = status == "failed";
             Runs.Add(new RunRow(
                 shortId,
@@ -633,7 +643,7 @@ public sealed partial class RunsViewModel : ObservableObject
     private static string RunWords(string status) => status switch
     {
         "queued" => "Queued",
-        "running" => "Running",
+        "running" => RunRow.RunningWords,
         "waiting_approval" => "Waiting for approval",
         "waiting_ai" => "Waiting for AI",
         "pausing" => "Pausing",

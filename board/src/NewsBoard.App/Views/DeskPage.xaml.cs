@@ -75,6 +75,9 @@ public sealed partial class DeskPage
             case nameof(DeskViewModel.Strip):
                 DrawStrip();
                 break;
+            case nameof(DeskViewModel.IsLoaded):
+                ApplyWidth();
+                break;
             case nameof(DeskViewModel.AnswerLine):
                 Announce(AnswerText);
                 break;
@@ -262,8 +265,12 @@ public sealed partial class DeskPage
         // spend line (the strip goes; the inbox carries its runs) and the Next line keeps only its buttons.
         var compact = root.Size.Height < CompactBelowHeight;
         var full = compact ? Visibility.Collapsed : Visibility.Visible;
-        Band.Visibility = full;
-        CompactBand.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+
+        // Until a status board has been read (the service is down) there is no strip or spend to show: the band goes
+        // rather than leave an empty strip and a blank gap; the banner and the inbox note say why.
+        var loaded = ViewModel?.IsLoaded == true;
+        Band.Visibility = loaded && !compact ? Visibility.Visible : Visibility.Collapsed;
+        CompactBand.Visibility = loaded && compact ? Visibility.Visible : Visibility.Collapsed;
         NextCaption.Visibility = full;
         NextText.Visibility = full;
         Sheet.Padding = new Thickness(gutter, compact ? 12 : 20, gutter, 0);

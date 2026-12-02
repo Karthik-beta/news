@@ -36,6 +36,7 @@ public sealed class SourceRow
         }
 
         Health = health;
+        IsHealthy = item.Health == "green";
         var detail = new List<string>();
         if (item.HealthReason is { Length: > 0 } reason)
         {
@@ -74,6 +75,9 @@ public sealed class SourceRow
 
     /// <summary>Health in words, with the date it began when the service gives one.</summary>
     public string Health { get; }
+
+    /// <summary>The health is green: the words show in <c>color.live</c> (design/board.md, live states).</summary>
+    public bool IsHealthy { get; }
 
     /// <summary>The reason and the last failed fetch; empty when there is nothing to say.</summary>
     public string HealthDetail { get; }

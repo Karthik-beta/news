@@ -30,7 +30,7 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="90" />
-              <ColumnDefinition Width="120" />
+              <ColumnDefinition Width="150" />
               <ColumnDefinition Width="120" />
               <ColumnDefinition Width="100" />
             </Grid.ColumnDefinitions>
@@ -49,7 +49,7 @@
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="90" />
-                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="150" />
                     <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="100" />
                   </Grid.ColumnDefinitions>
@@ -59,8 +59,8 @@
                     <TextBlock Foreground="{ThemeResource NewsInk3Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Role}" TextWrapping="Wrap" />
                     <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Note}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(Note)}" />
                   </StackPanel>
-                  <TextBlock Grid.Column="1" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind State}" TextWrapping="Wrap" />
-                  <TextBlock Grid.Column="2" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Health}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="1" Margin="0,5,16,5" Style="{x:Bind views:BindFunctions.StateStyle(IsRunning)}" Text="{x:Bind State}" TextWrapping="Wrap" />
+                  <TextBlock Grid.Column="2" Margin="0,5,16,5" Style="{x:Bind views:BindFunctions.StateStyle(IsHealthy)}" Text="{x:Bind Health}" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="3" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started}" TextWrapping="Wrap" />
                   <Button Grid.Column="4" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind ActionName}" Click="OnActClick" Content="{x:Bind ActionLabel}" IsEnabled="{x:Bind CanAct(Owner.Guard.IsArmed, Owner.IsBusy), Mode=OneWay}" Tag="{x:Bind}" />
                 </Grid>

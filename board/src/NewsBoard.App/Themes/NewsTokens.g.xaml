@@ -26,6 +26,8 @@
       <SolidColorBrush x:Key="NewsSelectionBrush" Color="{StaticResource NewsSelectionColor}"/>
       <Color x:Key="NewsErrorColor">#FFC8213A</Color>
       <SolidColorBrush x:Key="NewsErrorBrush" Color="{StaticResource NewsErrorColor}"/>
+      <Color x:Key="NewsLiveColor">#FF1B7340</Color>
+      <SolidColorBrush x:Key="NewsLiveBrush" Color="{StaticResource NewsLiveColor}"/>
       <Color x:Key="NewsChartHighlightColor">#FFC8213A</Color>
       <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{StaticResource NewsChartHighlightColor}"/>
       <Color x:Key="NewsChartNeutralHighlightColor">#FF3D3D3A</Color>
@@ -184,6 +186,8 @@
       <SolidColorBrush x:Key="NewsSelectionBrush" Color="{StaticResource NewsSelectionColor}"/>
       <Color x:Key="NewsErrorColor">#FFF4687C</Color>
       <SolidColorBrush x:Key="NewsErrorBrush" Color="{StaticResource NewsErrorColor}"/>
+      <Color x:Key="NewsLiveColor">#FF4FBF7D</Color>
+      <SolidColorBrush x:Key="NewsLiveBrush" Color="{StaticResource NewsLiveColor}"/>
       <Color x:Key="NewsChartHighlightColor">#FFF4687C</Color>
       <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{StaticResource NewsChartHighlightColor}"/>
       <Color x:Key="NewsChartNeutralHighlightColor">#FFB0B0AB</Color>
@@ -330,6 +334,7 @@
       <SolidColorBrush x:Key="NewsFocusBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="NewsSelectionBrush" Color="{ThemeResource SystemColorHighlightColor}"/>
       <SolidColorBrush x:Key="NewsErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+      <SolidColorBrush x:Key="NewsLiveBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="NewsChartHighlightBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="NewsChartNeutralHighlightBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
       <SolidColorBrush x:Key="NewsChartComparisonBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
@@ -411,6 +416,7 @@
   <x:Double x:Key="NewsBoardWindowMinWidth">720</x:Double>
   <x:Double x:Key="NewsBoardWindowMinHeight">480</x:Double>
   <x:Double x:Key="NewsBoardStackBelow">960</x:Double>
+  <x:Double x:Key="NewsBoardPaletteMaxWidth">560</x:Double>
   <Thickness x:Key="NewsBorderHairlineThickness">1</Thickness>
   <Thickness x:Key="NewsBorderSectionThickness">2</Thickness>
   <Thickness x:Key="NewsBorderChartTagWidthThickness">36</Thickness>
@@ -500,5 +506,33 @@
     <Setter Property="LineHeight" Value="23"/>
     <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
     <Setter Property="Foreground" Value="{ThemeResource NewsBrandBrush}"/>
+  </Style>
+  <Style x:Key="NewsLiveTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsLiveBrush}"/>
+  </Style>
+  <Style x:Key="NewsLiveStrongTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans600}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}"/>
+    <Setter Property="LineHeight" Value="22"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsLiveBrush}"/>
+  </Style>
+  <Style x:Key="NewsLiveLabelTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeLabel}"/>
+    <Setter Property="LineHeight" Value="18"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsLiveBrush}"/>
+  </Style>
+  <Style x:Key="NewsQuietLabelTextStyle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource NewsFontSans400}"/>
+    <Setter Property="FontSize" Value="{StaticResource NewsFontSizeLabel}"/>
+    <Setter Property="LineHeight" Value="18"/>
+    <Setter Property="LineStackingStrategy" Value="BlockLineHeight"/>
+    <Setter Property="Foreground" Value="{ThemeResource NewsInk2Brush}"/>
   </Style>
 </ResourceDictionary>

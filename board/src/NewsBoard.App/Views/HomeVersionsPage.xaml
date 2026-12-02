@@ -19,11 +19,11 @@
           <Grid Padding="0,0,0,5">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="120" />
-              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="120" />
               <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="90" />
+              <ColumnDefinition Width="120" />
               <ColumnDefinition Width="70" />
-              <ColumnDefinition Width="140" />
+              <ColumnDefinition Width="100" />
             </Grid.ColumnDefinitions>
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Curation" />
             <TextBlock Grid.Column="1" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="Published" />
@@ -40,18 +40,18 @@
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="90" />
+                    <ColumnDefinition Width="120" />
                     <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="140" />
+                    <ColumnDefinition Width="100" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Margin="0,5,16,5" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Title}" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="1" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Published}" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="2" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind MadeBy}" TextWrapping="Wrap" />
                   <TextBlock Grid.Column="3" Margin="0,5,16,5" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Curator}" TextWrapping="Wrap" />
-                  <!-- The live marker is words, never colour alone. -->
-                  <TextBlock Grid.Column="4" Margin="0,5,16,5" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind State}" />
+                  <!-- The live marker is the word "Live", bold in color.live: the colour repeats the word, never replaces it. -->
+                  <TextBlock Grid.Column="4" Margin="0,5,16,5" Style="{StaticResource NewsLiveStrongTextStyle}" Text="{x:Bind State}" />
                   <Button Grid.Column="5" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind ActionName}" Click="OnRollbackClick" Content="Roll back" IsEnabled="{x:Bind CanAct(Owner.Guard.IsArmed, Owner.IsBusy), Mode=OneWay}" Tag="{x:Bind}" />
                 </Grid>
               </Border>

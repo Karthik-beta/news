@@ -50,7 +50,8 @@ public sealed partial class RunsPage
                 new RunRowCollection(),
                 new StepRowCollection(),
                 new LogRowCollection(),
-                new AiCallRowCollection());
+                new AiCallRowCollection(),
+                () => shell.Desk.StalledRuns);
             Bindings.Update();
             await RefreshAsync();
             await ViewModel.OpenFirstAsync();

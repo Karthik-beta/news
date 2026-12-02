@@ -40,7 +40,7 @@ public enum InboxKind
 /// </summary>
 public sealed partial class InboxRow : ObservableObject
 {
-    internal InboxRow(InboxKind kind, string key, string title, string line, string when, bool needsYou, double progress = 0, object? source = null, string? run = null)
+    internal InboxRow(InboxKind kind, string key, string title, string line, string when, bool needsYou, double progress = 0, object? source = null, string? run = null, string live = "")
     {
         Kind = kind;
         Key = key;
@@ -51,6 +51,7 @@ public sealed partial class InboxRow : ObservableObject
         Progress = progress;
         Source = source;
         Run = run;
+        Live = live;
     }
 
     public InboxKind Kind { get; }
@@ -63,6 +64,9 @@ public sealed partial class InboxRow : ObservableObject
 
     /// <summary>The second line: what it does or waits for; a heading's count and order.</summary>
     public string Line { get; }
+
+    /// <summary>A live state's word before <see cref="Line"/> ("Running. "), shown in <c>color.live</c>; empty otherwise.</summary>
+    public string Live { get; }
 
     /// <summary>The wait or time at the right, in caption ink-3. Updated in place as time passes.</summary>
     [ObservableProperty]
@@ -85,7 +89,7 @@ public sealed partial class InboxRow : ObservableObject
     public partial bool IsSelected { get; set; }
 
     /// <summary>What a screen reader says for the row.</summary>
-    public string Spoken => (NeedsYou ? "Needs you. " : "") + Title + ". " + Line + (When.Length > 0 ? ". " + When : "");
+    public string Spoken => (NeedsYou ? "Needs you. " : "") + Title + ". " + Live + Line + (When.Length > 0 ? ". " + When : "");
 
     /// <summary>The record behind the row: a <see cref="GateSnapshot"/>, a run or a credential.</summary>
     internal object? Source { get; }
@@ -98,7 +102,7 @@ public sealed partial class InboxRow : ObservableObject
 
     /// <summary>Everything but <see cref="When"/> and <see cref="IsSelected"/> is the same.</summary>
     internal bool SameAs(InboxRow other) =>
-        Kind == other.Kind && Key == other.Key && Title == other.Title && Line == other.Line && NeedsYou == other.NeedsYou
+        Kind == other.Kind && Key == other.Key && Title == other.Title && Live == other.Live && Line == other.Line && NeedsYou == other.NeedsYou
         && Progress.Equals(other.Progress) && Equals(Source, other.Source);
 }
 

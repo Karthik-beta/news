@@ -75,6 +75,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial string StatusWords { get; private set; }
 
+    /// <summary>The service is up: the status words show in <c>color.live</c> (design/board.md, live states).</summary>
+    [ObservableProperty]
+    public partial bool IsServiceUp { get; private set; }
+
     /// <summary>Whether the state banner shows.</summary>
     [ObservableProperty]
     public partial bool IsBannerOpen { get; private set; }
@@ -110,6 +114,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             {
                 Features.Update(ping.Commands);
                 StatusWords = "Service up";
+                IsServiceUp = true;
                 IsBannerOpen = false;
                 await Desk.RefreshAsync(cancellationToken);
                 return;
@@ -141,6 +146,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private void Show(string status, string title, string message)
     {
         StatusWords = status;
+        IsServiceUp = false;
         BannerTitle = title;
         BannerMessage = message;
         IsBannerOpen = true;

@@ -83,7 +83,7 @@ public sealed partial class MainWindow
 
             await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"window {Root.ActualWidth:F0}x{Root.ActualHeight:F0}"));
 
-            // Start a run: the chosen preset in view, and its form at the top (--open-form drills in where the layout is stacked).
+            // Start a run: the form's questions in view (--open-form drills in where the layout is stacked).
             // After the rows check above, which is of the list as the window first shows it.
             if (ContentFrame.Content is StartRunPage start)
             {
@@ -93,7 +93,7 @@ public sealed partial class MainWindow
                 }
 
                 await FramesAsync(3);
-                start.ScrollToChosen();
+                start.ShowFormQuestions(Root);
                 await FramesAsync(3);
                 await Console.Out.WriteLineAsync("form-in-view " + (start.FormInView(Root) ? "yes" : "no"));
             }

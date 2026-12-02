@@ -39,6 +39,7 @@ public sealed class HomeDockerTests
 
         var postgres = vm.Rows[0];
         Assert.Equal("PostgreSQL,Running,Healthy", postgres.Role + "," + postgres.State + "," + postgres.Health);
+        Assert.True(postgres.IsRunning && postgres.IsHealthy);
         Assert.NotEqual("", postgres.Started);
         Assert.Equal("Stop news-postgres", postgres.ActionName);
         Assert.Equal("Stop news-postgres?", postgres.ConfirmTitle);
@@ -49,6 +50,7 @@ public sealed class HomeDockerTests
 
         var otel = vm.Rows[1];
         Assert.Equal("Stopped,No health check,", otel.State + "," + otel.Health + "," + otel.Started);
+        Assert.False(otel.IsRunning || otel.IsHealthy);
         Assert.Equal("Start news-otel", otel.ActionName);
         Assert.False(otel.Stops);
         Assert.True(otel.CanAct(true, false));
@@ -60,6 +62,8 @@ public sealed class HomeDockerTests
 
         var shared = vm.Rows[3];
         Assert.Equal("ClickHouse (shared),Unhealthy", shared.Role + "," + shared.Health);
+        Assert.True(shared.IsRunning);
+        Assert.False(shared.IsHealthy);
         Assert.False(shared.CanAct(true, false));
         Assert.StartsWith("Shared with other projects", shared.Note, StringComparison.Ordinal);
     }

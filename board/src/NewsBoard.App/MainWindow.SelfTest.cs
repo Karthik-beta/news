@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using NewsBoard.Core;
 using NewsBoard.Core.Hotline;
@@ -54,6 +55,12 @@ public sealed partial class MainWindow
         if (page.ActualWidth < 1 || page.ActualHeight < 1)
         {
             return "has no size";
+        }
+
+        // Karthik, 2 Dec 2026: a page's own accelerators popped "Esc" as a tooltip wherever the pointer rested.
+        if (page.KeyboardAccelerators.Count > 0 && page.KeyboardAcceleratorPlacementMode != KeyboardAcceleratorPlacementMode.Hidden)
+        {
+            return "would show its shortcuts as a tooltip on hover (set KeyboardAcceleratorPlacementMode=\"Hidden\")";
         }
 
         var words = 0;
