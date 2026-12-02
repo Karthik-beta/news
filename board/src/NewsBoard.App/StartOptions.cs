@@ -39,6 +39,12 @@ public sealed class StartOptions
     /// <summary>Fixture only: the screen to screenshot, named by its link slug (<c>--screen runs</c>); the Desk by default.</summary>
     public ScreenInfo ScreenshotScreen { get; private init; } = Screens.Of(Screen.Desk);
 
+    /// <summary>Fixture only: open the chosen preset's form (Start a run, where narrow windows show the list first).</summary>
+    public bool OpenForm { get; private init; }
+
+    /// <summary>Fixture only: <c>light</c> or <c>dark</c>, chosen on the Settings page once it has loaded (the live switch); null for none.</summary>
+    public string? SwitchTheme { get; private init; }
+
     /// <summary>A run driven by a script, not Karthik: no single-instance hand-off and no saved placement.</summary>
     public bool Automated => SelfTest || ScreenshotPath is not null;
 
@@ -73,6 +79,12 @@ public sealed class StartOptions
             }
         }
 
+        var switchTheme = Value(args, "--switch-theme");
+        if (switchTheme is not (null or "light" or "dark"))
+        {
+            throw new ArgumentException("--switch-theme takes light or dark.", nameof(args));
+        }
+
         var screen = Screens.Of(Screen.Desk);
         if (Value(args, "--screen") is { } slug)
         {
@@ -90,6 +102,8 @@ public sealed class StartOptions
             Width = width,
             Height = height,
             ScreenshotPath = Value(args, "--screenshot"),
+            OpenForm = args.Contains("--open-form", StringComparer.Ordinal),
+            SwitchTheme = switchTheme,
         };
 #else
         return new StartOptions { SelfTest = selfTest };

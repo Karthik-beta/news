@@ -79,11 +79,40 @@ public sealed partial class StartRunPage
     }
 
     // A click (or Enter) on a preset opens its form; in the stacked layout that drills in.
-    private void OnPresetClick(object sender, ItemClickEventArgs e)
+    private void OnPresetClick(object sender, ItemClickEventArgs e) => OpenForm();
+
+    // In the stacked layout the form replaces the list.
+    internal void OpenForm()
     {
         _drilled = true;
         Layout();
     }
+
+#if FIXTURE
+    // The screenshot harness, once the layout has settled: the chosen preset in view in the list, and the waiting
+    // run's form (its questions) at the top of the form pane.
+    internal void ScrollToChosen()
+    {
+        if (PresetList.SelectedItem is { } row && PresetList.Visibility == Visibility.Visible)
+        {
+            PresetList.ScrollIntoView(row);
+        }
+
+        FormSection.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+    }
+
+    // Whether the form's section is shown and starts inside the window.
+    internal bool FormInView(FrameworkElement root)
+    {
+        if (FormPane.Visibility != Visibility.Visible || FormSection.Visibility != Visibility.Visible || FormSection.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        var top = FormSection.TransformToVisual(root).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        return top >= 0 && top < root.ActualHeight;
+    }
+#endif
 
     private void OnBack(object sender, RoutedEventArgs e) => Back();
 

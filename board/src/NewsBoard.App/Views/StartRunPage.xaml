@@ -101,7 +101,7 @@
 
 
             <!-- A run of this preset that waits at a form (Huddle's calibration): its questions and Send answers. -->
-            <StackPanel Margin="0,16,0,0" Padding="0,8,0,0" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,2,0,0" Spacing="4" Visibility="{x:Bind ViewModel.HasForm, Mode=OneWay}">
+            <StackPanel x:Name="FormSection" Margin="0,16,0,0" Padding="0,8,0,0" BorderBrush="{ThemeResource NewsInkBrush}" BorderThickness="0,2,0,0" Spacing="4" Visibility="{x:Bind ViewModel.HasForm, Mode=OneWay}">
               <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ViewModel.FormTitle, Mode=OneWay}" TextWrapping="Wrap" />
               <TextBlock Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.FormText, Mode=OneWay}" TextWrapping="Wrap" />
               <ItemsControl ItemsSource="{x:Bind Questions}">

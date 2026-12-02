@@ -96,6 +96,11 @@ public sealed partial class SettingsPage
         }
     }
 
+#if FIXTURE
+    // The screenshot harness's live theme switch: the Theme bar's own path (the saved choice, then the window's theme).
+    internal void SelectTheme(string theme) => ThemeBar.SelectedItem = ThemeBar.Items.First(i => (string)i.Tag == theme);
+#endif
+
     private void ApplyTheme()
     {
         if (XamlRoot?.Content is FrameworkElement root)

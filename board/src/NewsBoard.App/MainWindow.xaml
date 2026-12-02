@@ -50,7 +50,7 @@
           <Setter Property="FontSize" Value="{StaticResource NewsFontSizeUi}" />
         </Style>
       </NavigationView.Resources>
-      <Grid Background="{ThemeResource NewsPaperBrush}">
+      <Grid x:Name="Paper" Background="{ThemeResource NewsPaperBrush}">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
