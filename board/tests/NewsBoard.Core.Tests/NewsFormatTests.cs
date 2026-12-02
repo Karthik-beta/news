@@ -26,6 +26,13 @@ public sealed class NewsFormatTests
         Assert.Equal(expected, NewsFormat.Number(decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture), places));
 
     [Theory]
+    [InlineData(0, "0.0 MB")]
+    [InlineData(31_415_926, "31.4 MB")]
+    [InlineData(1_250_000_000, "1,250.0 MB")]
+    public void DownloadSizesAreDecimalMegabytes(long bytes, string expected) =>
+        Assert.Equal(expected, NewsFormat.Megabytes(bytes));
+
+    [Theory]
     [InlineData("12.9", "+12.9%")]
     [InlineData("-7.1", "−7.1%")]
     [InlineData("0", "0.0%")]

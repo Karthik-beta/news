@@ -1,9 +1,11 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using NewsBoard.Core.Shell;
+using NewsBoard.Core.Updates;
 using Windows.Storage;
 
 namespace NewsBoard.Desktop.Views;
@@ -43,6 +45,9 @@ public sealed partial class SettingsPage
     /// <summary>The Settings view model.</summary>
     public SettingsViewModel ViewModel { get; private set; } = null!;
 
+    /// <summary>The Updates section's view model.</summary>
+    public UpdatesViewModel Updates { get; private set; } = null!;
+
     /// <summary>The Standing rows, copied from the view model.</summary>
     public SettingRows Settings { get; } = new();
 
@@ -58,8 +63,11 @@ public sealed partial class SettingsPage
     /// <inheritdoc/>
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
-        ViewModel = (SettingsViewModel)e.Parameter;
+        var shell = (ShellViewModel)e.Parameter;
+        ViewModel = shell.Settings;
+        Updates = shell.Updates;
         ViewModel.PropertyChanged += OnViewModelChanged;
+        Updates.PropertyChanged += OnUpdatesChanged;
         Fill();
         Bindings.Update();
         base.OnNavigatedTo(e);
@@ -72,7 +80,23 @@ public sealed partial class SettingsPage
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         ViewModel.PropertyChanged -= OnViewModelChanged;
+        Updates.PropertyChanged -= OnUpdatesChanged;
         base.OnNavigatedFrom(e);
+    }
+
+    // An update's step, answer and refusal are live regions, announced only when told (WinUI does not watch the text).
+    private void OnUpdatesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        UIElement? changed = e.PropertyName switch
+        {
+            nameof(UpdatesViewModel.Answer) => UpdatesAnswer,
+            nameof(UpdatesViewModel.Refusal) => UpdatesRefusal,
+            _ => null,
+        };
+        if (changed is not null && changed.Visibility == Visibility.Visible)
+        {
+            FrameworkElementAutomationPeer.CreatePeerForElement(changed).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
     }
 
     private void OnSectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -84,6 +108,7 @@ public sealed partial class SettingsPage
         StandingPanel.Visibility = Show(tag == "standing");
         SchedulesPanel.Visibility = Show(tag == "schedules");
         ServicePanel.Visibility = Show(tag == "service");
+        UpdatesPanel.Visibility = Show(tag == "updates");
     }
 
     private void OnThemeChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -99,6 +124,9 @@ public sealed partial class SettingsPage
 #if FIXTURE
     // The screenshot harness's live theme switch: the Theme bar's own path (the saved choice, then the window's theme).
     internal void SelectTheme(string theme) => ThemeBar.SelectedItem = ThemeBar.Items.First(i => (string)i.Tag == theme);
+
+    // The screenshot harness's --updates: one section, chosen on the Sections bar as a click would.
+    internal void ShowSection(string tag) => Sections.SelectedItem = Sections.Items.First(i => (string)i.Tag == tag);
 #endif
 
     private void ApplyTheme()

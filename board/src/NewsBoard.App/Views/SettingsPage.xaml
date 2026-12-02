@@ -42,6 +42,7 @@
           <SelectorBarItem Tag="standing" Text="Standing" />
           <SelectorBarItem Tag="schedules" Text="Schedules" />
           <SelectorBarItem Tag="service" Text="Service" />
+          <SelectorBarItem Tag="updates" Text="Updates" />
         </SelectorBar>
 
         <!-- Appearance: local to Board. -->
@@ -179,6 +180,64 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
           <TextBlock Margin="0,8,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind ViewModel.LogNote, Mode=OneWay}" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Updates (ADR 0019 section 10, amended 2 Dec 2026): what is installed and what is newest, for Board and the
+             service, each with its H-tier button (guarded, never the default, refusals in bold ink). The download meter
+             is the Desk's: 6 epx, ink on rule. -->
+        <StackPanel x:Name="UpdatesPanel" Margin="0,4,0,0" MaxWidth="{StaticResource NewsLayoutArticle}" HorizontalAlignment="Left" Spacing="4" Visibility="Collapsed">
+          <Border Height="{StaticResource NewsBorderSection}" Background="{ThemeResource NewsInkBrush}" />
+          <Grid ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.CheckedLine, Mode=OneWay}" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Click="{x:Bind Updates.Check}" Content="Check for updates" IsEnabled="{x:Bind Updates.CanCheck, Mode=OneWay}" />
+          </Grid>
+
+          <Grid Margin="0,8,0,0" Padding="0,0,0,8" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+              <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Board" />
+              <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.BoardInstalled, Mode=OneWay}" TextWrapping="Wrap" />
+              <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.BoardLatest, Mode=OneWay}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="Update Board: download, check and install it; Board closes and opens again" Click="{x:Bind Updates.UpdateBoard}" Content="Update Board" IsEnabled="{x:Bind Updates.CanUpdateBoard, Mode=OneWay}" />
+          </Grid>
+
+          <Grid Margin="0,8,0,0" Padding="0,0,0,8" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+              <TextBlock AutomationProperties.HeadingLevel="Level2" Style="{StaticResource BodyStrongTextBlockStyle}" Text="The service" />
+              <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.ServiceInstalled, Mode=OneWay}" TextWrapping="Wrap" />
+              <TextBlock IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.ServiceLatest, Mode=OneWay}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" VerticalAlignment="Top" AutomationProperties.Name="Update the service: download, check, stage with one administrator prompt, then swap and restart" Click="{x:Bind Updates.UpdateService}" Content="Update the service" IsEnabled="{x:Bind Updates.CanUpdateService, Mode=OneWay}" />
+          </Grid>
+
+          <!-- The running update: its step in words and, for a download of known size, the meter. -->
+          <StackPanel Margin="0,8,0,0" Spacing="4" Visibility="{x:Bind views:BindFunctions.Shown(Updates.Step), Mode=OneWay}">
+            <TextBlock AutomationProperties.LiveSetting="Polite" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.Step, Mode=OneWay}" TextWrapping="Wrap" />
+            <Grid Height="6" AutomationProperties.Name="{x:Bind Updates.Step, Mode=OneWay}" Background="{ThemeResource NewsRuleBrush}" Visibility="{x:Bind Updates.HasProgress, Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{x:Bind views:BindFunctions.Star(Updates.Progress), Mode=OneWay}" />
+                <ColumnDefinition Width="{x:Bind views:BindFunctions.Rest(Updates.Progress), Mode=OneWay}" />
+              </Grid.ColumnDefinitions>
+              <Rectangle Fill="{ThemeResource NewsInkBrush}" />
+            </Grid>
+          </StackPanel>
+          <TextBlock x:Name="UpdatesAnswer" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" Foreground="{ThemeResource NewsInk2Brush}" IsTextSelectionEnabled="True" Style="{StaticResource NewsLabelTextStyle}" Text="{x:Bind Updates.Answer, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(Updates.Answer), Mode=OneWay}" />
+          <TextBlock x:Name="UpdatesRefusal" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" IsTextSelectionEnabled="True" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind Updates.Refusal, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind views:BindFunctions.Shown(Updates.Refusal), Mode=OneWay}" />
+
+          <TextBlock Margin="0,12,0,0" Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" TextWrapping="Wrap"
+            Text="Board downloads from this project's public GitHub releases and checks each file's SHA-256 and, with the GitHub CLI (gh), that it was built from main by the project's own workflow. The service's new build is staged in its install folder after one administrator prompt; the service then swaps it in when no AI call or publish is running, and restarts. Board checks once when it starts." />
         </StackPanel>
       </StackPanel>
     </Grid>

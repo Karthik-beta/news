@@ -54,6 +54,7 @@ public sealed partial class DeskViewModel : ObservableObject
         Rows = new InboxRows();
         Strip = TimeStripModel.Empty;
         DateLine = "";
+        UpdateLine = "";
         NextLine = "";
         NextRunLabel = "";
         InboxNote = "Waiting for the service.";
@@ -84,6 +85,10 @@ public sealed partial class DeskViewModel : ObservableObject
     /// <summary><c>Tuesday 1 December 2026, 08:40 IST</c>, as of the status board.</summary>
     [ObservableProperty]
     public partial string DateLine { get; private set; }
+
+    /// <summary>"Board 1.0.14.0 is ready to install: Settings, Updates.", set by the shell after a check; empty when nothing is newer.</summary>
+    [ObservableProperty]
+    public partial string UpdateLine { get; internal set; }
 
     /// <summary>The status board's next-action sentence, verbatim.</summary>
     [ObservableProperty]

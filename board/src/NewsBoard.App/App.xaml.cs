@@ -4,6 +4,7 @@ using Microsoft.Windows.AppLifecycle;
 using NewsBoard.Core;
 using NewsBoard.Core.Hotline;
 using NewsBoard.Core.Shell;
+using NewsBoard.Core.Updates;
 using NewsBoard.Platform;
 using Windows.ApplicationModel.Activation;
 
@@ -51,7 +52,9 @@ public partial class App : Application
             Func<CancellationToken, Task<Stream>> connect = ct => HotlinePipe.ConnectAsync(_options.PipeName, ct);
 #endif
             IHotline hotline = _options.SelfTest ? new BuiltInFixture() : new HotlineClient(connect);
-            _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System), _options);
+            // The self-test and the fake Bureau never reach GitHub: canned channel files, every action refused.
+            IUpdateHost updates = _options.SelfTest || _options.IsFixture ? new CannedUpdateHost(_options.Updates ?? "current") : new WindowsUpdateHost();
+            _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System, updates), _options);
             _window.Activate();
             if (!_options.Automated && !_options.IsFixture && AppPackage.IsPackaged)
             {

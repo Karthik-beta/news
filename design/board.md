@@ -251,7 +251,7 @@ Ten screens in two groups. The daily group is at the top of the pane; the upkeep
 | Upkeep | **Home versions** | Curations of the home page, which is live, roll back |
 | | **Credentials** | Each credential's state, last use and last test; set, replace, test, delete |
 | | **Docker** | Containers, state and health; start and stop |
-| | **Settings** | Appearance, schedules (Rota), service, log |
+| | **Settings** | Appearance, schedules (Rota), service, log, updates (Board and the service) |
 
 ### The Desk
 
@@ -302,6 +302,12 @@ The Desk is the default screen and opens at start. Top to bottom:
 - **V12** The selected row of the Runs and Credentials tables has the wash and the 2 epx ink rule at its left edge (R9), like the Desk's inbox and Start a run's presets. Their rows are not view-model objects, so the page shows the rule from the container's selection (`Views/Choices.cs`, `SelectedRule`). In a table scrolled sideways the rule scrolls with its row.
 - **V13** Runs shows a run's detail only from a `run.show` reply about that run (its short id or uuid); a reply about another run closes the detail and says so. The fake Bureau's `run.show` answers about the run asked for, or `not_found`. The fixtures' afternoon has Huddle `r_h5n3` waiting at its calibration form (`status` and `run.show` `waiting_at_the_calibration_form`), so the Desk's Needs you, the self-test and the Start a run screenshots draw a form; the screenshot harness opens Start a run on that preset.
 - **V14** A visit to Start a run whose reads change nothing keeps the preset rows and what was typed in them; only an answer (Start, Queue, Send answers) resets the fields to their defaults. Rebuilding the list on every visit cost most of the 100 ms switch budget.
+
+**Settings, Updates, 2 Dec 2026, decisions U1–U4** (ADR 0019 §10.3; each can be overruled by id):
+- **U1** Updates is a Settings section like the others (a `SelectorBar` item, a 2 epx ink section rule): "Checked 14:05 IST." with Check for updates (standard button), then two blocks under Level 2 headings, Board and The service, each with "Installed: …" and "Latest: …" lines in `type.label` and its H-tier button (Update Board, Update the service: standard, never default, guard-armed, off while anything runs). Below them the step in words ("Downloading news.exe: 12.4 MB of 31.4 MB."), a 6 epx ink-on-rule meter while a download of known size runs, then the answer (ink-2) or the refusal (bold ink), both polite live regions. No crimson: an update is not something that needs Karthik.
+- **U2** Board checks once at start, after the first status read, quietly: a failure only fills the "Latest: not known. …" lines. When either is newer, the Desk shows one `type.label` ink line under its date line ("Updates are ready for Board and the service: Settings, Updates."); the 720 × 480 window still keeps three inbox rows (CI checks it).
+- **U3** "Newer" for the service means the channel's commit is not the one the service runs, or the service was built without a commit id (`+dev`); a service that is not reachable is never offered an update.
+- **U4** During the restart after Update the service, the title bar says "Service restarting" and the banner "The service is restarting with its update" for up to 10 minutes instead of "Service not reachable".
 
 ### Screen layouts at 1100, 1440 and 1920 epx
 

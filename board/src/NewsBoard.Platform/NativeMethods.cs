@@ -51,6 +51,85 @@ internal static partial class NativeMethods
     [LibraryImport("advapi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool CloseServiceHandle(nint handle);
+
+    internal const uint WtdUiNone = 2;
+    internal const uint WtdRevokeNone = 0;
+    internal const uint WtdChoiceFile = 1;
+    internal const uint WtdStateActionVerify = 1;
+    internal const uint WtdStateActionClose = 2;
+    internal const uint WtdRevocationCheckNone = 0x10;
+
+    /// <summary>WINTRUST_ACTION_GENERIC_VERIFY_V2: Authenticode.</summary>
+    internal static readonly Guid GenericVerifyV2 = new("00aac56b-cd44-11d0-8cc2-00c04fc295ee");
+
+    [LibraryImport("wintrust.dll")]
+    internal static partial int WinVerifyTrust(nint window, ref Guid action, ref WinTrustData data);
+
+    [LibraryImport("wintrust.dll")]
+    internal static partial nint WTHelperProvDataFromStateData(nint stateData);
+
+    [LibraryImport("wintrust.dll")]
+    internal static partial nint WTHelperGetProvSignerFromChain(nint providerData, uint signerIndex, [MarshalAs(UnmanagedType.Bool)] bool counterSigner, uint counterSignerIndex);
+
+    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial int RegisterApplicationRestart(string? commandLine, uint flags);
+}
+
+/// <summary>WINTRUST_FILE_INFO.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct WinTrustFileInfo
+{
+    public uint CbStruct;
+    public char* FilePath;
+    public nint File;
+    public Guid* KnownSubject;
+}
+
+/// <summary>WINTRUST_DATA with the file choice.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct WinTrustData
+{
+    public uint CbStruct;
+    public nint PolicyCallbackData;
+    public nint SipClientData;
+    public uint UiChoice;
+    public uint RevocationChecks;
+    public uint UnionChoice;
+    public WinTrustFileInfo* FileInfo;
+    public uint StateAction;
+    public nint StateData;
+    public char* UrlReference;
+    public uint ProvFlags;
+    public uint UiContext;
+    public nint SignatureSettings;
+}
+
+/// <summary>The head of CRYPT_PROVIDER_SGNR: its verify time (a FILETIME) and certificate chain.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct CryptProviderSigner
+{
+    public uint CbStruct;
+    public uint VerifyAsOfLow;
+    public uint VerifyAsOfHigh;
+    public uint CertChainCount;
+    public CryptProviderCert* CertChain;
+}
+
+/// <summary>The head of CRYPT_PROVIDER_CERT.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct CryptProviderCert
+{
+    public uint CbStruct;
+    public CertContext* Cert;
+}
+
+/// <summary>The head of CERT_CONTEXT: the certificate's DER.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct CertContext
+{
+    public uint EncodingType;
+    public byte* Encoded;
+    public uint EncodedLength;
 }
 
 /// <summary>SERVICE_STATUS_PROCESS.</summary>

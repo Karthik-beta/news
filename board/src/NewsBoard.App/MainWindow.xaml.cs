@@ -80,6 +80,7 @@ public sealed partial class MainWindow : Window
         };
 
         var firstRefresh = Shell.RefreshAsync();
+        var updatesChecked = CheckForUpdatesAsync(firstRefresh);
         Go(Screen.Desk);
 
         if (options.SelfTest)
@@ -96,7 +97,7 @@ public sealed partial class MainWindow : Window
 
         if (options.ScreenshotPath is { } screenshot)
         {
-            _ = CaptureAsync(firstRefresh, screenshot, options);
+            _ = CaptureAsync(Task.WhenAll(firstRefresh, updatesChecked), screenshot, options);
             return;
         }
 #endif
@@ -171,7 +172,7 @@ public sealed partial class MainWindow : Window
         }
         else if (screen == Screen.Settings)
         {
-            ContentFrame.Navigate(typeof(SettingsPage), Shell.Settings, new SuppressNavigationTransitionInfo());
+            ContentFrame.Navigate(typeof(SettingsPage), Shell, new SuppressNavigationTransitionInfo());
         }
         else if (screen == Screen.HomeVersions)
         {
@@ -188,6 +189,13 @@ public sealed partial class MainWindow : Window
 
         Select(NavItem(screen));
         Shell.Guard.Disarm();
+    }
+
+    // Once at start, quietly, after the first status read: Settings, Updates and the Desk's line say what is newer.
+    private async Task CheckForUpdatesAsync(Task firstRefresh)
+    {
+        await firstRefresh;
+        await Shell.Updates.CheckAsync();
     }
 
     private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

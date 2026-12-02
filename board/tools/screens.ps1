@@ -12,7 +12,8 @@
 # Start a run is shot twice in needs-you: as the window first shows it (the list scrolled to Huddle), and with
 # --open-form, which drills in where the layout is stacked, so the Huddle questions show at 720 too (fails when the form
 # is not in view). Settings is shot with a live theme switch each way (--switch-theme, through the Theme bar), and fails
-# when the paper colour after the switch is not the new theme's token.
+# when the paper colour after the switch is not the new theme's token. Settings, Updates is shot in each canned update
+# state (--updates available, current, failed), and the Desk with its update line, which must keep three inbox rows.
 #
 #   pwsh board/tools/screens.ps1 -Board <NewsBoard.exe> -Fake <news-fake-bureau.exe> -Out <folder>
 param(
@@ -44,7 +45,9 @@ param(
   # Screens that also get an --open-form shot (in $FullScenario).
   [string[]]$FormScreens = @('start'),
   # The window size of the live theme switch shots (in $FullScenario).
-  [string]$LiveThemeSize = '1280x800'
+  [string]$LiveThemeSize = '1280x800',
+  # Settings, Updates states shot in $FullScenario (--updates), every theme and size.
+  [string[]]$UpdateStates = @('available', 'current', 'failed')
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
@@ -141,6 +144,25 @@ foreach ($scenario in $Plan.Keys) {
         $before, $after = $m.Matches[0].Groups[2].Value, $m.Matches[0].Groups[3].Value
         if ($before -ne $paperOf[$from]) { $problems += "$name started on paper $before, not the $from theme's $($paperOf[$from])" }
         if ($after -ne $paperOf[$to]) { $problems += "$name has paper $after after the switch to $to, not $($paperOf[$to])" }
+      }
+
+      # Settings, Updates in each canned state (--updates: the Fixture build's update host, which never reaches
+      # GitHub), and the Desk's update line, with which the smallest window must still keep $MinimumRows inbox rows.
+      foreach ($state in $UpdateStates) {
+        foreach ($theme in $Themes) {
+          foreach ($size in $Sizes) {
+            $name = "settings-updates-$state-$scenario-$theme-$size"
+            $log = Invoke-Shot $name @('--screen', 'settings', '--theme', $theme, '--size', $size, '--updates', $state)
+            if (-not (Select-String -Path $log -Pattern '^screen-check ok' -Quiet)) { $problems += "$name does not look whole" }
+          }
+        }
+      }
+      foreach ($size in $Sizes) {
+        $name = "desk-updates-available-$scenario-light-$size"
+        $log = Invoke-Shot $name @('--screen', 'desk', '--theme', 'light', '--size', $size, '--updates', 'available')
+        $rows = Select-String -Path $log -Pattern 'desk-rows-in-view (\d+)' | Select-Object -First 1
+        $inView = if ($rows) { [int]$rows.Matches[0].Groups[1].Value } else { 0 }
+        if ($inView -lt $MinimumRows) { $problems += "$name shows $inView inbox rows, fewer than $MinimumRows" }
       }
     }
   }
