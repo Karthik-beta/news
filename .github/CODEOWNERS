@@ -25,3 +25,4 @@
 # The scripts Karthik runs with his own rights.
 /scripts/update-bureau.ps1 @Karthik-beta
 /scripts/board-ruleset.ps1 @Karthik-beta
+/scripts/agent-identity.ps1 @Karthik-beta
