@@ -49,6 +49,23 @@ public static class Program
     /// </summary>
     private static bool RedirectedToFirstInstance()
     {
+#pragma warning disable CA1031 // Instancing is a convenience; Board must open even when it fails.
+        try
+        {
+            return Redirect();
+        }
+        catch (Exception e)
+        {
+            // Seen right after an update while an older Board was still running: AppInstance throws access denied.
+            // Opening a second window beats not opening at all; the crash report keeps the reason.
+            _ = CrashLog.Write(e);
+            return false;
+        }
+#pragma warning restore CA1031
+    }
+
+    private static bool Redirect()
+    {
         var first = AppInstance.FindOrRegisterForKey("board");
         if (first.IsCurrent)
         {
