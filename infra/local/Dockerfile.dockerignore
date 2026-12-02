@@ -16,3 +16,4 @@ spikes
 **/target
 **/playwright-report
 **/test-results
+.local/

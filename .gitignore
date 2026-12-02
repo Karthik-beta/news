@@ -57,3 +57,6 @@ contracts/hotline/fixtures/generated/
 
 # Board's "What's new", written by board-release.yml's build job before packing
 board/src/NewsBoard.App/whatsnew.json
+
+# The local mock deployment's generated test key (bun run local:up)
+.local/
