@@ -18,6 +18,7 @@ use sqlx::{PgConnection, Row};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// What a step handler returns.
@@ -35,6 +36,18 @@ pub enum StepOutcome {
     OpenForm(Value),
     /// The step is not needed (the plan gate with review_plan off); the reason is recorded.
     Skip(String),
+}
+
+/// The name of a step outcome, for the step span.
+fn outcome_name(o: &StepOutcome) -> &'static str {
+    match o {
+        StepOutcome::Done(_) => "done",
+        StepOutcome::Wait => "wait",
+        StepOutcome::Yield(_) => "yield",
+        StepOutcome::OpenGates(_) => "gates",
+        StepOutcome::OpenForm(_) => "form",
+        StepOutcome::Skip(_) => "skipped",
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -313,12 +326,36 @@ impl Chief {
         if inline {
             self.set_inline(run_id, true);
         }
-        let task = tokio::spawn(async move { handler.run(&mut cx).await });
+        // One span per step entry: exported over OTLP (when configured) with the run, preset, step and how it
+        // ended, which is the step timeline `bun run local:events` reads. IDs, names and the error class only.
+        let span = tracing::info_span!(
+            "step",
+            run_id = %run_id,
+            short_id = %cx.short_id,
+            preset = p.id,
+            step = step.id,
+            seq = i64::from(seq),
+            attempt = i64::from(attempt),
+            outcome = tracing::field::Empty,
+            error_class = tracing::field::Empty,
+        );
+        let task = tokio::spawn(
+            async move { handler.run(&mut cx).await }.instrument(span.clone()),
+        );
         // Chief can stop and await this task (pause `now`, cancel, lost lock) even after this
         // driver is aborted.
         self.track_step(run_id, cancel.clone(), task.abort_handle());
         let joined = self.await_touching(run_id, task).await;
         self.untrack_step(run_id);
+        match &joined {
+            Ok(Ok(o)) => span.record("outcome", outcome_name(o)),
+            Ok(Err(StepError::Retry(_))) => span.record("outcome", "retry"),
+            Ok(Err(StepError::Fail { class, .. })) => span
+                .record("outcome", "failed")
+                .record("error_class", class.as_str()),
+            Err(_) => span.record("outcome", "panicked"),
+        };
+        drop(span);
         if inline {
             self.set_inline(run_id, false);
         }

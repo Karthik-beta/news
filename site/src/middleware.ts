@@ -4,6 +4,7 @@
 
 import { defineMiddleware } from "astro:middleware";
 import { clientIp } from "@news/worker-shared/http";
+import { reportRequest } from "@news/worker-shared/otel";
 import type { SiteEnv } from "./data";
 import { settings, siteContext } from "./server/context";
 import { renderMachine } from "./server/machine";
@@ -34,14 +35,36 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
   if (m.type !== "page") return next();
   const ip = clientIp(context.request);
-  return serve(context.request, m, {
-    // No edge cache under `astro dev`: an edit should show on the next reload.
-    cache: import.meta.env.DEV ? undefined : (caches as unknown as { default: Cache }).default,
-    waitUntil: (p) => context.locals.cfContext?.waitUntil(p),
+  const waitUntil = (p: Promise<unknown>) => context.locals.cfContext?.waitUntil(p);
+  const startMs = Date.now();
+  let cache: string | undefined;
+  const res = await serve(context.request, m, {
+    // No edge cache under `astro dev`, and none in the local mock (NEWS_EDGE_CACHE=off: nothing purges it there).
+    cache:
+      import.meta.env.DEV || env.NEWS_EDGE_CACHE === "off"
+        ? undefined
+        : (caches as unknown as { default: Cache }).default,
+    waitUntil,
+    note: (state) => {
+      cache = state;
+    },
     now: Date.now,
     allow: env.SEARCH_RATE_LIMITER
       ? async () => (await env.SEARCH_RATE_LIMITER?.limit({ key: ip }))?.success ?? true
       : undefined,
     render,
   });
+  // The mock deployment's request span (route, status, duration, size, cache); a no-op without NEWS_OTEL_ENDPOINT.
+  const length = res.headers.get("content-length");
+  reportRequest(env, waitUntil, {
+    service: "news-site",
+    method: context.request.method,
+    route: m.kind,
+    status: res.status,
+    startMs,
+    durationMs: Date.now() - startMs,
+    ...(length && /^[0-9]+$/.test(length) ? { bytes: Number(length) } : {}),
+    ...(cache ? { cache } : {}),
+  });
+  return res;
 });

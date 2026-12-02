@@ -408,6 +408,12 @@ fn request(row: &OutRow, work: &Path) -> Result<ApiRequest, String> {
     })
 }
 
+/// Whether [`drain`] for `run` has anything to send. The live caller asks first, so a run that staged
+/// nothing never needs the write API's origin or key.
+pub async fn has_pending(db: &PgPool, run: Option<Uuid>) -> NewsResult<bool> {
+    Ok(next_row(db, run).await?.is_some())
+}
+
 async fn next_row(db: &PgPool, run: Option<Uuid>) -> NewsResult<Option<OutRow>> {
     let r = sqlx::query(
         "select outbox_id, page_id, version, bundle_sha, idempotency_key, op, payload

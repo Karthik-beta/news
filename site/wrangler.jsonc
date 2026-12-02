@@ -33,6 +33,34 @@
       ],
       // Miniflare's local D1 for the fixture pages' year; src/data/local.ts migrates and fills it. Never a real database.
       "d1_databases": [{ "binding": "SEARCH_2025", "database_name": "news-search-local", "database_id": "local" }]
+    },
+    // `CLOUDFLARE_ENV=mock`: the local mock deployment (infra/local, `bun run local:up`). Reads what the mock api wrote, from
+    // DynamoDB Local, local R2 and local D1; the rest of the settings (table, endpoint, origin) come from the compose file.
+    "mock": {
+      "vars": {
+        "NEWS_ENV": "mock",
+        "NEWS_DATA": "dynamodb",
+        "NEWS_EDGE_CACHE": "off",
+        "NEWS_SITE_ORIGIN": "https://news.karthik.nz",
+        "NEWS_REGION_VIEWS": "north-america,europe,india,china,asia,australia,global"
+      },
+      "ratelimits": [
+        { "name": "SEARCH_RATE_LIMITER", "namespace_id": "1301", "simple": { "limit": 30, "period": 60 } }
+      ],
+      "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-local" }],
+      "d1_databases": [
+        {
+          "binding": "SEARCH_2025",
+          "database_name": "news-search-2025-local",
+          "database_id": "news-search-2025-local"
+        },
+        {
+          "binding": "SEARCH_2026",
+          "database_name": "news-search-2026-local",
+          "database_id": "news-search-2026-local"
+        },
+        { "binding": "SEARCH_2027", "database_name": "news-search-2027-local", "database_id": "news-search-2027-local" }
+      ]
     }
   }
 

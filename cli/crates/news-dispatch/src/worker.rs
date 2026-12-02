@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
+use tracing::Instrument;
 use uuid::Uuid;
 
 /// Finds the handler for a job kind.
@@ -368,7 +369,19 @@ async fn run_one(
         }),
     );
     // The handler is called inside the task, so a panic before it returns its future is caught too.
-    let mut handle = tokio::spawn(async move { handler(input).await });
+    // One span per job attempt, exported over OTLP when configured (`bun run local:events` reads them): the job, its
+    // run and kind, how it ended, and a failure's class and message (scrubbed, cut; never the job's arguments).
+    let span = tracing::info_span!(
+        "job",
+        job_id = job.job_id,
+        kind = %job.kind,
+        run_id = %job.run_id.map(|r| r.to_string()).unwrap_or_default(),
+        attempt = i64::from(job.attempt),
+        outcome = tracing::field::Empty,
+        error_class = tracing::field::Empty,
+        error = tracing::field::Empty,
+    );
+    let mut handle = tokio::spawn(async move { handler(input).await }.instrument(span.clone()));
     let mut beat = tokio::time::interval(lease / 3);
     beat.tick().await; // the first tick is immediate
     let joined = loop {
@@ -407,6 +420,14 @@ async fn run_one(
             }
         }
     };
+    match &joined {
+        Ok(Ok(_)) => span.record("outcome", "completed"),
+        Ok(Err(f)) => span
+            .record("outcome", "failed")
+            .record("error_class", f.class.as_str())
+            .record("error", span_message(&f.message).as_str()),
+        Err(_) => span.record("outcome", "panicked"),
+    };
     match joined {
         Ok(Ok(result)) => match queue::complete(&db, job.job_id, job.lease(&worker), &result).await
         {
@@ -424,6 +445,21 @@ async fn run_one(
     }
 }
 
+/// A failure message for a span: any word that looks like it carries a key, token or password is dropped, and the
+/// rest is cut to 200 characters.
+fn span_message(message: &str) -> String {
+    const SECRET_MARKERS: [&str; 5] = ["key=", "token=", "password=", "secret=", "auth="];
+    let mut words: Vec<&str> = Vec::new();
+    let mut after_bearer = false;
+    for w in message.split_whitespace() {
+        let lower = w.to_ascii_lowercase();
+        let secret = after_bearer || SECRET_MARKERS.iter().any(|m| lower.contains(m));
+        after_bearer = lower == "bearer";
+        words.push(if secret { "[redacted]" } else { w });
+    }
+    words.join(" ").chars().take(200).collect()
+}
+
 async fn finish_failed(db: &PgPool, job: &Job, worker: &str, f: &JobFailure) -> Outcome {
     match queue::fail(db, job.job_id, job.lease(worker), f).await {
         Ok(_) => Outcome::Failed,
@@ -437,6 +473,14 @@ async fn finish_failed(db: &PgPool, job: &Job, worker: &str, f: &JobFailure) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn span_messages_drop_secret_looking_words_and_are_cut() {
+        let m = span_message("fetch https://api.stlouisfed.org/fred?series_id=X&api_key=abc failed with 400");
+        assert_eq!(m, "fetch [redacted] failed with 400");
+        assert_eq!(span_message("Authorization: Bearer abc ok"), "Authorization: Bearer [redacted] ok");
+        assert_eq!(span_message(&"x".repeat(500)).chars().count(), 200);
+    }
 
     #[test]
     fn the_background_options_name_only_the_always_on_code_pools() {

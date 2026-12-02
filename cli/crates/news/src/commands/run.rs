@@ -77,6 +77,13 @@ static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new
 /// values). The recorded settings also pin the write API's origin (`news_press::api::pin_origin`).
 /// Nothing else is read from the files and nothing is put in the process environment, so tool
 /// children still never see it.
+/// Pin the telemetry settings recorded in `database.env`'s text (see `news_store::TELEMETRY_VARS`).
+fn pin_telemetry(text: &str) {
+    news_telemetry::pin_settings(news_store::TELEMETRY_VARS.iter().filter_map(|k| {
+        Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))
+    }));
+}
+
 fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
     use news_store::{DbConfig, SCHEMA_VAR, URL_VAR, dotenv_value};
     let installed = news_win::install_paths()
@@ -86,6 +93,8 @@ fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {
         let cfg = DbConfig::from_lookup(|k| dotenv_value(&text, k))?;
         // The write API's origin likewise: the key goes wherever it points, so never from the environment.
         news_press::api::pin_origin(dotenv_value(&text, news_press::api::ORIGIN_VAR));
+        // Where events and spans go, and the deployment tag, are the recorded ones too.
+        pin_telemetry(&text);
         let dotenv = news::registry::service_root()
             .ok()
             .and_then(|r| std::fs::read_to_string(r.join(".env")).ok())
@@ -211,6 +220,13 @@ fn scm_body(mut stop: tokio::sync::watch::Receiver<bool>) -> u32 {
         Ok(rt) => rt,
         Err(_) => return 1,
     };
+    // The recorded settings first: the OTLP exporter reads where to send spans when it starts.
+    if let Some(text) = news_win::install_paths()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p.dir.join(news_win::DB_FILE)).ok())
+    {
+        pin_telemetry(&text);
+    }
     let _guard = news_telemetry::init_tracing();
     // The SCM keeps only the exit code; the message goes where Board's offline banner reads it, once
     // the root and its work/ are held. If they cannot be, nothing is written under them.

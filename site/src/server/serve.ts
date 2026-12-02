@@ -21,6 +21,8 @@ export interface ServeDeps {
   allow?(): Promise<boolean>;
   /** Renders the page from data (the next middleware step). */
   render(): Promise<Response>;
+  /** Told how the edge cache answered (`hit`, `stale` or `miss`), for the request span of the local mock. */
+  note?(state: "hit" | "stale" | "miss"): void;
 }
 
 const FRESH_UNTIL = "x-news-fresh-until";
@@ -60,8 +62,10 @@ export async function serve(request: Request, m: PageMatch, deps: ServeDeps): Pr
     const stored = await deps.cache.match(keyRequest);
     if (stored) {
       const name = stored.headers.get(STORED_POLICY) as PolicyName;
-      if (deps.now() < Number(stored.headers.get(FRESH_UNTIL)))
+      if (deps.now() < Number(stored.headers.get(FRESH_UNTIL))) {
+        deps.note?.("hit");
         return withPolicy(stored, POLICY[name] ?? POLICY.notFound);
+      }
       stale = stored;
     }
   }
@@ -84,12 +88,16 @@ export async function serve(request: Request, m: PageMatch, deps: ServeDeps): Pr
         message: error instanceof Error ? error.message : String(error),
       }),
     );
-    if (stale) return withPolicy(stale, POLICY.stale);
+    if (stale) {
+      deps.note?.("stale");
+      return withPolicy(stale, POLICY.stale);
+    }
     return new Response(html503, {
       status: 503,
       headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
   }
+  deps.note?.("miss");
   const name = policyOf(m, res.status);
   if (!name) return withPolicy(res, "no-store");
   const policy = POLICY[name];

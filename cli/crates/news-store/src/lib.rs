@@ -47,6 +47,18 @@ pub const URL_VAR: &str = "DATABASE_URL";
 pub const SCHEMA_VAR: &str = "NEWS_DB_SCHEMA";
 pub const DEFAULT_SCHEMA: &str = "news";
 
+/// The telemetry settings `news service install` records next to the database settings, because the installed
+/// service takes nothing from its environment or `.env`: where events and spans go (`NEWS_CH_*`,
+/// `NEWS_OTEL_HTTP`), and which deployment they are tagged with (`NEWS_DEPLOYMENT`, `live` when unset).
+pub const TELEMETRY_VARS: [&str; 6] = [
+    "NEWS_CH_HTTP",
+    "NEWS_CH_USER",
+    "NEWS_CH_PASSWORD",
+    "NEWS_OTEL_HTTP",
+    "NEWS_DEPLOYMENT",
+    "NEWS_TELEMETRY",
+];
+
 #[derive(Clone)]
 pub struct DbConfig {
     url: String,

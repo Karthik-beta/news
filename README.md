@@ -49,6 +49,7 @@ This is safe to re-run. It:
 | `bun run test:e2e` | E2E level: site smoke tests (Playwright; first time: `bunx playwright install chromium` in `site/`), each Worker under the Wrangler harness |
 | `bun test scripts/tests` · `bun run validate` | The setup scripts' tests; config, skill and agent file checks |
 | `bun run infra:up` · `infra:down` · `infra:logs` | Local containers |
+| `bun run local:up` · `local:down` · `local:reset` · `local:events` | The local mock deployment on Kiri (DynamoDB Local, the api, site, mcp and search Workers, an edge Worker for the zone routes): run a full Edition and read the pages at http://127.0.0.1:8787 before going live; `local:events` prints what it recorded. `docs/local-deployment.md`, `docs/observability.md` |
 | `bun run clickhouse:setup` | Re-apply the ClickHouse database, user and tables |
 | `bun run tokens` | Regenerate `design/tokens/tokens.css` from `tokens.json` |
 | `cargo build` · `cargo test` · `cargo clippy` · `cargo deny check` in `cli/` | Rust CLI (`cli/target/debug/news version`; conventions in `cli/README.md`) |
