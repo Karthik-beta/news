@@ -1,0 +1,416 @@
+<#
+.SYNOPSIS
+  K5 (ADR 0019 section 5): switches this laptop's GitHub credentials from Karthik's admin account to the agents'
+  Write-only account, so `news service trust-board` passes its K5 check. Karthik runs it himself, once, unelevated,
+  in his own terminal. Agents never run it (it refuses inside a Claude session, -DryRun included).
+
+.DESCRIPTION
+  1. Lists every GitHub credential the trust-board K5 sweep looks at, with the login it belongs to:
+     gh logins (hosts.yml users and keyring), Git Credential Manager entries (git:https://github.com and
+     git:https://<user>@github.com), ~/.git-credentials, _netrc, GH_TOKEN / GITHUB_TOKEN / GH_ENTERPRISE_TOKEN /
+     GITHUB_PERSONAL_ACCESS_TOKEN in the process, user (HKCU) and machine environment, and a GitHub token in
+     ~/.claude.json. The login comes from `gh api user` with that token (read-only; the token goes to api.github.com
+     through gh and is never printed), or from the entry's own user name when there is no readable token.
+  2. For every one that belongs to Karthik-beta it prints exactly how it will be removed, and removes them all after
+     you type "yes". Machine-wide variables need an elevated terminal: the script prints the command instead.
+  3. Walks you through `gh auth login` for the agents' account (you type everything; the script never sees a
+     password or token), then checks `gh api user` is not Karthik-beta and the repository role is write, not admin.
+  4. Reminds you to reconnect the GitHub connector of Claude sessions and cloud sessions (manual).
+
+  -DryRun lists and shows the plan; it removes nothing, signs nothing in and writes nothing. Running it again after
+  a real run finds nothing of Karthik-beta's, skips the sign-in when the agents' account is already active, and
+  repeats the check.
+
+.EXAMPLE
+  pwsh scripts\agent-identity.ps1 -DryRun
+.EXAMPLE
+  pwsh scripts\agent-identity.ps1
+#>
+[CmdletBinding()]
+param(
+    # List and plan only: remove nothing, sign nothing in.
+    [switch]$DryRun
+)
+#Requires -Version 7
+$ErrorActionPreference = 'Stop'
+$owner = 'Karthik-beta'
+$repo = 'Karthik-beta/news'
+$tokenVars = 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_PERSONAL_ACCESS_TOKEN'
+$tokenShape = '(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,})\s*$'
+$netrcRx = '(?is)\bmachine\s+(?:api\.)?github\.com\b.*?(?=\bmachine\s|\bdefault\b|\z)'
+$script:LoginCache = @{}
+
+# A token held in memory. Printing it, interpolating it or dumping it shows <hidden>; only Reveal() returns the value.
+class Secret {
+    hidden [string] $V
+    Secret([string] $v) { $this.V = $v }
+    [string] ToString() { return '<hidden>' }
+    [string] Reveal() { return $this.V }
+}
+
+#region Parsing (pure: text in, findings out; used by scripts/tests/agent-identity.test.ts)
+
+# gh's hosts.yml for one host: its users (hosts.yml, and the keyring behind them), the active user, a plaintext token.
+function Get-GhHostsInfo([string] $Text, [string] $HostName = 'github.com') {
+    $users = [System.Collections.Generic.List[string]]::new()
+    $active = $null; $plain = $false; $inHost = $false; $usersIndent = -1; $childIndent = -1
+    foreach ($line in ($Text -split "\r?\n")) {
+        if ($line -match '^\s*(#|$)') { continue }
+        $indent = $line.Length - $line.TrimStart().Length
+        if ($indent -eq 0) { $inHost = $line -match "^$([regex]::Escape($HostName)):\s*$"; $usersIndent = -1; continue }
+        if (-not $inHost) { continue }
+        if ($usersIndent -ge 0 -and $indent -gt $usersIndent) {
+            if ($childIndent -lt 0) { $childIndent = $indent }
+            if ($indent -eq $childIndent -and $line -match '^\s*([^\s:#]+):') { $users.Add($Matches[1]) }
+            elseif ($line -match '^\s*oauth_token:\s*\S') { $plain = $true }
+            continue
+        }
+        $usersIndent = -1
+        if ($line -match '^\s*users:\s*$') { $usersIndent = $indent; $childIndent = -1 }
+        elseif ($line -match '^\s*user:\s*(\S+)') { $active = $Matches[1].Trim('"', "'") }
+        elseif ($line -match '^\s*oauth_token:\s*\S') { $plain = $true }
+    }
+    if ($active -and $active -notin $users) { $users.Add($active) }
+    [pscustomobject]@{ Users = @($users); Active = $active; PlainToken = $plain }
+}
+
+# `cmdkey /list` output: one object per stored credential (target without the "LegacyGeneric:target=" prefix, user).
+function Get-CmdkeyEntries([string] $Text) {
+    $cur = $null
+    foreach ($line in ($Text -split "\r?\n")) {
+        if ($line -match '^\s*Target:\s*(?:[A-Za-z]+:target=)?(\S.*?)\s*$') {
+            if ($cur) { $cur }
+            $cur = [pscustomobject]@{ Target = $Matches[1]; User = $null }
+        }
+        elseif ($cur -and $line -match '^\s*User:\s*(\S.*?)\s*$') { $cur.User = $Matches[1] }
+    }
+    if ($cur) { $cur }
+}
+
+# Lines of a .git-credentials file for github.com. A userinfo without ':' is the token itself.
+function Get-GitCredentialsEntries([string] $Text) {
+    $i = -1
+    foreach ($line in ($Text -split "\r?\n")) {
+        $i++
+        if ($line -match '^\s*https?://([^@/\s]+)@github\.com(?:[:/]\S*)?\s*$') {
+            $ui = $Matches[1]; $c = $ui.IndexOf(':')
+            $user = if ($c -ge 0) { [uri]::UnescapeDataString($ui.Substring(0, $c)) }
+            $secret = [uri]::UnescapeDataString($(if ($c -ge 0) { $ui.Substring($c + 1) } else { $ui }))
+            [pscustomobject]@{ Line = $i + 1; User = $user; Secret = [Secret]::new($secret) }
+        }
+    }
+}
+
+function Remove-GitCredentialsLines([string] $Text, [string] $SecretValue) {
+    $keep = foreach ($line in ($Text -split "\r?\n")) {
+        $e = @(Get-GitCredentialsEntries $line)[0]
+        if (-not ($e -and $e.Secret.Reveal() -ceq $SecretValue)) { $line }
+    }
+    $keep -join "`n"
+}
+
+# `machine github.com ...` blocks of a _netrc that carry a password.
+function Get-NetrcEntries([string] $Text) {
+    foreach ($m in [regex]::Matches($Text, $netrcRx)) {
+        if ($m.Value -match '(?i)\bpassword\s+(\S+)') {
+            $pw = [Secret]::new($Matches[1])
+            $login = if ($m.Value -match '(?i)\blogin\s+(\S+)') { $Matches[1] }
+            [pscustomobject]@{ Login = $login; Secret = $pw }
+        }
+    }
+}
+
+function Remove-NetrcGithub([string] $Text, [string] $SecretValue) {
+    [regex]::Replace($Text, $netrcRx, {
+            param($m)
+            if ($m.Value -match '(?i)\bpassword\s+(\S+)' -and $Matches[1] -ceq $SecretValue) { '' } else { $m.Value }
+        })
+}
+
+# GitHub tokens in a ~/.claude.json: a value under a token variable name, or any value shaped like a GitHub token.
+function Find-JsonTokens($Node, [string] $Path) {
+    if ($Node -is [System.Collections.IDictionary]) {
+        foreach ($k in @($Node.Keys)) {
+            $v = $Node[$k]
+            if ($v -is [string]) {
+                if ($v -match '^\s*\$\{?[A-Za-z_]+\}?\s*$') { continue }
+                if ($v -match $tokenShape) { [pscustomobject]@{ Path = "$Path.$k"; Secret = [Secret]::new($Matches[1]) } }
+                elseif ($k -in $tokenVars -and $v.Trim()) { [pscustomobject]@{ Path = "$Path.$k"; Secret = [Secret]::new($v.Trim()) } }
+            }
+            else { Find-JsonTokens $v "$Path.$k" }
+        }
+    }
+    elseif ($Node -is [System.Collections.IEnumerable] -and $Node -isnot [string]) {
+        $i = 0
+        foreach ($item in $Node) { Find-JsonTokens $item "$Path[$i]"; $i++ }
+    }
+}
+
+function Get-ClaudeJsonTokens([string] $Json) {
+    Find-JsonTokens ($Json | ConvertFrom-Json -AsHashtable -Depth 100) ''
+}
+
+# Environment variables that hold a token, per scope (Process, User = HKCU, Machine = HKLM). The reader is injectable.
+function Get-EnvTokenEntries([scriptblock] $Reader = { param($n, $s) [Environment]::GetEnvironmentVariable($n, $s) }) {
+    foreach ($scope in 'Process', 'User', 'Machine') {
+        foreach ($n in $tokenVars) {
+            $v = & $Reader $n $scope
+            if ($v) { [pscustomobject]@{ Name = $n; Scope = $scope; Secret = [Secret]::new($v) } }
+        }
+    }
+}
+
+# GitHub's `permissions` object for a repository -> the role it means.
+function Get-RepoRole($Permissions) {
+    if ($Permissions.admin) { 'admin' } elseif ($Permissions.maintain) { 'maintain' }
+    elseif ($Permissions.push) { 'write' } elseif ($Permissions.triage) { 'triage' }
+    elseif ($Permissions.pull) { 'read' } else { 'none' }
+}
+
+#endregion
+
+#region Findings (what the sweep sees, and how each one is removed)
+
+# Runs $Body with the token variables unset in this process (gh refuses to log out, and prefers them to its store).
+function Invoke-WithoutTokenEnv([scriptblock] $Body) {
+    $saved = @{}
+    foreach ($n in $tokenVars) { $saved[$n] = [Environment]::GetEnvironmentVariable($n, 'Process'); [Environment]::SetEnvironmentVariable($n, $null, 'Process') }
+    try { & $Body } finally { foreach ($n in $tokenVars) { [Environment]::SetEnvironmentVariable($n, $saved[$n], 'Process') } }
+}
+
+# The login a token belongs to (`gh api user`, read-only), or $null when GitHub rejects it. The token travels in
+# GH_TOKEN of the child process only; it is never printed.
+function Get-TokenLogin([Secret] $Token) {
+    $key = $Token.Reveal()
+    if ($script:LoginCache.ContainsKey($key)) { return $script:LoginCache[$key] }
+    $login = Invoke-WithoutTokenEnv {
+        $env:GH_TOKEN = $key
+        $out = gh api user --jq .login 2>$null
+        if ($LASTEXITCODE -eq 0 -and $out) { "$out".Trim() }
+    }
+    $script:LoginCache[$key] = $login
+    $login
+}
+
+function New-Finding([string] $Source, [string] $Detail, [string] $NameLogin, [scriptblock] $Token, [string] $Plan, [scriptblock] $Remove, [switch] $Manual) {
+    [pscustomobject]@{ Source = $Source; Detail = $Detail; NameLogin = $NameLogin; GetToken = $Token; Plan = $Plan
+        Remove = $Remove; Manual = [bool]$Manual; Login = $null; Basis = '' }
+}
+
+function Get-GhConfigDir {
+    if ($env:GH_CONFIG_DIR) { return $env:GH_CONFIG_DIR }
+    if ($env:XDG_CONFIG_HOME) { return (Join-Path $env:XDG_CONFIG_HOME 'gh') }
+    if ($env:APPDATA) { return (Join-Path $env:APPDATA 'GitHub CLI') }
+    Join-Path $HOME '.config/gh'
+}
+
+function Get-GhFindings([string] $GhDir) {
+    $p = Join-Path $GhDir 'hosts.yml'
+    if (-not (Test-Path -LiteralPath $p)) { return }
+    $info = Get-GhHostsInfo (Get-Content -Raw -LiteralPath $p)
+    foreach ($u in $info.Users) {
+        $tok = { $t = gh auth token --hostname github.com --user $u 2>$null; if ($LASTEXITCODE -eq 0 -and $t) { [Secret]::new("$t".Trim()) } }.GetNewClosure()
+        $rm = { Invoke-WithoutTokenEnv { gh auth logout --hostname github.com --user $u }; if ($LASTEXITCODE -ne 0) { throw "gh auth logout failed (exit $LASTEXITCODE)" } }.GetNewClosure()
+        $where = if ($info.PlainToken) { 'hosts.yml (token stored in the file)' } else { 'hosts.yml, token in the keyring' }
+        New-Finding 'gh login' "$where, user $u" $u $tok "gh auth logout --hostname github.com --user $u" $rm
+    }
+}
+
+# Credential Manager: GCM's git:https://github.com and git:https://<user>@github.com, and gh's own keyring entry
+# (gh:github.com) when no hosts.yml user covers it.
+function Get-CmdkeyFindings([string] $CmdkeyText, [string[]] $KnownGhUsers = @()) {
+    foreach ($e in (Get-CmdkeyEntries $CmdkeyText)) {
+        $target = $e.Target
+        $rm = { cmdkey /delete:$target | Out-Null; if ($LASTEXITCODE -ne 0) { throw "cmdkey /delete:$target failed (exit $LASTEXITCODE)" } }.GetNewClosure()
+        $plan = "cmdkey /delete:$target"
+        if ($target -match '^git:https://(?:([^@/]+)@)?github\.com/?$') {
+            $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
+            $tok = { $req = "protocol=https`nhost=github.com`n$(if ($user) { "username=$user`n" })`n"
+                $o = Invoke-WithoutTokenEnv { $env:GIT_TERMINAL_PROMPT = '0'; $env:GCM_INTERACTIVE = 'never'; $req | git credential-manager get 2>$null }
+                foreach ($l in @($o)) { if ($l -match '^password=(.+)$') { [Secret]::new($Matches[1]); break } } }.GetNewClosure()
+            New-Finding 'Git Credential Manager' "Credential Manager entry $target" $user $tok $plan $rm
+        }
+        elseif ($target -match '^gh:github\.com(?::(.+))?$') {
+            $user = if ($Matches[1]) { $Matches[1] } else { $e.User }
+            if ($user -and $user -in $KnownGhUsers) { continue }   # covered by that user's `gh auth logout`
+            New-Finding 'gh keyring' "Credential Manager entry $target (not in hosts.yml)" $user $null $plan $rm
+        }
+    }
+}
+
+# ~/.git-credentials (and the XDG copy), _netrc / .netrc, and a token in ~/.claude.json: each edited in place.
+function Get-FileFindings([string] $UserHome) {
+    foreach ($rel in '.git-credentials', '.config/git/credentials') {
+        $p = Join-Path $UserHome $rel
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        foreach ($e in (Get-GitCredentialsEntries (Get-Content -Raw -LiteralPath $p))) {
+            $sv = $e.Secret.Reveal(); $sec = $e.Secret
+            $rm = { [IO.File]::WriteAllText($p, (Remove-GitCredentialsLines ([IO.File]::ReadAllText($p)) $sv), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $tok = { $sec }.GetNewClosure()
+            New-Finding 'git-credentials file' "$p line $($e.Line) (https://$(if ($e.User) { $e.User } else { '<token>' }):<hidden>@github.com)" $e.User $tok `
+                "delete that github.com line from $p (other lines stay)" $rm
+        }
+    }
+    foreach ($rel in '_netrc', '.netrc') {
+        $p = Join-Path $UserHome $rel
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        foreach ($e in (Get-NetrcEntries (Get-Content -Raw -LiteralPath $p))) {
+            $sv = $e.Secret.Reveal(); $sec = $e.Secret
+            $rm = { [IO.File]::WriteAllText($p, (Remove-NetrcGithub ([IO.File]::ReadAllText($p)) $sv), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $tok = { $sec }.GetNewClosure()
+            New-Finding 'netrc file' "$p, machine github.com, login $(if ($e.Login) { $e.Login } else { '<none>' }), password <hidden>" $e.Login $tok `
+                "delete that 'machine github.com' block from $p (other machines stay)" $rm
+        }
+    }
+    $cj = Join-Path $UserHome '.claude.json'
+    if (Test-Path -LiteralPath $cj) {
+        $json = [IO.File]::ReadAllText($cj)
+        $found = try { @(Get-ClaudeJsonTokens $json) } catch { Write-Warning "Could not parse $cj ($($_.Exception.Message)); check it by hand for a GitHub token."; @() }
+        foreach ($e in $found) {
+            $sv = $e.Secret.Reveal(); $sec = $e.Secret
+            $rm = { [IO.File]::WriteAllText($cj, ([IO.File]::ReadAllText($cj)).Replace($sv, ''), [Text.UTF8Encoding]::new($false)) }.GetNewClosure()
+            $tok = { $sec }.GetNewClosure()
+            New-Finding 'Claude config token' "$cj at $($e.Path)" $null $tok `
+                "blank that value in $cj (rest of the file untouched; close other Claude sessions first, they rewrite this file)" $rm
+        }
+    }
+}
+
+function Get-EnvFindings([scriptblock] $Reader) {
+    $entries = if ($Reader) { Get-EnvTokenEntries $Reader } else { Get-EnvTokenEntries }
+    foreach ($e in $entries) {
+        $n = $e.Name; $scope = $e.Scope; $sec = $e.Secret
+        $tok = { $sec }.GetNewClosure()
+        switch ($scope) {
+            'Process' {
+                New-Finding 'environment (process)' "$n in this process's environment" $null $tok `
+                    "unset $n in this process; programs that started earlier keep their copy until they are reopened" `
+                    { [Environment]::SetEnvironmentVariable($n, $null, 'Process') }.GetNewClosure()
+            }
+            'User' {
+                New-Finding 'environment (user, HKCU)' "$n in HKCU\Environment" $null $tok `
+                    "[Environment]::SetEnvironmentVariable('$n', `$null, 'User')" `
+                    { [Environment]::SetEnvironmentVariable($n, $null, 'User') }.GetNewClosure()
+            }
+            'Machine' {
+                New-Finding 'environment (machine, HKLM)' "$n in HKLM\...\Session Manager\Environment" $null $tok `
+                    "needs an administrator terminal: [Environment]::SetEnvironmentVariable('$n', `$null, 'Machine')" $null -Manual
+            }
+        }
+    }
+}
+
+# Fills Login (from `gh api user` with the entry's token, else from the entry's own user name) and Basis.
+function Resolve-Finding($F) {
+    $tok = if ($F.GetToken) { & $F.GetToken }
+    $viaApi = if ($tok) { Get-TokenLogin $tok }
+    if ($viaApi) { $F.Login = $viaApi; $F.Basis = 'gh api user' }
+    elseif ($F.NameLogin) { $F.Login = $F.NameLogin; $F.Basis = $(if ($tok) { "entry name only: GitHub rejected the token" } else { 'entry name only: no readable token' }) }
+    else { $F.Basis = $(if ($tok) { 'GitHub rejected the token' } else { 'no login and no readable token' }) }
+    $F
+}
+
+function Get-AllFindings {
+    $ghDir = Get-GhConfigDir
+    $ghUsers = @(if (Test-Path -LiteralPath (Join-Path $ghDir 'hosts.yml')) { (Get-GhHostsInfo (Get-Content -Raw -LiteralPath (Join-Path $ghDir 'hosts.yml'))).Users })
+    $all = @()
+    $all += Get-GhFindings $ghDir
+    $all += Get-CmdkeyFindings ((cmdkey /list 2>$null) | Out-String) $ghUsers
+    $all += Get-FileFindings $HOME
+    $all += Get-EnvFindings
+    $all | ForEach-Object { Resolve-Finding $_ }
+}
+
+#endregion
+
+# Dot-sourced (by scripts/tests): define the functions only.
+if ($MyInvocation.InvocationName -eq '.') { return }
+
+if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT) {
+    throw 'This script switches Karthik''s own credentials. Agents never run it, not even with -DryRun: Karthik runs it in his own terminal.'
+}
+if (-not $DryRun -and [Console]::IsInputRedirected) { throw 'Run this in an interactive terminal: it asks you to type yes and to sign in.' }
+foreach ($tool in 'gh', 'cmdkey') { if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool is not on PATH." } }
+
+function Get-AgentCheck {
+    $login = gh api user --jq .login 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $login) { return [pscustomobject]@{ Login = $null; Role = $null; Problem = 'gh is not signed in to github.com.' } }
+    $login = "$login".Trim()
+    $perm = (gh api "repos/$repo" --jq .permissions 2>$null) | ConvertFrom-Json
+    $role = if ($perm) { Get-RepoRole $perm }
+    $problem = if ($login -ieq $owner) { "gh is still signed in as $owner." }
+    elseif (-not $role) { "$login cannot see ${repo}: accept the invitation from K3 in that account first." }
+    elseif ($role -ne 'write') { "$login has the role '$role' on $repo; the agents' account must be 'write' (not maintain, not admin)." }
+    [pscustomobject]@{ Login = $login; Role = $role; Problem = $problem }
+}
+
+Write-Host "K5: switch this laptop's GitHub credentials from $owner to the agents' account.$(if ($DryRun) { ' (dry run: nothing changes)' })"
+Write-Host 'Looking up each credential (read-only; token values are never printed)...'
+$findings = @(Get-AllFindings)
+if (-not $findings) { Write-Host 'No GitHub credential found.' }
+$n = 0
+foreach ($f in $findings) {
+    $n++
+    $who = if ($f.Login) { $f.Login } else { 'unknown' }
+    Write-Host ("  [{0}] {1}: {2}`n      login: {3} ({4})" -f $n, $f.Source, $f.Detail, $who, $f.Basis)
+}
+$mine = @($findings | Where-Object { $_.Login -ieq $owner })
+$unknown = @($findings | Where-Object { -not $_.Login })
+foreach ($u in $unknown) { Write-Warning "Login unknown for '$($u.Detail)': left alone; check it by hand." }
+
+if ($mine) {
+    Write-Host "`nBelonging to ${owner}; each is removed like this:"
+    foreach ($f in $mine) { Write-Host "  - $($f.Detail)`n      $($f.Plan)" }
+}
+else { Write-Host "`nNothing of ${owner}'s is left on this laptop." }
+
+if ($mine -and -not $DryRun) {
+    $removable = @($mine | Where-Object { -not $_.Manual })
+    if ($removable) {
+        if ((Read-Host "`nType yes to remove the $($removable.Count) item(s) above (anything else cancels)") -ne 'yes') { Write-Host 'Nothing removed.'; exit 0 }
+        foreach ($f in $removable) {
+            try { & $f.Remove; Write-Host "  removed: $($f.Detail)" }
+            catch { Write-Warning "  FAILED: $($f.Detail): $($_.Exception.Message)" }
+        }
+    }
+}
+$manual = @($mine | Where-Object { $_.Manual })
+if ($manual) {
+    Write-Host "`nBy hand, in an administrator terminal (this script is not elevated):"
+    foreach ($f in $manual) { Write-Host "  $($f.Plan)" }
+}
+if ($mine -and -not $DryRun) {
+    $left = @(Get-AllFindings | Where-Object { $_.Login -ieq $owner -and -not $_.Manual })
+    if ($left) { Write-Warning "Still present: $($left.Detail -join '; ')"; exit 1 }
+    Write-Host "Done: nothing of ${owner}'s is left (apart from anything listed above for an administrator terminal)."
+}
+
+Write-Host "`nSign in as the agents' account"
+$now = Get-AgentCheck
+if ($DryRun) {
+    Write-Host "  Now: gh is $(if ($now.Login) { "signed in as $($now.Login) (role $($now.Role))" } else { 'not signed in' })."
+    Write-Host '  A real run would start `gh auth login --hostname github.com` (you type everything), then check the account.'
+}
+else {
+    if ($now.Login -and $now.Login -ine $owner) { Write-Host "  gh is already signed in as $($now.Login); skipping the sign-in." }
+    else {
+        Write-Host '  1. In your browser, sign in to github.com as the AGENTS'' account (a private window is easiest);'
+        Write-Host '     the device or web step below signs in whichever account the browser shows.'
+        Write-Host '  2. gh will ask questions: GitHub.com, HTTPS, "Login with a web browser". You type and approve everything.'
+        Read-Host '  Press Enter to start gh auth login' | Out-Null
+        gh auth login --hostname github.com
+        if ($LASTEXITCODE -ne 0) { throw "gh auth login failed (exit $LASTEXITCODE)." }
+        $now = Get-AgentCheck
+    }
+    if ($now.Problem) { Write-Warning $now.Problem; Write-Host 'Fix that and run this script again.'; exit 1 }
+    Write-Host "  OK: gh is signed in as $($now.Login) with the role '$($now.Role)' on $repo."
+}
+
+Write-Host @"
+
+Still by hand (the script cannot see or change these):
+  - Claude sessions: reconnect the GitHub connector (claude.ai > Settings > Connectors > GitHub, and the GitHub
+    plugin or MCP server in Claude Code, /mcp) while signed in to GitHub as the agents' account.
+  - Cloud sessions (claude.ai/code): reconnect their GitHub access with the agents' account.
+Then `news service trust-board` finds no admin credential on this laptop (its K5 check).
+"@
