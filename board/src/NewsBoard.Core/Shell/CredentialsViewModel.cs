@@ -335,8 +335,10 @@ public sealed partial class CredentialsViewModel : ObservableObject
         }
 
         var error = Text(item, "last_error_code");
-        var used = When(Text(item, "last_used_at"), "None yet");
-        return (used, When(Text(item, "last_ok_at"), "None yet"), error is null ? "" : "Refused " + used + ": " + RefusalWords(error));
+        // A refusal with no send time says only the refusal: "Refused: unauthorised (HTTP 401)", never "Refused None yet".
+        var usedAt = When(Text(item, "last_used_at"), "");
+        var refused = error is null ? "" : "Refused" + (usedAt.Length > 0 ? " " + usedAt : "") + ": " + RefusalWords(error);
+        return (usedAt.Length > 0 ? usedAt : "None yet", When(Text(item, "last_ok_at"), "None yet"), refused);
     }
 
     /// <summary>A provider's refusal code in words: <c>http_401</c> is "unauthorised (HTTP 401)"; another code keeps its words.</summary>

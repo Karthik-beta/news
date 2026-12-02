@@ -125,20 +125,24 @@
           </ListView.ItemContainerTransitions>
           <ListView.ItemTemplate>
             <DataTemplate x:DataType="shell:RunRow">
-              <Grid Padding="8,0,8,0" BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*" />
-                  <ColumnDefinition Width="128" />
-                  <ColumnDefinition Width="104" />
-                  <ColumnDefinition Width="112" />
-                  <ColumnDefinition Width="172" />
-                </Grid.ColumnDefinitions>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Run, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" />
-                <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" />
-                <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" />
-                <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" />
-                <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" />
+              <Grid BorderBrush="{ThemeResource NewsRuleBrush}" BorderThickness="0,0,0,1">
+                <!-- Selected: wash (the presenter) and a 2 epx ink rule at the left edge (R9), shown by SelectedRule. -->
+                <Rectangle Width="{StaticResource NewsBorderSection}" HorizontalAlignment="Left" Fill="{ThemeResource NewsInkBrush}" Visibility="Collapsed" />
+                <Grid Padding="8,0,8,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="128" />
+                    <ColumnDefinition Width="104" />
+                    <ColumnDefinition Width="112" />
+                    <ColumnDefinition Width="172" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Run, Mode=OneTime}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Started, Mode=OneTime}" />
+                  <TextBlock Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Took, Mode=OneTime}" />
+                  <TextBlock Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Tokens, Mode=OneTime}" />
+                  <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyTextBlockStyle}" Text="{x:Bind Result, Mode=OneTime}" />
+                  <TextBlock Grid.Column="4" Margin="16,0,0,0" VerticalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="{x:Bind ResultStrong, Mode=OneTime}" />
+                </Grid>
               </Grid>
             </DataTemplate>
           </ListView.ItemTemplate>

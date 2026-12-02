@@ -69,6 +69,15 @@ public sealed class CredentialsTests
         });
         await unused.RefreshAsync(Ct);
         Assert.Equal(("None yet", "None yet"), (unused.Rows[1].LastUsed, unused.Rows[1].LastAccepted));
+
+        // A refusal with no send time names no time.
+        var untimed = Make(new FakeService
+        {
+            ListCase = "two_set",
+            Edit = reply => reply.Replace("\"last_used_at\": \"2026-12-01T09:40:02.000000Z\"", "\"last_used_at\": null", StringComparison.Ordinal),
+        });
+        await untimed.RefreshAsync(Ct);
+        Assert.Equal(("None yet", "Refused: unauthorised (HTTP 401)"), (untimed.Rows[0].LastUsed, untimed.Rows[0].LastError));
     }
 
     [Fact]

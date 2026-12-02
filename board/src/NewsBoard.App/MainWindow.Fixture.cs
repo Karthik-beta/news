@@ -36,6 +36,20 @@ public sealed partial class MainWindow
             var ms = await TimeSwitchAsync(screen.Screen);
             await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"switch-ms {screen.Slug} {ms:F1}"));
 
+            // Start a run: choose the preset whose run waits at a form, so the shots draw its questions.
+            if (screen.Screen == Screen.StartRun)
+            {
+                for (var i = 0; i < 60 && Shell.StartRun.Rows.Count == 0; i++)
+                {
+                    await NextFrameAsync();
+                }
+
+                if (Shell.StartRun.Rows.FirstOrDefault(r => r.FormRun is not null) is { } waiting)
+                {
+                    Shell.StartRun.Select(waiting);
+                }
+            }
+
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
             // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback. (A cast from a resource

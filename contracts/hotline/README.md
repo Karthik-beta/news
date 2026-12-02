@@ -109,7 +109,7 @@ Every count, time, token figure and score in these messages is computed by code 
 | `fixtures/framing.json` | Golden bytes for the length prefix, the three kinds of bad frame and the two kinds of bad request (other protocol version, unknown command) |
 | `fixtures/generated/` | Not committed. `node generate.mjs` makes a Lineup of 2,000 jobs, a full page (100) of runs and a full page (500) of log lines, deterministically; each reply is under the 1 MiB frame limit |
 
-The story the fixtures tell is one afternoon (1 Dec 2026): Edition `r_a7k2` is stalled in `write` and holds the heavy slot; Frontpage `r_f4v8` waits at its curation gate with a preview; Audit `r_q8d1` and Catchup `r_k9c4` are queued. The gate's `subject_sha` is the real hash of `{preview, summary}` (`news_core::tier::gate_sha`): the test recomputes it, and the C# Board's approval hashing must produce the same bytes (canonical JSON, keys sorted, no spaces).
+The story the fixtures tell is one afternoon (1 Dec 2026): Edition `r_a7k2` is stalled in `write` and holds the heavy slot; Frontpage `r_f4v8` waits at its curation gate with a preview; Huddle `r_h5n3` waits at its calibration form; Audit `r_q8d1` and Catchup `r_k9c4` are queued. The gate's `subject_sha` is the real hash of `{preview, summary}` (`news_core::tier::gate_sha`): the test recomputes it, and the C# Board's approval hashing must produce the same bytes (canonical JSON, keys sorted, no spaces).
 
 A fake service matches requests on `cmd` and `args` and ignores `id` (it echoes the caller's). Where several cases share a request, `name` tells them apart; the first is the usual reply.
 

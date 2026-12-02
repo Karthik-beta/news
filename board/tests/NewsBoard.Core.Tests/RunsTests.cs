@@ -228,6 +228,36 @@ public sealed class RunsTests
     }
 
     [Fact]
+    public async Task AReplyAboutAnotherRunIsRefusedInWords()
+    {
+        var (vm, hotline, _) = Make();
+        hotline.Replies["run.show"] = Reply("run.show.json", "stalled_edition");
+        hotline.Replies["service.log"] = Reply("service.log.json", "nothing_new");
+        await vm.OpenAsync("r_f4v8", TestContext.Current.CancellationToken);
+
+        Assert.False(vm.IsOpen);
+        Assert.Equal("", vm.ShownRun);
+        Assert.Equal("", vm.Heading);
+        Assert.False(vm.CanCancel);
+        Assert.Empty(vm.Steps);
+        Assert.Equal("The service answered about r_a7k2 when Board asked for r_f4v8, so nothing is shown. Choose the run again or Refresh.", vm.Meta);
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "service.log");
+
+        // The run's uuid is the same run.
+        hotline.Replies["run.show"] = Reply("run.show.json", "waiting_at_a_gate_with_a_preview");
+        await vm.OpenAsync("c20ad4d7-6fe9-4b2d-8a0e-7f1b3d5c9e42", TestContext.Current.CancellationToken);
+        Assert.Equal("Frontpage r_f4v8", vm.Heading);
+
+        // The self-test's built-in answers are about the run asked for too.
+        var builtIn = new BuiltInFixture();
+        foreach (var run in (string[])["r_f4v8", "r_a7k2", "r_h5n3"])
+        {
+            var reply = await builtIn.RequestAsync("run.show", Encoding.UTF8.GetBytes("{\"run\":\"" + run + "\"}"), TestContext.Current.CancellationToken);
+            Assert.Equal(run, reply.Data.GetProperty("run").GetProperty("short_id").GetString());
+        }
+    }
+
+    [Fact]
     public async Task CancelIsSentOnceAndItsAnswerOrRefusalShowsInWords()
     {
         var (vm, hotline, _) = Make();

@@ -48,13 +48,29 @@ public sealed class StartLabellingTests
         Assert.Equal("Heavy, Next 2 Dec 06:00", edition.Markers);
         Assert.Equal("Due", Row(vm, "frontpage").Markers);
         Assert.Equal("Due", Row(vm, "rollcall").Markers);
-        Assert.Equal("", Row(vm, "huddle").Markers);
+        Assert.Equal("Waits for your answers", Row(vm, "huddle").Markers);
         Assert.StartsWith("Writes pages. Publishes. Waits for you at Plan approval. Steps: Preflight, ", edition.Description, StringComparison.Ordinal);
         Assert.Equal("Start Edition", edition.StartName);
         Assert.Equal("Target (optional),Categories (optional),Review plan (optional)", string.Join(",", edition.Fields.Select(f => f.Label)));
         Assert.Equal("120", edition.Fields[0].Text);
         Assert.True(edition.Fields[2].IsCheck);
         Assert.Equal("Frontpage takes no arguments.", Row(vm, "frontpage").FieldsNote);
+    }
+
+    [Fact]
+    public async Task AVisitThatChangesNothingKeepsTheRowsAndWhatWasTyped()
+    {
+        var hotline = Presets();
+        using var guard = Guard(new ManualTime());
+        var vm = new StartRunViewModel(hotline, new ManualTime(), guard, () => TimeZoneInfo.Utc);
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+        var rows = vm.Rows;
+        vm.Selected!.Fields[0].Text = "40";
+
+        await vm.LoadAsync(TestContext.Current.CancellationToken);
+
+        Assert.Same(rows, vm.Rows);
+        Assert.Equal("40", vm.Selected!.Fields[0].Text);
     }
 
     [Fact]
@@ -187,7 +203,7 @@ public sealed class StartLabellingTests
             answered |= c == "form.submit";
             return c switch
             {
-                "status" when !answered => Task.FromResult(StatusWithAForm()),
+                "status" => Task.FromResult(answered ? Reply("status", "idle") : StatusWithAForm()),
                 "run.show" => Task.FromResult(Raw(RunShow(Form))),
                 _ => null,
             };

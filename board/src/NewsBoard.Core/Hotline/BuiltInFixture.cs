@@ -7,7 +7,8 @@ namespace NewsBoard.Core.Hotline;
 /// <summary>
 /// The data <c>--self-test</c> renders every screen from, in every configuration. It is not a pipe: nothing is
 /// opened and nothing is sent (ADR 0019 section 6.5). Each screen's reads answer with the first case of their contract
-/// fixture (contracts/hotline/fixtures, embedded), so the self-test renders full screens under Native AOT.
+/// fixture (contracts/hotline/fixtures, embedded), and <c>run.show</c> with the first case about the run asked for, so
+/// the self-test renders full screens under Native AOT.
 /// </summary>
 public sealed class BuiltInFixture : IHotline
 {
@@ -47,7 +48,30 @@ public sealed class BuiltInFixture : IHotline
         await using var stream = typeof(BuiltInFixture).Assembly.GetManifestResourceStream("fixtures." + command + ".json")
             ?? throw new InvalidOperationException("No built-in fixture for " + command + ".");
         using var fixture = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        var reply = fixture.RootElement.GetProperty("cases")[0].GetProperty("reply");
+        var cases = fixture.RootElement.GetProperty("cases");
+        var reply = cases[0].GetProperty("reply");
+
+        // run.show answers about the run asked for when a case has it (Runs refuses a reply about another run).
+        if (command == "run.show")
+        {
+            using var asked = JsonDocument.Parse(args);
+            var run = asked.RootElement.GetProperty("run").GetString();
+            foreach (var c in cases.EnumerateArray())
+            {
+                if (!c.GetProperty("reply").GetProperty("envelope").TryGetProperty("data", out var data))
+                {
+                    continue;
+                }
+
+                var shown = data.GetProperty("run");
+                if (shown.GetProperty("short_id").GetString() == run || shown.GetProperty("run_id").GetString() == run)
+                {
+                    reply = c.GetProperty("reply");
+                    break;
+                }
+            }
+        }
+
         var id = reply.GetProperty("id").GetString() ?? "";
         return HotlineReply.Parse(JsonMarshal.GetRawUtf8Value(reply).ToArray(), id);
     }

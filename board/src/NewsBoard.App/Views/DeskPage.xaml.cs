@@ -298,7 +298,13 @@ public sealed partial class DeskPage
             canvas.Children.Add(Box(x, 0, 1, lanes, RuleSwatch.Fill));
             if (x > now + NowLabelRoom || x + NowLabelRoom < now)
             {
-                canvas.Children.Add(Words(hour.Label, x + 3, lanes, CaptionSwatch, Ink3Swatch.Fill));
+                // An hour label that would run past the strip's right edge is left out, never cut ("21:0").
+                var label = Words(hour.Label, x + 3, lanes, CaptionSwatch, Ink3Swatch.Fill);
+                label.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                if (x + 3 + label.DesiredSize.Width <= width)
+                {
+                    canvas.Children.Add(label);
+                }
             }
         }
 
@@ -314,9 +320,11 @@ public sealed partial class DeskPage
             AddMark(canvas, span);
         }
 
-        foreach (var span in spans)
+        // Failed runs' labels go first (D8): they say what needs a look, so they get the free space before the rest.
+        var placed = new List<MarkSpan>();
+        foreach (var span in spans.OrderBy(s => s.Mark.Kind != StripMarkKind.Failed))
         {
-            AddLabel(canvas, span, spans, now, width);
+            AddLabel(canvas, span, spans, placed, now, width);
         }
 
         canvas.Children.Add(Box(now, 0, 2, lanes, InkSwatch.Fill));
@@ -359,8 +367,9 @@ public sealed partial class DeskPage
 
     // Running and failed runs carry words. A label goes only where it fits whole: inside a running bar (paper on ink,
     // ending before Now), else beside its mark in free space in the lane, on the mark's side of Now and inside the
-    // strip. A label that fits nowhere is left out: the inbox says it in full. Labels never cover a mark.
-    private void AddLabel(Canvas canvas, MarkSpan span, List<MarkSpan> spans, double now, double width)
+    // strip. A label that fits nowhere is left out: the inbox says it in full. Labels never cover a mark or another
+    // label: each label drawn joins placed, which the search treats as taken, like the marks.
+    private void AddLabel(Canvas canvas, MarkSpan span, List<MarkSpan> spans, List<MarkSpan> placed, double now, double width)
     {
         var (mark, from, to) = span;
         if (mark.Kind is not (StripMarkKind.Running or StripMarkKind.Failed))
@@ -381,7 +390,7 @@ public sealed partial class DeskPage
         {
             var left = 0.0;
             var right = width;
-            foreach (var other in spans)
+            foreach (var other in spans.Concat(placed))
             {
                 if (ReferenceEquals(other, span) || other.Mark.Lane != mark.Lane)
                 {
@@ -419,6 +428,7 @@ public sealed partial class DeskPage
 
         if (at is { } x)
         {
+            placed.Add(new MarkSpan(mark, x, x + size.Width));
             Describe(words, mark);
             canvas.Children.Add(Place(words, x, ((int)mark.Lane * LaneHeight) + ((LaneHeight - size.Height) / 2)));
         }
@@ -472,6 +482,36 @@ public sealed partial class DeskPage
         }
 
         return count;
+    }
+
+    /// <summary>
+    /// Why the time strip's words look wrong, or null: two text labels that overlap, or one that runs past the strip's
+    /// right edge. The self-test and the screenshot harness check it (design/board.md D8).
+    /// </summary>
+    internal string? StripProblem()
+    {
+        var width = StripCanvas.ActualWidth;
+        var labels = StripCanvas.Children.OfType<TextBlock>()
+            .Select(t => (t.Text, Box: new Rect(Canvas.GetLeft(t), Canvas.GetTop(t), t.ActualWidth, t.ActualHeight)))
+            .ToList();
+        for (var i = 0; i < labels.Count; i++)
+        {
+            if (labels[i].Box.Right > width + 0.5)
+            {
+                return "strip label \"" + labels[i].Text + "\" runs past the strip's right edge";
+            }
+
+            for (var j = i + 1; j < labels.Count; j++)
+            {
+                var (a, b) = (labels[i].Box, labels[j].Box);
+                if (a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom)
+                {
+                    return "strip labels \"" + labels[i].Text + "\" and \"" + labels[j].Text + "\" overlap";
+                }
+            }
+        }
+
+        return null;
     }
 
     private sealed record MarkSpan(StripMark Mark, double From, double To);

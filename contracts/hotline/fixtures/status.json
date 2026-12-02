@@ -113,6 +113,20 @@
                 "paused_reason": null,
                 "resume_at": null,
                 "actions": ["gate.approve", "gate.changes", "gate.reject"]
+              },
+              {
+                "kind": "form",
+                "run_id": "e4da3b7f-bbce-4345-9d77-2c5a8f1e6b64",
+                "short_id": "r_h5n3",
+                "preset": "huddle",
+                "since": "2026-12-01T08:00:00.000000Z",
+                "summary": {
+                  "text": "A form waits for your answers"
+                },
+                "gate": null,
+                "paused_reason": null,
+                "resume_at": null,
+                "actions": ["run.cancel"]
               }
             ],
             "queued": [
@@ -251,7 +265,7 @@
               "rule": "stalled_heavy",
               "reason": "Edition r_a7k2 has not reported for 41 minutes while it holds the heavy slot."
             },
-            "text": "Edition r_a7k2 has stalled in Write pages (no sign of life for 41 minutes).\nWaiting for you: Frontpage r_f4v8, curation approval.\nQueued: Audit r_q8d1, Catchup r_k9c4."
+            "text": "Edition r_a7k2 has stalled in Write pages (no sign of life for 41 minutes).\nWaiting for you: Frontpage r_f4v8, curation approval; Huddle r_h5n3, ranking calibration.\nQueued: Audit r_q8d1, Catchup r_k9c4."
           },
           "warnings": [],
           "truncated": false
