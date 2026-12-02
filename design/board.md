@@ -152,7 +152,7 @@ Never crimson: counts and badges (the Needs you count is ink), group headings (t
 
 **ContentDialog** (R13)
 - Only for actions that cannot be undone: Cancel run, Reject a gate, Take out of the lineup, Roll back the home page, Delete a credential, Stop a container.
-- Paper, radius 0, no shadow, smoke layer kept, `control-border` edge.
+- Paper, radius 0, no shadow, smoke layer kept, `control-border` edge. `DefaultContentDialogStyle`, and `RequestedTheme` set from the page's `ActualTheme`: a dialog sits in the popup layer, outside the element whose theme Settings sets, and would otherwise open in Windows' theme.
 - Title in `SubtitleTextBlockStyle`, asking with the object named ("Cancel Catchup r_51d2?"); one or two lines on what happens.
 - **The safe button is the default and the ink one.** WinUI gives the default button the accent style, so `DefaultButton="Close"` makes "Keep running" ink and Enter-safe; the action ("Cancel run") is a standard button to its left (WinUI's order: primary, secondary, close). No red destructive style: the words carry it.
 - Approve and Request changes need no dialog: the gate shows what is approved, and the subject hash binds the answer.
@@ -206,7 +206,7 @@ When Windows' "Animation effects" is off (`UISettings.AnimationsEnabled == false
   - the wordmark "News Board" (`NewsWordmarkTextStyle`, crimson) with `space.5` before it (R3: the full name, not "Board" alone as `identity.md` proposed: the title bar is where the brand sits, and "Board" alone is ambiguous in Alt+Tab);
   - the palette field, centred in the space between wordmark and status, filling it up to `board.palette-max-width` (560 epx; Karthik, 2 Dec 2026: it had sat at its placeholder's width): "Search runs, pages and commands" ("Search" below 960 epx, where the long one would clip) with `Ctrl` `K` chips;
   - the status in words, `type.label`, `ink-2` (`color.live` while the service is up): "Service up" and, when it matters, "Docker healthy";
-  - Windows' caption buttons, foreground `color.ink`, hover `color.wash` (close keeps Windows' own red hover: it is the OS's control).
+  - Windows' caption buttons, foreground `color.ink`, hover `color.wash` (close keeps Windows' own red hover: it is the OS's control), pressed `color.rule`, inactive foreground `ink-2` (never `ink-3`, which does not sit on Mica), background transparent, all in **Board's** theme, not Windows': with content in the title bar Windows draws them in its own theme, so a light Board under dark Windows had white glyphs (Karthik, 2 Dec 2026). `MainWindow.PaintCaptionButtons` sets them from swatches at start, on every theme change of the window and when Windows' colours change; in a contrast theme Windows' own colours stand.
   - Nothing else: no app icon (the taskbar shows the tile), no hamburger, no global Back, no theme button (R2). Theme lives in Settings and the palette.
 
 ## Navigation (W10)

@@ -130,6 +130,9 @@ public sealed partial class RunsPage
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            // Dialogs sit outside Root, in the popup layer: Board's theme, not Windows'.
+            RequestedTheme = ActualTheme,
+            Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = "Cancel " + heading + "?",
             Content = "A queued or waiting run ends at once. A running run stops its work, then ends cancelled. This cannot be undone.",
             PrimaryButtonText = "Cancel run",

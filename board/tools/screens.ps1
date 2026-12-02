@@ -11,8 +11,11 @@
 # pixels over the display scale). The log says the window's size.
 # Start a run is shot twice in needs-you: as the window first shows it (the list scrolled to Huddle), and with
 # --open-form, which drills in where the layout is stacked, so the Huddle questions show at 720 too (fails when the form
-# is not in view). Settings is shot with a live theme switch each way (--switch-theme, through the Theme bar), and fails
-# when the paper colour after the switch is not the new theme's token.
+# is not in view). Settings is shot with a live theme switch each way (--switch-theme, through the Theme bar), with
+# Windows' own app theme set to the other one (light Board under dark Windows, dark under light), and fails when the
+# paper colour after the switch is not the new theme's token, or when the caption buttons' colours are not the new
+# theme's ink, ink-2, wash and rule on a transparent background. Those two also get <name>-window.png: the window
+# copied off the screen, with the caption buttons and the backdrop that the in-app PNG cannot hold.
 #
 #   pwsh board/tools/screens.ps1 -Board <NewsBoard.exe> -Fake <news-fake-bureau.exe> -Out <folder>
 param(
@@ -61,24 +64,62 @@ Write-Host "Display $($bounds.Width)x$($bounds.Height) at $percent%: $($effectiv
 if ($effective[0] -lt $need[0] -or $effective[1] -lt $need[1]) {
   throw "The display is $($bounds.Width)x$($bounds.Height) at $percent%, which is $($effective[0])x$($effective[1]) effective pixels, under ${Display}: the resolution change did not take or the display is scaled, so the shots would shrink. Set the scale to 100%, or pass -Display with the effective size you accept."
 }
-# The paper colour of each theme as the app reports it (#AARRGGBB), from the design tokens.
-$paper = (Get-Content (Join-Path $PSScriptRoot '../../design/tokens/tokens.json') -Raw | ConvertFrom-Json).color.paper
-$paperOf = @{ light = '#FF' + $paper.'$value'.TrimStart('#').ToUpper(); dark = '#FF' + $paper.'$extensions'.'news.dark'.TrimStart('#').ToUpper() }
+# A colour token of a theme as the app reports it (#AARRGGBB), from the design tokens.
+$colours = (Get-Content (Join-Path $PSScriptRoot '../../design/tokens/tokens.json') -Raw | ConvertFrom-Json).color
+function Get-Token([string]$Token, [string]$Theme) {
+  $t = $colours.$Token
+  '#FF' + $(if ($Theme -eq 'dark') { $t.'$extensions'.'news.dark' } else { $t.'$value' }).TrimStart('#').ToUpper()
+}
+
+# Windows' own app theme for the next launches, announced as the Settings app does (WM_SETTINGCHANGE "ImmersiveColorSet").
+Add-Type -Namespace News -Name Theme -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);'
+$personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+function Set-WindowsTheme([int]$Light) {
+  if (-not (Test-Path $personalize)) { New-Item $personalize -Force | Out-Null }
+  Set-ItemProperty $personalize -Name AppsUseLightTheme -Value $Light -Type DWord
+  Set-ItemProperty $personalize -Name SystemUsesLightTheme -Value $Light -Type DWord
+  $result = [UIntPtr]::Zero
+  $null = [News.Theme]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'ImmersiveColorSet', 2, 5000, [ref]$result)
+}
+$windowsLight = Get-ItemProperty $personalize -Name AppsUseLightTheme -ErrorAction Ignore
+$windowsLight = if ($windowsLight) { [int]$windowsLight.AppsUseLightTheme } else { 1 }
+
+# A rectangle of the screen (physical pixels: this process is DPI aware) to a PNG.
+Add-Type -AssemblyName System.Drawing
+function Save-Screen([int[]]$Rect, [string]$Png) {
+  $bitmap = [System.Drawing.Bitmap]::new($Rect[2], $Rect[3])
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  try {
+    $graphics.CopyFromScreen($Rect[0], $Rect[1], 0, 0, $bitmap.Size)
+    $bitmap.Save($Png, [System.Drawing.Imaging.ImageFormat]::Png)
+  }
+  finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
 New-Item -ItemType Directory -Force $Out | Out-Null
 $switches = @()
 $problems = @()
 
 # One launch of the Fixture Board on this scenario's pipe: waits for it, shows its log, returns the log's path.
-function Invoke-Shot([string]$Name, [string[]]$ShotArgs) {
+# -Window: also copies the window off the screen to <name>-window.png once Board prints its rectangle.
+function Invoke-Shot([string]$Name, [string[]]$ShotArgs, [switch]$Window) {
   $png = Join-Path $Out "$Name.png"
   $log = Join-Path $Out "$Name.log"
-  $p = Start-Process $Board -ArgumentList (@('--pipe', $pipe) + $ShotArgs + @('--screenshot', $png)) `
+  $p = Start-Process $Board -ArgumentList (@('--pipe', $pipe) + $ShotArgs + @('--screenshot', $png) + @(if ($Window) { '--window-shot' })) `
     -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
   $null = $p.Handle # keeps the exit code readable after exit
+  if ($Window) {
+    $deadline = (Get-Date).AddSeconds(120)
+    while (-not $p.HasExited -and (Get-Date) -lt $deadline) {
+      $m = Select-String -Path $log -Pattern '^window-rect (-?\d+) (-?\d+) (\d+) (\d+)' -ErrorAction Ignore | Select-Object -First 1
+      if ($m) { Save-Screen @(1..4 | ForEach-Object { [int]$m.Matches[0].Groups[$_].Value }) (Join-Path $Out "$Name-window.png"); break }
+      Start-Sleep -Milliseconds 100
+    }
+  }
   if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "$Name did not finish within 120 s" }
   Get-Content $log, "$log.err" -ErrorAction Ignore | Out-Host
   if ($p.ExitCode -ne 0) { throw "$Name exited $($p.ExitCode)" }
   if (-not (Test-Path $png)) { throw "$Name wrote no screenshot" }
+  if ($Window -and -not (Test-Path (Join-Path $Out "$Name-window.png"))) { throw "$Name gave no window rectangle to copy" }
   return $log
 }
 
@@ -130,17 +171,33 @@ foreach ($scenario in $Plan.Keys) {
       }
     }
 
-    # The live theme switch, each way, on Settings: the window's paper after it must be the new theme's token.
+    # The live theme switch, each way, on Settings, with Windows in the other theme: the window's paper after it must
+    # be the new theme's token, and so must the caption buttons' colours (design/board.md, title bar).
     if ($scenario -eq $FullScenario) {
       foreach ($to in 'dark', 'light') {
         $from = if ($to -eq 'dark') { 'light' } else { 'dark' }
-        $name = "settings-live-$from-to-$to-$scenario-$LiveThemeSize"
-        $log = Invoke-Shot $name @('--screen', 'settings', '--theme', $from, '--size', $LiveThemeSize, '--switch-theme', $to)
+        $name = "settings-live-$from-to-$to-under-$from-windows-$scenario-$LiveThemeSize"
+        Set-WindowsTheme ([int]($from -eq 'light'))
+        try { $log = Invoke-Shot $name @('--screen', 'settings', '--theme', $from, '--size', $LiveThemeSize, '--switch-theme', $to) -Window }
+        finally { Set-WindowsTheme $windowsLight }
         $m = Select-String -Path $log -Pattern '^theme-switch (\S+) paper (\S+) (\S+)' | Select-Object -First 1
         if (-not $m) { $problems += "$name did not report the paper colour"; continue }
         $before, $after = $m.Matches[0].Groups[2].Value, $m.Matches[0].Groups[3].Value
-        if ($before -ne $paperOf[$from]) { $problems += "$name started on paper $before, not the $from theme's $($paperOf[$from])" }
-        if ($after -ne $paperOf[$to]) { $problems += "$name has paper $after after the switch to $to, not $($paperOf[$to])" }
+        if ($before -ne (Get-Token paper $from)) { $problems += "$name started on paper $before, not the $from theme's $(Get-Token paper $from)" }
+        if ($after -ne (Get-Token paper $to)) { $problems += "$name has paper $after after the switch to $to, not $(Get-Token paper $to)" }
+        $c = Select-String -Path $log -Pattern '^caption (.+)' | Select-Object -First 1
+        if (-not $c) { $problems += "$name did not report the caption buttons' colours"; continue }
+        $said = @{}
+        $words = $c.Matches[0].Groups[1].Value -split ' '
+        for ($i = 0; $i + 1 -lt $words.Count; $i += 2) { $said[$words[$i]] = $words[$i + 1] }
+        $want = [ordered]@{ 'fg' = 'ink'; 'hover-fg' = 'ink'; 'hover-bg' = 'wash'; 'pressed-fg' = 'ink'; 'pressed-bg' = 'rule'; 'inactive-fg' = 'ink-2' }
+        foreach ($part in $want.Keys) {
+          $expected = Get-Token $want[$part] $to
+          if ($said[$part] -ne $expected) { $problems += "$name caption $part is $($said[$part]), not the $to theme's $($want[$part]) $expected" }
+        }
+        foreach ($part in 'bg', 'inactive-bg') {
+          if ($said[$part] -notlike '#00*') { $problems += "$name caption $part is $($said[$part]), not transparent" }
+        }
       }
     }
   }

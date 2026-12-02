@@ -16,6 +16,15 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
+    <!-- Swatches: the caption buttons' colours (PaintCaptionButtons), resolved here by ThemeResource so they follow Root's
+         theme, and read through typed properties (Native AOT cannot cast a resource lookup). -->
+    <StackPanel Visibility="Collapsed">
+      <Rectangle x:Name="CaptionInkSwatch" Fill="{ThemeResource NewsInkBrush}" />
+      <Rectangle x:Name="CaptionInk2Swatch" Fill="{ThemeResource NewsInk2Brush}" />
+      <Rectangle x:Name="CaptionWashSwatch" Fill="{ThemeResource NewsWashBrush}" />
+      <Rectangle x:Name="CaptionRuleSwatch" Fill="{ThemeResource NewsRuleBrush}" />
+    </StackPanel>
+
     <!-- Wordmark, palette field, status words, Windows' caption buttons. Nothing else (R2). -->
     <TitleBar x:Name="AppTitleBar" Height="{StaticResource NewsBoardTitlebar}" IsBackButtonVisible="False" IsPaneToggleButtonVisible="False">
       <TitleBar.LeftHeader>
