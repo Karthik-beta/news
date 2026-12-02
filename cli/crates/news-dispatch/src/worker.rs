@@ -476,9 +476,14 @@ mod tests {
 
     #[test]
     fn span_messages_drop_secret_looking_words_and_are_cut() {
-        let m = span_message("fetch https://api.stlouisfed.org/fred?series_id=X&api_key=abc failed with 400");
+        let m = span_message(
+            "fetch https://api.stlouisfed.org/fred?series_id=X&api_key=abc failed with 400",
+        );
         assert_eq!(m, "fetch [redacted] failed with 400");
-        assert_eq!(span_message("Authorization: Bearer abc ok"), "Authorization: Bearer [redacted] ok");
+        assert_eq!(
+            span_message("Authorization: Bearer abc ok"),
+            "Authorization: Bearer [redacted] ok"
+        );
         assert_eq!(span_message(&"x".repeat(500)).chars().count(), 200);
     }
 

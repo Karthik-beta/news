@@ -79,9 +79,11 @@ static GUARD_OFF: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new
 /// children still never see it.
 /// Pin the telemetry settings recorded in `database.env`'s text (see `news_store::TELEMETRY_VARS`).
 fn pin_telemetry(text: &str) {
-    news_telemetry::pin_settings(news_store::TELEMETRY_VARS.iter().filter_map(|k| {
-        Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))
-    }));
+    news_telemetry::pin_settings(
+        news_store::TELEMETRY_VARS
+            .iter()
+            .filter_map(|k| Some(((*k).to_owned(), news_store::dotenv_value(text, k)?))),
+    );
 }
 
 fn db_config(scm: bool) -> NewsResult<(news_store::DbConfig, Vec<String>)> {

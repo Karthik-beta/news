@@ -339,9 +339,7 @@ impl Chief {
             outcome = tracing::field::Empty,
             error_class = tracing::field::Empty,
         );
-        let task = tokio::spawn(
-            async move { handler.run(&mut cx).await }.instrument(span.clone()),
-        );
+        let task = tokio::spawn(async move { handler.run(&mut cx).await }.instrument(span.clone()));
         // Chief can stop and await this task (pause `now`, cancel, lost lock) even after this
         // driver is aborted.
         self.track_step(run_id, cancel.clone(), task.abort_handle());
