@@ -4,10 +4,13 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using Microsoft.UI.Xaml.Shapes;
 using NewsBoard.Core.Shell;
 using NewsBoard.Platform;
 using NewsBoard.Desktop.Views;
 using Windows.System;
+using Windows.UI;
+using Windows.UI.ViewManagement;
 
 namespace NewsBoard.Desktop;
 
@@ -29,6 +32,9 @@ public sealed partial class MainWindow : Window
     private bool _narrow;
 
     private Screen? _current;
+
+    // Kept for its ColorValuesChanged event (Windows' theme or contrast changed), which stops with the object.
+    private readonly UISettings _windowsColours = new();
 
     /// <summary>Builds the window around <paramref name="shell"/>.</summary>
     public MainWindow(ShellViewModel shell, StartOptions options)
@@ -52,6 +58,10 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        PaintCaptionButtons();
+        // After the theme's resources have reached the swatches, so the buttons take the new theme's colours.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(PaintCaptionButtons);
+        _windowsColours.ColorValuesChanged += (_, _) => DispatcherQueue.TryEnqueue(PaintCaptionButtons);
         FixtureWords.Visibility = options.IsFixture ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var screen in Screens.All)
@@ -327,6 +337,27 @@ public sealed partial class MainWindow : Window
             };
             Root.KeyboardAccelerators.Add(accelerator);
         }
+    }
+
+    // design/board.md, title bar: Windows' caption buttons in Board's theme. With content in the title bar Windows draws
+    // them in its own theme's colours, so a light Board under dark Windows had white glyphs on paper (Karthik, 2 Dec
+    // 2026); WinUI's TitleBar control and ExtendsContentIntoTitleBar leave these colours alone. Painted at start, on
+    // every theme change of Root (Settings' switch, and Windows' own under Follow Windows) and when Windows' colours or
+    // contrast change. In a contrast theme Windows' own colours (null) stand.
+    private void PaintCaptionButtons()
+    {
+        var contrast = new AccessibilitySettings().HighContrast;
+        Color? Of(Shape swatch) => !contrast && swatch.Fill is SolidColorBrush brush ? brush.Color : null;
+
+        var bar = AppWindow.TitleBar;
+        bar.ButtonBackgroundColor = default(Color); // transparent: the title bar's backdrop shows through
+        bar.ButtonInactiveBackgroundColor = default(Color);
+        bar.ButtonForegroundColor = Of(CaptionInkSwatch);
+        bar.ButtonHoverForegroundColor = Of(CaptionInkSwatch);
+        bar.ButtonHoverBackgroundColor = Of(CaptionWashSwatch);
+        bar.ButtonPressedForegroundColor = Of(CaptionInkSwatch);
+        bar.ButtonPressedBackgroundColor = Of(CaptionRuleSwatch);
+        bar.ButtonInactiveForegroundColor = Of(CaptionInk2Swatch);
     }
 
     // design/board.md W9: the smallest window is 720 x 480 epx (board.window-min-width, -height).

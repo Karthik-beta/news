@@ -107,6 +107,8 @@ public sealed partial class CredentialsPage
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
+            // Dialogs sit outside Root, in the popup layer: Board's theme, not Windows'.
+            RequestedTheme = ActualTheme,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = "Delete " + row.Label + "?",
             Content = "The service removes it from its vault. Stops working: " + row.UsedBy + ". To use it again, enter the value again.",
