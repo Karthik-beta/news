@@ -236,8 +236,12 @@ pub enum ServiceCmd {
         #[arg(long, hide = true)]
         elevated: bool,
     },
-    /// Make the packaged Board's signing key and pin it (administrator terminal, installed news.exe)
+    /// Make the packaged Board's signing key, upload it to GitHub and pin it (administrator
+    /// terminal, installed news.exe)
     TrustBoard {
+        /// The "News signing setup" GitHub App's Client ID (K7); you sign in with its device flow
+        #[arg(long, value_name = "CLIENT_ID")]
+        github_app: String,
         /// Add a new key beside the pinned one instead of refusing
         #[arg(long)]
         rotate: bool,
