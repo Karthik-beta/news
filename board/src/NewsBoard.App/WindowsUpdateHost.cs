@@ -15,7 +15,7 @@ namespace NewsBoard.Desktop;
 /// elevated (one UAC prompt), WinVerifyTrust for the package's signer, and <c>PackageManager</c> to install Board over
 /// itself. The service itself never downloads anything.
 /// </summary>
-internal sealed class WindowsUpdateHost : IUpdateHost, IDisposable
+internal sealed partial class WindowsUpdateHost : IUpdateHost, IDisposable
 {
     // ERROR_CANCELLED: the UAC prompt was declined.
     private const int ErrorCancelled = 1223;
