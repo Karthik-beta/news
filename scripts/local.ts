@@ -17,12 +17,12 @@ const EDGE = Number(process.env.NEWS_LOCAL_EDGE_PORT || 8787);
 const API = Number(process.env.NEWS_LOCAL_API_PORT || 8788);
 export const SITE_URL = `http://127.0.0.1:${EDGE}`;
 export const API_ORIGIN = `http://127.0.0.1:${API}`;
-const KEY_FILE = join(root, "work", "local", "write-key.txt");
+const KEY_FILE = join(root, ".local", "write-key.txt");
 
-/** The generated local test key, made on first use. Gitignored (work/), loopback only, never a real key. */
+/** The generated local test key, made on first use. Gitignored (.local/; work/ is admin-only since #126), loopback only, never a real key. */
 export function writeKey(): string {
   if (existsSync(KEY_FILE)) return readFileSync(KEY_FILE, "utf8").trim();
-  mkdirSync(join(root, "work", "local"), { recursive: true });
+  mkdirSync(join(root, ".local"), { recursive: true });
   const key = `local-${newSecret()}${newSecret()}`; // 32+ characters, as the api requires
   writeFileSync(KEY_FILE, `${key}\n`);
   return key;

@@ -10,7 +10,7 @@
 | Cloudflare zone routes, R2 custom domain | `edge`, a small Worker (`infra/local/edge`): `/2*` from R2, `/mcp` to mcp, the rest to the site |
 | Cache purge, WAF, CDN cache | none: the mock site has no edge cache, so a new page shows at once |
 
-Published pages live in the volumes until `bun run local:reset`. The write key is a generated local test value in `work/local/` (git-ignored); it works only against these containers.
+Published pages live in the volumes until `bun run local:reset`. The write key is a generated local test value in `.local/` (git-ignored); it works only against these containers.
 
 ## Steps
 
@@ -53,7 +53,7 @@ NEWS_DEPLOYMENT=local
 & "$env:ProgramFiles\News\news.exe" service stop; & "$env:ProgramFiles\News\news.exe" service start
 ```
 
-7. In Board open Settings, the credentials list. Select **Write API key** and enter the key that step 3 printed (`Get-Content work\local\write-key.txt` shows it again). Then select **FRED API key (free)** and enter your FRED key, and **BLS registration key (free)** and enter your BLS key. Without those two keys the FRED and BLS discover jobs are discarded and an Edition plans no stories from them.
+7. In Board open Settings, the credentials list. Select **Write API key** and enter the key that step 3 printed (`Get-Content .local\write-key.txt` shows it again). Then select **FRED API key (free)** and enter your FRED key, and **BLS registration key (free)** and enter your BLS key. Without those two keys the FRED and BLS discover jobs are discarded and an Edition plans no stories from them.
 
 8. Start the Edition from Board.
 
