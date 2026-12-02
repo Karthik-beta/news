@@ -76,6 +76,67 @@ public sealed class DeskTests
     }
 
     [Fact]
+    public async Task APlanWithNothingToWriteIsReadInWordsAndKeepsEveryFieldItsAnswerCovers()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", "a_catchup_plan_with_nothing_to_write");
+        var desk = Desk(hotline, Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(desk.IsPlanDetail);
+        Assert.True(desk.NothingToWrite);
+        Assert.Equal("Approve and end the run", desk.ApproveLabel);
+        Assert.True(desk.CanDecide);
+        Assert.StartsWith("Nothing to write. No story could be planned: 9 stories were skipped", desk.DetailBody, StringComparison.Ordinal);
+        Assert.Contains("\nChunks: 0.", desk.DetailBody, StringComparison.Ordinal);
+        Assert.Contains("\nEstimated tokens: not known yet.", desk.DetailBody, StringComparison.Ordinal);
+        Assert.Contains("\n4 stories skipped: no data points yet (cb-fed has no rate series source yet). For example policy:fed:2026-10-28.", desk.DetailBody, StringComparison.Ordinal);
+        Assert.EndsWith("Approving ends the run without writing anything.", desk.DetailBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("subject_hash", desk.DetailBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("whole_subject", desk.DetailBody, StringComparison.Ordinal);
+
+        // The hash still covers every field, and each is one tick away: raw only on request, `text` included.
+        Assert.False(desk.ShowRawSubject);
+        desk.ShowRaw = true;
+        Assert.True(desk.ShowRawSubject);
+        Assert.Contains("text: Catchup: 0 pages in 0 chunks of 3.", desk.SubjectText, StringComparison.Ordinal);
+        Assert.Contains("estimated_tokens: null", desk.SubjectText, StringComparison.Ordinal);
+        Assert.Contains("whole_subject: false", desk.SubjectText, StringComparison.Ordinal);
+        Assert.StartsWith("Answer bound to 82705f049688d16813a940237b2ae309486e9d650c92bde913042cf8510ae04c", desk.HashLine, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AGateThatIsNotAPlanStillListsItsFieldsAndApprovesAndGoesToNext()
+    {
+        var desk = Desk(new Scripted(), Always());
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.False(desk.IsPlanDetail);
+        Assert.False(desk.NothingToWrite);
+        Assert.True(desk.ShowRawSubject);
+        Assert.Equal("Approve and go to next", desk.ApproveLabel);
+    }
+
+    [Fact]
+    public void APlanSaysItsPagesChunksTokensAndSkippedStories()
+    {
+        using var summary = JsonDocument.Parse(
+            "{\"text\":\"t\",\"items\":12,\"chunks\":4,\"estimated_tokens\":1500000,"
+            + "\"skipped\":[{\"reason\":\"no data points yet (FRED key not set)\",\"count\":1,\"example\":\"macro:us.cpi:2026-10\"}]}");
+        var words = PlanWords.Describe(summary.RootElement, out var nothing);
+        Assert.False(nothing);
+        Assert.Equal(
+            "12 pages to write.\nChunks: 4.\nEstimated tokens: 1,500,000.\n1 story skipped: no data points yet (FRED key not set). For example macro:us.cpi:2026-10.",
+            words);
+
+        // An Edition plan has no chunks or estimate: only what it has is said. A summary that is no plan is not worded.
+        using var edition = JsonDocument.Parse("{\"text\":\"t\",\"items\":1}");
+        Assert.Equal("1 page to write.", PlanWords.Describe(edition.RootElement, out _));
+        using var other = JsonDocument.Parse("{\"text\":\"t\",\"stories\":5}");
+        Assert.Null(PlanWords.Describe(other.RootElement, out _));
+    }
+
+    [Fact]
     public async Task TheBandReadsTheStatusBoardAndTheDaysCost()
     {
         var desk = Desk(new Scripted(), Always());

@@ -99,7 +99,98 @@ pub async fn plan_run(
         })?;
     let mut summary = desk::summary(&cx.run_id.to_string(), &plan);
     summary["warnings"] = json!(warnings);
+    let skipped = skipped(db, only).await?;
+    summary["note"] = skipped_note(&skipped).map_or(Value::Null, Value::from);
+    summary["skipped"] = Value::Array(skipped);
     Ok((plan.picks.iter().map(|p| p.story_id).collect(), summary))
+}
+
+/// The keyed sources that carry a page type's data (label, variable): without their key the type has no
+/// data points. A policy decision's rate is the bank's own series, not a keyed source's.
+fn keyed_sources(page_type: &str) -> &'static [(&'static str, &'static str)] {
+    match page_type {
+        "macro" => &[("FRED", "FRED_API_KEY"), ("BLS", "BLS_API_KEY")],
+        _ => &[],
+    }
+}
+
+/// Why a story has no scoring input, in words. Structured stories (macro, policy, earnings, report)
+/// score from data points, so theirs is "no data points yet", with the keys not set that would bring
+/// them, or the bank with no rate series.
+fn skip_reason(
+    page_type: Option<&str>,
+    source: Option<&str>,
+    key_set: impl Fn(&str) -> bool,
+) -> String {
+    let Some(kind @ ("macro" | "policy" | "earnings" | "report")) = page_type else {
+        return "no scoring input yet".to_owned();
+    };
+    let mut why = "no data points yet".to_owned();
+    let missing: Vec<&str> = keyed_sources(kind)
+        .iter()
+        .filter(|(_, var)| !key_set(var))
+        .map(|(label, _)| *label)
+        .collect();
+    match (&missing[..], kind, source) {
+        ([], "policy", Some(s))
+            if !news_taster::input::RATE_SERIES.iter().any(|(b, _)| *b == s) =>
+        {
+            why.push_str(&format!(" ({s} has no rate series source yet)"));
+        }
+        ([], ..) => {}
+        ([k], ..) => why.push_str(&format!(" ({k} key not set)")),
+        (ks, ..) => why.push_str(&format!(" ({} keys not set)", ks.join(" and "))),
+    }
+    why
+}
+
+/// The open stories with no scoring input (only `only`, when given), grouped by reason:
+/// `[{reason, count, example}]`, `example` the first story's event key (else `story-<id>`).
+pub async fn skipped(db: &news_store::PgPool, only: Option<&[i64]>) -> NewsResult<Vec<Value>> {
+    // (story id, event key, best member's page type, its source)
+    type Row = (i64, Option<String>, Option<String>, Option<String>);
+    let rows: Vec<Row> = sqlx::query_as(
+        "select s.story_id, s.event_key, c.page_type, c.source_id
+           from stories s
+           left join lateral (select c.page_type, c.source_id from candidates c join sources x using (source_id)
+                               where c.story_id = s.story_id order by x.source_tier, c.cand_id limit 1) c on true
+          where s.status = 'open' and s.score_input is null and ($1::bigint[] is null or s.story_id = any($1))
+          order by s.story_id",
+    )
+    .bind(only)
+    .fetch_all(db)
+    .await
+    .map_err(news_store::map_err)?;
+    let key_set = |var: &str| news_core::secrets::source_key(var).is_some();
+    let mut groups: Vec<(String, i64, String)> = Vec::new();
+    for (id, key, page_type, source) in rows {
+        let reason = skip_reason(page_type.as_deref(), source.as_deref(), key_set);
+        match groups.iter_mut().find(|g| g.0 == reason) {
+            Some(g) => g.1 += 1,
+            None => groups.push((reason, 1, key.unwrap_or_else(|| format!("story-{id}")))),
+        }
+    }
+    Ok(groups
+        .into_iter()
+        .map(|(reason, count, example)| json!({"reason": reason, "count": count, "example": example}))
+        .collect())
+}
+
+/// The skipped stories as one sentence per reason ("9 stories skipped: no data points yet (FRED key
+/// not set)"); `None` when nothing was skipped.
+pub fn skipped_note(skipped: &[Value]) -> Option<String> {
+    let parts: Vec<String> = skipped
+        .iter()
+        .map(|g| {
+            let n = g["count"].as_i64().unwrap_or(0);
+            let noun = if n == 1 { "story" } else { "stories" };
+            format!(
+                "{n} {noun} skipped: {}",
+                g["reason"].as_str().unwrap_or("not scored")
+            )
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("; "))
 }
 
 /// Set the run's Budget: the pages this run may publish (new pages, and the revisions planned).
@@ -151,7 +242,58 @@ pub async fn revisions_into_budget(
     set_budget(cx, &items, json!({"revise": revise, "update": update})).await?;
     Ok(json!({
         "plan": summary, "stories": stories, "revise": revise, "update": update, "deferred_revisions": deferred,
+        "note": summary["note"],
         "wrap": {"planned": stories.len(), "revisions_planned": revise.len() + update.len(),
                  "revisions_deferred": deferred},
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_story_with_no_input_is_skipped_with_its_reason_in_words() {
+        let none = |_: &str| false;
+        assert_eq!(
+            skip_reason(Some("macro"), Some("fred"), none),
+            "no data points yet (FRED and BLS keys not set)"
+        );
+        assert_eq!(
+            skip_reason(Some("macro"), Some("fred"), |v: &str| v == "BLS_API_KEY"),
+            "no data points yet (FRED key not set)"
+        );
+        assert_eq!(
+            skip_reason(Some("macro"), None, |_: &str| true),
+            "no data points yet"
+        );
+        // A decision's rate is the bank's own series: a key is no help, a missing series is the reason.
+        assert_eq!(
+            skip_reason(Some("policy"), Some("cb-fed"), none),
+            "no data points yet (cb-fed has no rate series source yet)"
+        );
+        assert_eq!(
+            skip_reason(Some("policy"), Some("cb-boc"), none),
+            "no data points yet"
+        );
+        assert_eq!(
+            skip_reason(Some("news"), Some("wire"), none),
+            "no scoring input yet"
+        );
+    }
+
+    #[test]
+    fn the_note_counts_each_reason() {
+        assert_eq!(skipped_note(&[]), None);
+        let s = [
+            json!({"reason": "no data points yet (FRED key not set)", "count": 9, "example": "policy:fed:2026-10-28"}),
+            json!({"reason": "no scoring input yet", "count": 1, "example": "story-4"}),
+        ];
+        assert_eq!(
+            skipped_note(&s).as_deref(),
+            Some(
+                "9 stories skipped: no data points yet (FRED key not set); 1 story skipped: no scoring input yet"
+            )
+        );
+    }
 }

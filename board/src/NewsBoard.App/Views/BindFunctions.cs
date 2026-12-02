@@ -24,6 +24,10 @@ public static class BindFunctions
     public static Style AnswerStyle(bool refusal) =>
         (Style)Application.Current.Resources[refusal ? "BodyStrongTextBlockStyle" : "NewsLabelTextStyle"];
 
+    /// <summary>Approve is the primary button, except on a plan with nothing to write, where it only ends the run.</summary>
+    public static Style ApproveStyle(bool nothingToWrite) =>
+        (Style)Application.Current.Resources[nothingToWrite ? "DefaultButtonStyle" : "AccentButtonStyle"];
+
     /// <summary>A state in a table cell: running or healthy in <c>color.live</c>, any other in ink. The words always
     /// say the state; the colour only repeats it (design/board.md, live states; Karthik's request, 2 Dec 2026).</summary>
     public static Style StateStyle(bool live) =>

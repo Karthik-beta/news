@@ -617,7 +617,9 @@ impl StepHandler for Publish {
             .map(|a| a.approved)
             .map_err(|e| e.code);
             self.seen.lock().unwrap().push(r);
-            Ok(StepOutcome::Done(json!({"wrap": {"published": 1}})))
+            Ok(StepOutcome::Done(
+                json!({"wrap": {"published": 1}, "note": "3 stories skipped: no data points yet"}),
+            ))
         })
     }
 }
@@ -762,6 +764,14 @@ async fn a_gated_run_waits_for_board_binds_the_hash_and_authorises_once() {
         .unwrap();
     assert_eq!(wrap["counts"]["published"], 1);
     assert_eq!(wrap["counts"]["checked"], 4);
+    // A step's own sentence is said in the Wrap's words.
+    assert!(
+        wrap["text"]
+            .as_str()
+            .unwrap()
+            .contains(" 3 stories skipped: no data points yet."),
+        "{wrap}"
+    );
     assert_eq!(wrap["approvals"][0]["decision"], "approved");
     let show = news_chief::board::run_show(&f.pool, &run.short_id, c.now(), None)
         .await

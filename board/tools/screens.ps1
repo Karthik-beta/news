@@ -29,6 +29,7 @@ param(
     'quiet'        = @('desk', 'sources', 'usage', 'labelling', 'home')
     'failures'     = @('desk', 'runs')
     'service-down' = @('desk')
+    'empty-plan'   = @('desk')
   },
   [string[]]$Themes = @('light', 'dark'),
   # design/board.md: a common laptop window and the 720 x 480 minimum.

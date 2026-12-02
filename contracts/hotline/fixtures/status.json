@@ -362,6 +362,135 @@
           }
         }
       }
+    },
+    {
+      "name": "a_catchup_plan_with_nothing_to_write",
+      "request": {
+        "v": 1,
+        "id": "b-2004",
+        "cmd": "status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2004",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "as_of": "2026-12-01T09:12:44.381204Z",
+            "time_zone": "Pacific/Auckland",
+            "service": {
+              "state": "up",
+              "settings_version": 7
+            },
+            "heavy_slot": null,
+            "running": [],
+            "waiting": [
+              {
+                "kind": "gate",
+                "run_id": "f5ca38f7-48cd-4d8b-9c1a-2e7b6d0a4c13",
+                "short_id": "r_c7p2",
+                "preset": "catchup",
+                "since": "2026-12-01T08:41:10.000000Z",
+                "summary": {
+                  "text": "Catchup: 0 pages in 0 chunks of 3. 4 stories skipped: no data points yet (cb-fed has no rate series source yet); 2 stories skipped: no data points yet (cb-boe has no rate series source yet); 3 stories skipped: no data points yet"
+                },
+                "gate": {
+                  "run_id": "f5ca38f7-48cd-4d8b-9c1a-2e7b6d0a4c13",
+                  "short_id": "r_c7p2",
+                  "preset": "catchup",
+                  "gate": "plan",
+                  "round": 1,
+                  "step": "review",
+                  "since": "2026-12-01T08:41:10.000000Z",
+                  "subject_sha": "82705f049688d16813a940237b2ae309486e9d650c92bde913042cf8510ae04c",
+                  "summary": {
+                    "text": "Catchup: 0 pages in 0 chunks of 3. 4 stories skipped: no data points yet (cb-fed has no rate series source yet); 2 stories skipped: no data points yet (cb-boe has no rate series source yet); 3 stories skipped: no data points yet",
+                    "items": 0,
+                    "chunks": 0,
+                    "estimated_tokens": null,
+                    "skipped": [
+                      {
+                        "reason": "no data points yet (cb-fed has no rate series source yet)",
+                        "count": 4,
+                        "example": "policy:fed:2026-10-28"
+                      },
+                      {
+                        "reason": "no data points yet (cb-boe has no rate series source yet)",
+                        "count": 2,
+                        "example": "policy:boe:2026-11-05"
+                      },
+                      {
+                        "reason": "no data points yet",
+                        "count": 3,
+                        "example": "policy:boc:2026-10-28"
+                      }
+                    ],
+                    "subject_hash": "5568bef03a16a1f5ce195484a97ea764215e267a53151a9c0d05f4ceb7ac5ec9",
+                    "subject_items": [],
+                    "whole_subject": false
+                  },
+                  "preview": null,
+                  "actions": [
+                    "gate.approve",
+                    "gate.changes",
+                    "gate.reject"
+                  ]
+                },
+                "paused_reason": null,
+                "resume_at": null,
+                "actions": [
+                  "gate.approve",
+                  "gate.changes",
+                  "gate.reject"
+                ]
+              }
+            ],
+            "queued": [],
+            "due": {
+              "schedules": [],
+              "diary": [],
+              "stories_waiting": null,
+              "frontpage": null,
+              "huddle": null,
+              "rollcall": null
+            },
+            "problems": {
+              "sources": [],
+              "dead_jobs": {
+                "total": 0,
+                "by_class": {},
+                "since_salvage": null
+              },
+              "failed_runs": [],
+              "refused_control": [],
+              "usage": {
+                "known": false,
+                "bureau_today": null,
+                "bureau_week": null,
+                "total_today": null,
+                "total_week": null,
+                "cap_today": null,
+                "cap_week": null,
+                "reserve_today": null,
+                "reserve_week": null
+              }
+            },
+            "next": {
+              "action": "none",
+              "preset": null,
+              "run_id": null,
+              "short_id": null,
+              "args": null,
+              "rule": "nothing_due",
+              "reason": "Nothing is due."
+            },
+            "text": "Nothing is running. Catchup r_c7p2 waits at its plan gate."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      }
     }
   ]
 }

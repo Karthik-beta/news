@@ -985,6 +985,29 @@ fn boc_decision_verbs_are_matched_and_the_schedule_notice_is_not() {
 }
 
 #[test]
+fn a_statistics_source_follows_its_whole_catalogue_unless_told_otherwise() {
+    // The service sets no `NEWS_TRACKED_*`: with no default, discovery asked for nothing and a run
+    // reported the source as quiet (the Valet policy rate was never fetched).
+    assert_eq!(
+        connector("boc-valet").unwrap().default_tracked(),
+        ["B114039"]
+    );
+    assert_eq!(
+        connector("ecb").unwrap().default_tracked(),
+        ["FM.MRR", "EXR.USD"]
+    );
+    assert!(connector("cb-boc").unwrap().default_tracked().is_empty());
+    let c = connector("boc-valet").unwrap();
+    let tracked = c.default_tracked();
+    let tracked: Vec<&str> = tracked.iter().map(String::as_str).collect();
+    assert_eq!(
+        c.discovery_requests(&cx(&[("boc-valet", &tracked)]), None)
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn rba_dates_without_seconds_are_read_and_the_decision_is_found() {
     // The RBA's RDF feed writes dc:date as 2026-11-06T10:45+11:00 (no seconds).
     let conn = connector("cb-rba").unwrap();

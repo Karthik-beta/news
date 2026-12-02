@@ -90,10 +90,15 @@ pub fn plan_gate(budget: &Value, plan: &Value) -> GateOpen {
         .filter(Value::is_array)
         .unwrap_or_else(|| json!([]));
     let n = items.as_array().map_or(0, Vec::len);
+    let skipped = plan["plan"]["skipped"].clone();
+    let mut text = format!("Plan: {n} items to write and publish");
+    if let Some(note) = plan["note"].as_str() {
+        text.push_str(&format!(". {note}"));
+    }
     GateOpen {
         gate: "plan".into(),
         subject: json!({"items": items, "plan": plan}),
-        summary: json!({"text": format!("Plan: {n} items to write and publish"), "items": n}),
+        summary: json!({"text": text, "items": n, "skipped": skipped}),
         preview: None,
         whole_subject: false,
     }
@@ -426,6 +431,16 @@ mod tests {
         assert_eq!(g.gate, "plan");
         assert_eq!(g.subject["items"], json!(["a-page", 7]));
         assert_eq!(g.summary["items"], 2);
+        let skipped = json!([{"reason": "no data points yet", "count": 3, "example": "policy:fed:2026-10-28"}]);
+        let g = plan_gate(
+            &json!({"items": []}),
+            &json!({"plan": {"skipped": skipped}, "note": "3 stories skipped: no data points yet"}),
+        );
+        assert_eq!(
+            g.summary["text"],
+            "Plan: 0 items to write and publish. 3 stories skipped: no data points yet"
+        );
+        assert_eq!(g.summary["skipped"], skipped);
         // No Budget yet: an empty plan, still a gate that covers nothing.
         let none = plan_gate(&json!({}), &Value::Null);
         assert_eq!(none.subject["items"], json!([]));

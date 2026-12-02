@@ -172,6 +172,17 @@ async fn finish_inner(
     if !figures.is_empty() {
         text.push_str(&format!(" {}.", figures.join(", ")));
     }
+    // Sentences a step wants said as they are (`output.note`, e.g. "9 stories skipped: no data points yet").
+    let notes: Vec<String> = sqlx::query_scalar(
+        "select output ->> 'note' from run_steps where run_id = $1 and output ->> 'note' is not null order by seq",
+    )
+    .bind(run.run_id)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(map_err)?;
+    for note in &notes {
+        text.push_str(&format!(" {note}."));
+    }
     if !unresolved.is_empty() {
         text.push_str(&format!(" {} publishes unresolved.", unresolved.len()));
     }

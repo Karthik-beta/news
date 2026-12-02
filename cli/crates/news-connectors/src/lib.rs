@@ -323,6 +323,11 @@ pub trait Connector: Send + Sync {
     fn parser(&self) -> String {
         format!("{}@{}", self.id(), self.parser_version())
     }
+    /// The ids followed when none are set (`NEWS_TRACKED_<CONNECTOR>`): a statistics source's whole
+    /// catalogue. Empty for the rest.
+    fn default_tracked(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The cheap listing requests for a discovery pass since `cursor`.
     fn discovery_requests(&self, cx: &Cx, cursor: Option<&str>) -> Vec<Request>;
     /// Pure: item refs (not content) and calendar entries from the listing snapshots. Snapshots that

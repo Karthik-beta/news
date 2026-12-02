@@ -260,6 +260,15 @@ async fn run<J: Joiner>(db: &PgPool, joiner: &J, t: &Thresholds) -> Result<Repor
         }
         touched.entry(story).or_insert(novelty);
     }
+    // An open story with no input is read again: its data points (a rate series fetched since) may be here now.
+    let unscored: Vec<i64> = sqlx::query_scalar(
+        "select story_id from stories where status = 'open' and score_input is null order by story_id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    for story in unscored {
+        touched.entry(story).or_insert(Novelty::NewEvent);
+    }
     for (story, novelty) in touched {
         recount(&mut tx, story).await?;
         if input::refresh(&mut tx, story, novelty).await? {
