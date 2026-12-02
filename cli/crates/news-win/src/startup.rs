@@ -166,7 +166,7 @@ const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
 
 /// Whether `meta` (read without following links) is a reparse point: a symbolic link, a junction or
 /// any other kind.
-fn is_link(meta: &std::fs::Metadata) -> bool {
+pub fn is_link(meta: &std::fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

@@ -1623,6 +1623,9 @@ pub(crate) mod tests {
     #[test]
     fn codeowners_is_read_the_way_github_reads_it() {
         assert_eq!(codeowners_gap(CODEOWNERS, OWNER), None);
+        // The repository's own file, as K4 puts it on main, passes.
+        let real = include_str!("../../../../../.github/CODEOWNERS");
+        assert_eq!(codeowners_gap(real, OWNER), None);
         // Anchored folders, `/**`, unanchored folder names at the root, and `*` all cover.
         let all = "* @Karthik-beta\n";
         assert_eq!(codeowners_gap(all, OWNER), None);

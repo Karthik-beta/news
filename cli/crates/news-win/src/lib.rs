@@ -332,6 +332,12 @@ mod stub {
     pub fn logon_entry_exists() -> bool {
         false
     }
+    pub fn logon_entry() -> io::Result<Option<String>> {
+        unsupported()
+    }
+    pub fn start_menu_programs() -> io::Result<[std::path::PathBuf; 2]> {
+        unsupported()
+    }
     pub fn set_start_menu_shortcut(_exe: Option<&std::path::Path>) -> io::Result<()> {
         unsupported()
     }

@@ -385,7 +385,12 @@ pub async fn trust_board(rotate: bool, github_app: &str) -> Result<Value, NewsEr
         &cert,
         &pins,
         news_win::trust_in_machine_people,
-        |bytes| news_win::write_admin_private(&f, bytes),
+        |bytes| {
+            news_win::write_admin_private(&f, bytes)?;
+            // Pins are public (certificate hashes): Users may read them, so `update-bureau.ps1
+            // -Board` checks a package's signer unelevated; only administrators can write them.
+            news_win::make_admin_only(&f, false)
+        },
     )
     .await?;
     let (sha256, sha1) = (hex(&leaf), hex(&cert.sha1));
