@@ -7,8 +7,9 @@
 //! administrators can write, grants his account the "Log on as a service" right, registers that path
 //! under his own account with a delayed automatic start, restart on failure and only the privileges
 //! the service needs, lets his account start and stop it (so Board's "Start service" needs no
-//! elevation), and adds Board's log-on entry for the installed binary and a "News Board" Start menu shortcut. `--dry-run` prints the plan and
-//! changes nothing. Running `install` again updates the registration and the installed binary, which
+//! elevation). It adds no log-on entry or Start menu shortcut for the old Board any more: the WinUI
+//! Board brings its own, and the service removes the old ones at switch-over (ADR 0019 §12).
+//! `--dry-run` prints the plan and changes nothing. Running `install` again updates the registration and the installed binary, which
 //! keeps the stored password when the service already logs on as his account; after changing his
 //! Windows password he runs `install --new-password`.
 //!
@@ -74,11 +75,6 @@ pub fn spec(exe: &Path, account: &str) -> ServiceSpec {
     }
 }
 
-/// Board's log-on command line.
-pub fn board_command(exe: &Path) -> String {
-    format!("\"{}\" board --minimized", exe.display())
-}
-
 /// What `install` would do; never includes a password.
 pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
     json!({
@@ -112,14 +108,12 @@ pub fn plan(spec: &ServiceSpec, source: &Path, root: Option<&Path>) -> Value {
             "record where docker, bun and claude are (absolute paths found on PATH now; claude also \
              in %USERPROFILE%\\.local\\bin) in the install folder: the service runs those, never a \
              PATH lookup",
-            "add Board's log-on entry for the account: the installed binary, board --minimized",
-            "add \"News Board\" to the all-users Start menu (the installed binary, board)",
             "back as the user: load the repository's data/sources registry into the database \
              (news sources sync; new sources only, never re-enables one you turned off)",
         ],
         "text": format!(
             "Would copy {} to {} and register service {} under {} (delayed automatic start, restart \
-             on failure) and add Board's log-on entry. Nothing was changed.",
+             on failure). Nothing was changed.",
             source.display(),
             spec.exe.display(),
             spec.name,
@@ -482,10 +476,6 @@ fn install_elevated(
     drop(password);
     news_win::allow_user_to_control(&spec.name, sid)
         .map_err(|e| io("cannot set the service's access list", e))?;
-    news_win::set_logon_entry(Some(&board_command(&paths.exe)))
-        .map_err(|e| io("cannot add Board's log-on entry", e))?;
-    news_win::set_start_menu_shortcut(Some(&paths.exe))
-        .map_err(|e| io("cannot add Board's Start menu shortcut", e))?;
     Ok(
         json!({"installed": true, "service": spec.name, "account": spec.account, "binary": spec.exe,
         "tools": tools, "database": database,
@@ -751,10 +741,8 @@ mod tests {
         let text = v.to_string().to_lowercase();
         assert!(text.contains("log on as a service"));
         assert!(!text.contains("\"password\""));
-        assert_eq!(
-            board_command(Path::new(r"C:\news\news.exe")),
-            "\"C:\\news\\news.exe\" board --minimized"
-        );
+        // The old Board's entries are no longer created (ADR 0019 §12).
+        assert!(!text.contains("log-on entry") && !text.contains("start menu"));
     }
 
     #[test]

@@ -367,6 +367,10 @@ pub fn trust_board(rotate: bool) -> Result<Value, NewsError> {
     let f = p.dir.join(TRUST_FILE);
     news_win::write_admin_private(&f, pins.to_json().as_bytes())
         .map_err(|e| fail(&format!("cannot write {}", f.display()), e))?;
+    // Pins are public (certificate hashes): Users may read them, so `update-bureau.ps1 -Board` checks a
+    // package's signer unelevated; only administrators can write them.
+    news_win::make_admin_only(&f, false)
+        .map_err(|e| fail(&format!("cannot set the access list of {}", f.display()), e))?;
     let (sha256, sha1) = (hex(&leaf), hex(&cert.sha1));
     Ok(json!({
         "family": pins.family, "sha256": sha256, "sha1": sha1,

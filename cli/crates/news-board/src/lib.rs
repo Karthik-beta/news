@@ -44,19 +44,11 @@ pub fn run(argv: &[String]) -> i32 {
 
 fn autostart(a: Autostart) -> i32 {
     let result = match a {
-        // The log-on entry starts the installed, admin-only binary, never a build in a user folder.
-        Autostart::On => match news_win::install_paths() {
-            Ok(p) if p.exe.is_file() => news_win::set_logon_entry(Some(&format!(
-                "\"{}\" board --minimized",
-                p.exe.display()
-            )))
-            .map(|()| "Board will open minimised when you log on.".to_owned()),
-            Ok(p) => Err(std::io::Error::other(format!(
-                "{} is not installed: run `news service install` first",
-                p.exe.display()
-            ))),
-            Err(e) => Err(e),
-        },
+        // ADR 0019 §12: this Board no longer adds a log-on entry, so running it by hand as the
+        // fallback never brings back what the switch-over removes.
+        Autostart::On => Err(std::io::Error::other(
+            "this Board no longer starts at log-on; the new Board does (Settings › Apps › Startup)",
+        )),
         Autostart::Off => {
             news_win::set_logon_entry(None).map(|()| "Board's log-on entry is removed.".to_owned())
         }

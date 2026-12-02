@@ -18,6 +18,7 @@ pub mod log;
 pub mod overview;
 pub mod probe;
 pub mod reads;
+pub mod switchover;
 pub mod trust;
 pub mod update;
 pub mod vault;

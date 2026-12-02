@@ -432,6 +432,56 @@ pub fn logon_entry_exists() -> bool {
     st == 0
 }
 
+/// The log-on entry's command line; `None` when there is none, or when it is not a plain string
+/// (`REG_SZ`), which no News code ever wrote.
+#[allow(unsafe_code)]
+pub fn logon_entry() -> io::Result<Option<String>> {
+    let h = open_run_key(KEY_QUERY_VALUE)?;
+    let name = wide(RUN_VALUE);
+    let (mut ty, mut len) = (0u32, 0u32);
+    // SAFETY: a size-only query on an open key.
+    let mut st =
+        unsafe { RegQueryValueExW(h, name.as_ptr(), null(), &mut ty, null_mut(), &mut len) };
+    let mut buf = vec![0u16; (len as usize).div_ceil(2)];
+    if st == 0 && ty == REG_SZ && len <= 64 * 1024 {
+        // SAFETY: `buf` holds `len` bytes; the key is open.
+        st = unsafe {
+            RegQueryValueExW(
+                h,
+                name.as_ptr(),
+                null(),
+                &mut ty,
+                buf.as_mut_ptr().cast(),
+                &mut len,
+            )
+        };
+    } else if st == 0 {
+        ty = 0; // too long or not a string: not ours
+    }
+    // SAFETY: closes the key opened above.
+    unsafe { RegCloseKey(h) };
+    match st {
+        2 => Ok(None), // ERROR_FILE_NOT_FOUND
+        0 if ty == REG_SZ => {
+            buf.truncate(len as usize / 2);
+            let text = String::from_utf16_lossy(&buf);
+            Ok(Some(text.trim_end_matches('\0').to_owned()))
+        }
+        0 => Ok(None),
+        e => Err(io::Error::from_raw_os_error(e as i32)),
+    }
+}
+
+/// The all-users Start menu's Programs folder and this user's (`%APPDATA%\…\Programs`), from the
+/// known-folder API.
+pub fn start_menu_programs() -> io::Result<[PathBuf; 2]> {
+    use windows_sys::Win32::UI::Shell::{FOLDERID_CommonPrograms, FOLDERID_Programs};
+    Ok([
+        known_folder(&FOLDERID_CommonPrograms)?,
+        known_folder(&FOLDERID_Programs)?,
+    ])
+}
+
 /// Drop this process's console when it is the only process attached to it (a log-on start gets a
 /// console of its own), so Board shows no console window. A terminal shared with a shell is kept.
 #[allow(unsafe_code)]
