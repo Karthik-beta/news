@@ -1,0 +1,21 @@
+# Contacts row for the Bank of England's official Bank Rate (Bureau Design §3.1). Loaded by `news sources sync`; the Contacts lint checks it in CI.
+source_id = "boe-bank-rate"
+name = "Bank of England official Bank Rate"
+publisher = "Bank of England"
+connector = "boe-bank-rate"
+base_url = "https://www.bankofengland.co.uk/boeapps/database/"
+source_tier = 1
+licence = "custom"
+attribution = "Source: Bank of England."
+redistribution = true
+image_policy = "none"
+rate_per_sec = 0.2
+documented_rate_per_sec = 1
+documented_limit = "No published request limit (unverified: 3 Dec 2026); polite pacing"
+max_concurrency = 1
+robots_respect = true
+requires_contact_email = false
+regions = ["uk"]
+categories = ["economy","monetary-policy"]
+enabled = true
+notes = "Bank of England legal page (read 3 Dec 2026), Bank of England Database: the information in the Database is the copyright of the Governor and Company of the Bank, unless otherwise stated; reproduction of data in the Database is subject to the terms of the UK Open Government Licence, allowing and encouraging free and flexible data reuse. That page asks for a specific attribution statement for SONIA data only; selected exchange rate series are excluded from the licence (third-party); Bank Rate is neither. No warranty is given as to accuracy or completeness. Followed series: IUDBEDR, the official Bank Rate, from the page https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp (Date Changed, Rate; one row per date a new rate took effect). robots.txt (read 3 Dec 2026) disallows /boeapps/iadb and /boeapps/database/_iadb-FromShowColumns.asp, so the IADB CSV for IUDBEDR is not fetched; the Bank Rate page is not disallowed. The rate keeps its digits (\"4.00\"); unit Percent is the page's own chart axis label (\"Bank Rate %\"). The page changes on every request, so discovery compares the newest row."

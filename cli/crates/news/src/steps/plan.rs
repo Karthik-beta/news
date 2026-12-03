@@ -106,10 +106,12 @@ pub async fn plan_run(
 }
 
 /// The keyed sources that carry a page type's data (label, variable): without their key the type has no
-/// data points. A policy decision's rate is the bank's own series, not a keyed source's.
-fn keyed_sources(page_type: &str) -> &'static [(&'static str, &'static str)] {
-    match page_type {
-        "macro" => &[("FRED", "FRED_API_KEY"), ("BLS", "BLS_API_KEY")],
+/// data points. A policy decision's rate is the bank's own series (the Bank of Canada's, the Bank of
+/// England's), except the Fed's, which is FRED's target range.
+fn keyed_sources(page_type: &str, source: Option<&str>) -> &'static [(&'static str, &'static str)] {
+    match (page_type, source) {
+        ("macro", _) => &[("FRED", "FRED_API_KEY"), ("BLS", "BLS_API_KEY")],
+        ("policy", Some("cb-fed")) => &[("FRED", "FRED_API_KEY")],
         _ => &[],
     }
 }
@@ -126,15 +128,13 @@ fn skip_reason(
         return "no scoring input yet".to_owned();
     };
     let mut why = "no data points yet".to_owned();
-    let missing: Vec<&str> = keyed_sources(kind)
+    let missing: Vec<&str> = keyed_sources(kind, source)
         .iter()
         .filter(|(_, var)| !key_set(var))
         .map(|(label, _)| *label)
         .collect();
     match (&missing[..], kind, source) {
-        ([], "policy", Some(s))
-            if !news_taster::input::RATE_SERIES.iter().any(|(b, _)| *b == s) =>
-        {
+        ([], "policy", Some(s)) if !news_taster::input::RATE_SERIES.iter().any(|r| r.bank == s) => {
             why.push_str(&format!(" ({s} has no rate series source yet)"));
         }
         ([], ..) => {}
@@ -267,14 +267,25 @@ mod tests {
             skip_reason(Some("macro"), None, |_: &str| true),
             "no data points yet"
         );
-        // A decision's rate is the bank's own series: a key is no help, a missing series is the reason.
+        // The Fed's rate is FRED's target range: the key helps. The Bank of Canada's and the Bank of
+        // England's are their own series (no key); a bank with no series has that as its reason.
         assert_eq!(
             skip_reason(Some("policy"), Some("cb-fed"), none),
-            "no data points yet (cb-fed has no rate series source yet)"
+            "no data points yet (FRED key not set)"
         );
         assert_eq!(
-            skip_reason(Some("policy"), Some("cb-boc"), none),
+            skip_reason(Some("policy"), Some("cb-fed"), |_: &str| true),
             "no data points yet"
+        );
+        for bank in ["cb-boc", "cb-boe"] {
+            assert_eq!(
+                skip_reason(Some("policy"), Some(bank), none),
+                "no data points yet"
+            );
+        }
+        assert_eq!(
+            skip_reason(Some("policy"), Some("cb-ecb"), none),
+            "no data points yet (cb-ecb has no rate series source yet)"
         );
         assert_eq!(
             skip_reason(Some("news"), Some("wire"), none),

@@ -932,7 +932,7 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     let f = Fixture::migrated().await;
     let p = &f.pool;
     source(p, "cb-boc", 1).await;
-    source(p, "cb-fed", 1).await;
+    source(p, "cb-ecb", 1).await;
     // The target for the overnight rate, one point per date a new target took effect.
     let rate = ("boc-valet:B114039", "B114039", "Percent");
     for (i, (day, v)) in [
@@ -962,8 +962,8 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     ] {
         cand_points(p, "cb-boc", key, "policy", &[]).await;
     }
-    // The Fed has no rate series source: its decision stays unscored.
-    cand_points(p, "cb-fed", "policy:fed:2026-06-17", "policy", &[]).await;
+    // The ECB has no rate series source: its decision stays unscored.
+    cand_points(p, "cb-ecb", "policy:ecb:2026-06-17", "policy", &[]).await;
 
     let r = detect(p, &NoEmbedder, &config::v1().unwrap())
         .await
@@ -983,7 +983,7 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     );
     let hold = scored_input(p, "policy:boc:2026-04-15").await;
     assert_eq!(hold["page"]["change_bp"], 0);
-    for key in ["policy:boc:2025-10-29", "policy:fed:2026-06-17"] {
+    for key in ["policy:boc:2025-10-29", "policy:ecb:2026-06-17"] {
         let stored: Option<Value> =
             sqlx::query_scalar("select score_input from stories where event_key = $1")
                 .bind(key)
@@ -998,8 +998,8 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
         skipped,
         [
             json!({"reason": "no data points yet", "count": 1, "example": "policy:boc:2025-10-29"}),
-            json!({"reason": "no data points yet (cb-fed has no rate series source yet)", "count": 1,
-                   "example": "policy:fed:2026-06-17"}),
+            json!({"reason": "no data points yet (cb-ecb has no rate series source yet)", "count": 1,
+                   "example": "policy:ecb:2026-06-17"}),
         ]
     );
 
@@ -1029,4 +1029,76 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     assert_eq!(late["page"]["change_bp"], 0);
     let skipped = news::steps::plan::skipped(p, None).await.unwrap();
     assert_eq!(skipped.len(), 1, "{skipped:?}");
+}
+
+/// The Bank of England's decision reads its move from the Bank Rate page's series, the Fed's from FRED's
+/// daily target range (both bounds).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn bank_of_england_and_fed_decisions_read_their_rate_move_from_their_series() {
+    let f = Fixture::migrated().await;
+    let p = &f.pool;
+    source(p, "cb-boe", 1).await;
+    source(p, "cb-fed", 1).await;
+    source(p, "fred", 1).await;
+    let boe = ("boe-bank-rate:IUDBEDR", "IUDBEDR", "Percent");
+    for (i, (day, v)) in [("2025-12-18", "3.75"), ("2026-11-05", "4.00")]
+        .iter()
+        .enumerate()
+    {
+        let id = format!("dp_boe{i}");
+        point(p, "cb-boe", &id, boe, (day, day), "2026-11-06", v, None).await;
+    }
+    // FRED's target range, a value for each day from the day it took effect (DFEDTARU/DFEDTARL).
+    let upper = ("fred:DFEDTARU", "DFEDTARU", "Percent");
+    let lower = ("fred:DFEDTARL", "DFEDTARL", "Percent");
+    for (i, (day, u, l)) in [
+        ("2026-10-28", "4.00", "3.75"),
+        ("2026-10-29", "3.75", "3.50"),
+        ("2026-12-09", "3.75", "3.50"),
+        ("2026-12-10", "3.75", "3.50"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let (du, dl) = (format!("dp_u{i}"), format!("dp_l{i}"));
+        point(p, "fred", &du, upper, (day, day), "2026-12-11", u, None).await;
+        point(p, "fred", &dl, lower, (day, day), "2026-12-11", l, None).await;
+    }
+    for (src, key) in [
+        ("cb-boe", "policy:boe:2026-11-05"), // a hike that took effect the day of the decision
+        ("cb-boe", "policy:boe:2026-02-05"), // no change since 18 December: a hold
+        ("cb-fed", "policy:fed:2026-10-28"), // a cut of the range from the day after
+        ("cb-fed", "policy:fed:2026-12-09"), // the range held through the 10th
+        ("cb-fed", "policy:fed:2026-12-16"), // the day after has no observation yet: not a hold
+    ] {
+        cand_points(p, src, key, "policy", &[]).await;
+    }
+    let r = detect(p, &NoEmbedder, &config::v1().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.new_stories, r.scoreable, r.unscoreable),
+        (5, 4, 1),
+        "{r:?}"
+    );
+    let page = |input: Value| input["page"].clone();
+    assert_eq!(
+        page(scored_input(p, "policy:boe:2026-11-05").await),
+        json!({"type": "policy", "change_bp": 25, "statement_change": 0.0,
+               "holds_before": 0, "reversal": false})
+    );
+    assert_eq!(
+        page(scored_input(p, "policy:boe:2026-02-05").await)["change_bp"],
+        0
+    );
+    assert_eq!(
+        page(scored_input(p, "policy:fed:2026-10-28").await),
+        json!({"type": "policy", "change_bp": -25, "statement_change": 0.0,
+               "holds_before": 0, "reversal": false})
+    );
+    assert_eq!(
+        page(scored_input(p, "policy:fed:2026-12-09").await)["change_bp"],
+        0
+    );
 }

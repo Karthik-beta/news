@@ -367,6 +367,7 @@ mod tests {
                 "bea",
                 "bls",
                 "boc-valet",
+                "boe-bank-rate",
                 "cb-boc",
                 "cb-boe",
                 "cb-ecb",
@@ -462,6 +463,18 @@ mod tests {
             assert!(notes.contains("https://www.bankofcanada.ca/terms/"), "{id}");
             assert!(licence_gate(id, boc.licence.as_deref()).is_ok());
         }
+        // The Bank of England's Database terms: reproduction under the Open Government Licence; its robots.txt
+        // disallows the IADB CSV, which the record says is why the Bank Rate page is used.
+        let boe = sources
+            .iter()
+            .find(|s| s.source_id == "boe-bank-rate")
+            .unwrap();
+        assert_eq!(boe.attribution, "Source: Bank of England.");
+        let notes = boe.notes.as_deref().unwrap();
+        assert!(
+            notes.contains("Open Government Licence") && notes.contains("_iadb-FromShowColumns")
+        );
+        assert!(boe.robots_respect && licence_gate(&boe.source_id, boe.licence.as_deref()).is_ok());
         let bls = sources.iter().find(|s| s.source_id == "bls").unwrap();
         assert_eq!(bls.daily_quota, Some(400));
         // robots.txt applies to every BLS host except the documented API prefix.

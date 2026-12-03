@@ -34,7 +34,9 @@ const REALTIME_ALL: &str = "realtime_start=1776-07-04&realtime_end=9999-12-31";
 /// How far back observations are fetched before the vintage being captured.
 const HISTORY_YEARS: u32 = 2;
 
-/// Tracked series: the event-key family and the FRED release that publishes it.
+/// Tracked series: the event-key family and the FRED release that publishes it. An empty `family` (and
+/// `release_id` 0) marks a data-only series: its points are stored for Taster to read, with no story
+/// candidate and no calendar entry (the Fed's target range, read by decision date).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FredSeries {
     pub id: &'static str,
@@ -62,6 +64,19 @@ pub const SERIES: &[FredSeries] = &[
         family: "unemployment",
         release_id: 50,
         release_lag_months: 1,
+    },
+    // The Fed's target range for the federal funds rate, one value a day, each bound its own series.
+    FredSeries {
+        id: "DFEDTARU",
+        family: "",
+        release_id: 0,
+        release_lag_months: 0,
+    },
+    FredSeries {
+        id: "DFEDTARL",
+        family: "",
+        release_id: 0,
+        release_lag_months: 0,
     },
 ];
 
@@ -152,6 +167,10 @@ impl Connector for Fred {
         PARSER_VERSION
     }
 
+    fn default_tracked(&self) -> Vec<String> {
+        SERIES.iter().map(|s| s.id.to_owned()).collect()
+    }
+
     fn discovery_requests(&self, cx: &Cx, cursor: Option<&str>) -> Vec<Request> {
         let seen = cursor_map(cursor);
         let default_since = cx.today - chrono::Duration::days(31);
@@ -170,6 +189,7 @@ impl Connector for Fred {
             .fred_series
             .iter()
             .filter_map(|id| series(id).map(|s| s.release_id))
+            .filter(|r| *r != 0)
             .collect();
         releases.sort_unstable();
         releases.dedup();
@@ -359,7 +379,7 @@ impl Connector for Fred {
             }
             out.points.push(point);
         }
-        if let (Some(s), Some(d)) = (series(id), latest) {
+        if let (Some(s), Some(d)) = (series(id).filter(|s| !s.family.is_empty()), latest) {
             out.candidates.push(CandidateDraft {
                 event_key: eventkey::macro_release(
                     "us",
