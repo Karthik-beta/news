@@ -161,9 +161,9 @@ async fn sources_snapshots_and_the_ledger_end_to_end() {
         scalar_i64(&f, "select count(*) from sources").await,
         i64::try_from(sources.len()).unwrap()
     );
-    // sec-edgar ships disabled (no recorded fixtures or contact e-mail yet); this test enables it, as
+    // sec-edgar and fred ship disabled (no contact e-mail yet; FRED awaits data-use approval); this test enables them, as
     // Karthik would, to exercise it end to end on the synthetic fixtures.
-    sqlx::query("update sources set enabled = true where source_id = 'sec-edgar'")
+    sqlx::query("update sources set enabled = true where source_id in ('sec-edgar', 'fred')")
         .execute(&f.pool)
         .await
         .unwrap();

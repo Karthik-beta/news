@@ -393,7 +393,17 @@ mod tests {
             .filter(|s| !s.enabled)
             .map(|s| s.source_id.as_str())
             .collect();
-        assert_eq!(disabled, vec!["bea", "crossref", "openalex", "sec-edgar"]);
+        assert_eq!(
+            disabled,
+            vec![
+                "bea",
+                "boe-bank-rate",
+                "crossref",
+                "fred",
+                "openalex",
+                "sec-edgar"
+            ]
+        );
         // The 3-second arXiv pacing and the OECD hourly budget are stricter in the registry.
         let rate = |id: &str| {
             sources
