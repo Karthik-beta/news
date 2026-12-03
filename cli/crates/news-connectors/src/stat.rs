@@ -67,6 +67,10 @@ impl<T: StatSource> Connector for T {
         StatSource::parser_version(self)
     }
 
+    fn default_tracked(&self) -> Vec<String> {
+        self.catalogue().iter().map(|s| s.id.to_owned()).collect()
+    }
+
     fn discovery_requests(&self, cx: &Cx, _cursor: Option<&str>) -> Vec<Request> {
         self.catalogue()
             .iter()

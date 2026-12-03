@@ -100,6 +100,15 @@ async fn scenarios_pick_their_cases() {
     let waiting = |r: &Value| r["envelope"]["data"]["waiting"].as_array().unwrap().len();
     assert!(waiting(&ask(&needs, "status", json!({})).await) > 0);
     assert_eq!(waiting(&ask(&quiet, "status", json!({})).await), 0);
+    let empty = FixtureService::new(Scenario::EmptyPlan).unwrap();
+    let r = ask(&empty, "status", json!({})).await;
+    assert_eq!(waiting(&r), 1);
+    let summary = &r["envelope"]["data"]["waiting"][0]["gate"]["summary"];
+    assert_eq!(
+        (&summary["items"], &summary["estimated_tokens"]),
+        (&json!(0), &json!(null)),
+        "{r}"
+    );
 
     // A read with args no fixture has still renders (Board picks its own page size).
     let r = ask(&needs, "run.list", json!({"limit": 50})).await;

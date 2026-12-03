@@ -23,6 +23,9 @@ public sealed partial class DeskViewModel : ObservableObject
     private const string ChangesCommand = "gate.changes";
     private const string RejectCommand = "gate.reject";
 
+    private const string ApproveAndNext = "Approve and go to next";
+    private const string ApproveAndEnd = "Approve and end the run";
+
     private static readonly TimeSpan RecentWindow = TimeSpan.FromDays(7);
 
     // Recent is the last 7 days and at most 20 rows (design/board.md, "Where each group comes from").
@@ -69,6 +72,7 @@ public sealed partial class DeskViewModel : ObservableObject
         DetailBody = "";
         DetailReason = "";
         SubjectText = "";
+        ApproveLabel = ApproveAndNext;
         HashLine = "";
         GateCountLine = "";
         Note = "";
@@ -165,6 +169,7 @@ public sealed partial class DeskViewModel : ObservableObject
     /// <summary>The detail is a gate: the decision block shows.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDecide))]
+    [NotifyPropertyChangedFor(nameof(ShowRawSubject))]
     public partial bool IsGateDetail { get; private set; }
 
     /// <summary>The detail is a credential warning: "Open its row in Credentials" shows.</summary>
@@ -192,7 +197,28 @@ public sealed partial class DeskViewModel : ObservableObject
     [ObservableProperty]
     public partial string SubjectText { get; private set; }
 
-    /// <summary><c>Your answer is bound to …, recomputed from what is shown.</c></summary>
+    /// <summary>The gate is a plan, read in words: its fields sit behind "Show every field" (<see cref="ShowRaw"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRawSubject))]
+    public partial bool IsPlanDetail { get; private set; }
+
+    /// <summary>"Show every field the answer covers" is ticked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowRawSubject))]
+    public partial bool ShowRaw { get; set; }
+
+    /// <summary>The field-by-field subject shows: always for a gate that is not a plan, on request for a plan.</summary>
+    public bool ShowRawSubject => IsGateDetail && (!IsPlanDetail || ShowRaw);
+
+    /// <summary>The plan has nothing to write: Approve only ends the run, so it is not the primary button.</summary>
+    [ObservableProperty]
+    public partial bool NothingToWrite { get; private set; }
+
+    /// <summary>"Approve and go to next", or "Approve and end the run" for a plan with nothing to write.</summary>
+    [ObservableProperty]
+    public partial string ApproveLabel { get; private set; }
+
+    /// <summary><c>Answer bound to …</c>: the hash the answer carries, recomputed from the shown fields.</summary>
     [ObservableProperty]
     public partial string HashLine { get; private set; }
 
@@ -636,7 +662,10 @@ public sealed partial class DeskViewModel : ObservableObject
         DetailReason = detail.Reason;
         HasReason = detail.Reason.Length > 0;
         SubjectText = gate?.SubjectText ?? "";
-        HashLine = gate is { Refusal: null } ? "Your answer is bound to " + gate.Sha + ", recomputed from what is shown." : "";
+        IsPlanDetail = gate is { PlanText.Length: > 0 };
+        NothingToWrite = gate is { PlanText.Length: > 0, NothingToWrite: true };
+        ApproveLabel = NothingToWrite ? ApproveAndEnd : ApproveAndNext;
+        HashLine = gate is { Refusal: null } ? "Answer bound to " + gate.Sha + ", recomputed from the fields it covers." : "";
         var gates = Rows.Count(r => r.Kind == InboxKind.Gate);
         GateCountLine = gate is null ? "" : NewsFormat.Whole(gates) + (gates == 1 ? " gate open." : " gates open. Approving moves to the next one.");
         OnPropertyChanged(nameof(CanDecide));
@@ -663,7 +692,7 @@ public sealed partial class DeskViewModel : ObservableObject
         new(
             Preset(g.Preset).Name + " " + g.Run + ", gate " + g.Gate,
             "Round " + NewsFormat.Whole(g.Round) + ", waiting " + NewsFormat.Duration(asOf - g.Since) + ", opened " + NewsFormat.Time(g.Since, asOf, _zone),
-            g.SummaryText,
+            g.PlanText.Length > 0 ? g.PlanText : g.SummaryText,
             g.Refusal ?? "");
 
     private DetailText RunDetail(ActiveRun a, DateTimeOffset asOf)

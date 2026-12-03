@@ -194,7 +194,10 @@ pub async fn load(
         }
     }
     if ids.is_empty() {
-        return Ok(None);
+        return match kind {
+            "policy" => policy_at_decision(tx, best).await,
+            _ => Ok(None),
+        };
     }
     match kind {
         "macro" => macro_page(tx, &best.dp_ids, &ids).await,
@@ -228,8 +231,8 @@ async fn macro_page(
 /// A policy rate series with one point per decision: the last move, the holds before it and whether
 /// it reverses the move before. `statement_change` is left at 0: the statement text diff is not built.
 ///
-/// Groundwork only: no connector yet supplies decision-dated rate points (statement candidates have no
-/// dp_ids, and the ECB series is business-day), and `holds_before` assumes one point per decision.
+/// For candidates that carry rate points; the statement candidates do not (`policy_at_decision`).
+/// `holds_before` assumes one point per decision.
 async fn policy(
     tx: &mut PgConnection,
     best_ids: &[String],
@@ -247,11 +250,14 @@ async fn policy(
         .iter()
         .filter_map(|p| p.value)
         .collect();
+    Ok(policy_page(&v))
+}
+
+/// The page of a rate series' values, oldest first: the last move, the holds before it, a reversal.
+fn policy_page(v: &[f64]) -> Option<Page> {
     let moves: Vec<f64> = v.windows(2).map(|w| w[1] - w[0]).collect();
-    let Some((last, before)) = moves.split_last() else {
-        return Ok(None);
-    };
-    Ok(Some(Page::Policy {
+    let (last, before) = moves.split_last()?;
+    Some(Page::Policy {
         change_bp: (last * 100.0).round() as i32,
         statement_change: 0.0,
         holds_before: u32::try_from(before.iter().rev().take_while(|m| **m == 0.0).count())
@@ -262,7 +268,69 @@ async fn policy(
                 .rev()
                 .find(|m| **m != 0.0)
                 .is_some_and(|m| m.signum() != last.signum()),
-    }))
+    })
+}
+
+/// A decision statement's rate series, by the statement's source: the bank's own change-dated series
+/// (one point per date a new rate took effect, `boc_valet.rs`). A bank without a line here has no
+/// decision-dated rate source yet (the Fed's would be FRED's target rate, which needs a key; the Bank of
+/// England has no connector; the ECB's series is business-day), so its statements keep a null input.
+pub const RATE_SERIES: &[(&str, &str)] = &[("cb-boc", "boc-valet:B114039")];
+
+/// A statement candidate carries no data points of its own (`centralbank.rs`), so its story's rate move
+/// is read from the bank's series by date: the decision is a move when the latest rate took effect on or
+/// after the decision day (the series is change-dated), else a hold. `None` when the bank has no series
+/// line, the story's key has no date, or the series holds no rate at or before the day.
+///
+/// shortcut: a hold reports `holds_before` 0 (the earlier holds would come from the earlier statements'
+/// stories); add that count if scoring should tell a first hold from the sixth.
+async fn policy_at_decision(
+    tx: &mut PgConnection,
+    best: &Member,
+) -> Result<Option<Page>, sqlx::Error> {
+    let Some((_, series)) = RATE_SERIES.iter().find(|(s, _)| *s == best.source_id) else {
+        return Ok(None);
+    };
+    let Some(day) = best.event_key.as_deref().and_then(|k| {
+        k.strip_prefix("policy:")?
+            .split_once(':')?
+            .1
+            .parse::<NaiveDate>()
+            .ok()
+    }) else {
+        return Ok(None);
+    };
+    let Some(row) = sqlx::query(
+        "select dp_id, series_key, unit, concept, period_start, period_end, vintage, value::float8 as value
+           from data_points
+          where series_key = $1 and period_end <= $2::date + 1 and value is not null
+          order by period_end desc, vintage desc, dp_id desc limit 1",
+    )
+    .bind(series)
+    .bind(day)
+    .fetch_optional(&mut *tx)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let a = Dp::from_row(&row)?;
+    if classify(&a.unit).map(|u| u.class) != Some(UnitClass::Percent) {
+        return Ok(None);
+    }
+    if a.end.is_some_and(|e| e < day) {
+        return Ok(Some(Page::Policy {
+            change_bp: 0,
+            statement_change: 0.0,
+            holds_before: 0,
+            reversal: false,
+        }));
+    }
+    let v: Vec<f64> = history(tx, &a)
+        .await?
+        .iter()
+        .filter_map(|p| p.value)
+        .collect();
+    Ok(policy_page(&v))
 }
 
 /// Year-on-year revenue growth of the filing's quarter (a year when it has none) and of the earlier

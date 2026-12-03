@@ -18,6 +18,7 @@ NewsBoard.exe --pipe news-hotline-test-<id>        # the Fixture build only
 | `quiet` | Idle `status`; empty Lineup, sources, usage, Huddle and eval lists; every credential set (`all_set`), so nothing needs Karthik; no new log lines; no events. |
 | `failures` | Each command answers its first handler error fixture (conflict, not_found, precondition, gated, validation_failed …) where it has one; `run.list` and `run.show` show the failed Flash `r_z3t6` from `status` instead; no events. |
 | `service-down` | `service.ping` says `waiting_for_database`; every other command gets the real loop's `upstream_unavailable`. |
+| `empty-plan` | Only a Catchup `r_c7p2` at its `plan` gate with nothing to write (0 pages, 0 chunks, no token estimate) and three groups of skipped stories with their reasons; no events. |
 
 ## Which fixture answers
 
@@ -25,7 +26,7 @@ Fixture cases the frame layer produces itself (`request_invalid`, `not_from_boar
 
 1. Cases whose `args` equal the request's (as JSON). If none do, a read command uses all of its cases, so a screen renders whatever page size or filter it asks for. An H-tier request that matches a fixture except for its `subject_sha` or `form_sha` gets the command's `gated` case (`subject_changed`, `form_changed`), as the real service answers. Any other H-tier mismatch is `usage` with `details.fixture_args`, which is left out for `credential.*` because its fixture holds a sentinel value.
 2. `failures`: the first error case (exact matches first), unless the scenario names a case for the command.
-3. A case the scenario names (`quiet`'s empty states, `failures`' failed run, `service-down`'s ping).
+3. A case the scenario names (`quiet`'s empty states, `failures`' failed run, `service-down`'s ping, `empty-plan`'s gate).
 4. Otherwise the first success case, then the first case.
 
 H-tier commands have no side effects: they return the fixture reply and every later read is unchanged.

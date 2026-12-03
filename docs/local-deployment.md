@@ -53,7 +53,7 @@ NEWS_DEPLOYMENT=local
 & "$env:ProgramFiles\News\news.exe" service stop; & "$env:ProgramFiles\News\news.exe" service start
 ```
 
-7. In Board open Settings, the credentials list. Select **Write API key** and enter the key that step 3 printed (`Get-Content .local\write-key.txt` shows it again). Then select **FRED API key (free)** and enter your FRED key, and **BLS registration key (free)** and enter your BLS key. Without those two keys the FRED and BLS discover jobs are discarded and an Edition plans no stories from them.
+7. In Board open Settings, the credentials list. Select **Write API key** and enter the key that step 3 printed (`Get-Content .local\write-key.txt` shows it again). Then select **FRED API key (free)** and enter your FRED key, and **BLS registration key (free)** and enter your BLS key. Without those two keys the FRED and BLS discover jobs are discarded and an Edition plans no stories from them. Central-bank rate decisions are different: a decision is scored from the bank's own rate series, and only the Bank of Canada's (Valet, no key) is built, so Fed and Bank of England decisions are skipped ("no data points yet") until a source for their rate exists; a FRED key does not change that. A plan says how many stories it skipped and why, in Board's plan gate and in the run's summary.
 
 8. Start the Edition from Board.
 

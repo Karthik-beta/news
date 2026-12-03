@@ -8,6 +8,8 @@
 
 mod structured;
 
+pub use structured::RATE_SERIES;
+
 use chrono::{DateTime, Utc};
 use news_nose::score::{Action, Entity, Novelty, Page, StoryInput};
 use sqlx::{PgConnection, Row};

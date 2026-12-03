@@ -924,3 +924,109 @@ async fn policy_report_and_quarterly_earnings_stories_get_inputs_nose_scores() {
     let r = detect(p, &NoEmbedder, &t).await.unwrap();
     assert_eq!((r.scoreable, r.unscoreable), (0, 1), "{r:?}");
 }
+
+/// A Bank of Canada statement carries no data points; its rate move is read from the Valet series by date.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
+    let f = Fixture::migrated().await;
+    let p = &f.pool;
+    source(p, "cb-boc", 1).await;
+    source(p, "cb-fed", 1).await;
+    // The target for the overnight rate, one point per date a new target took effect.
+    let rate = ("boc-valet:B114039", "B114039", "Percent");
+    for (i, (day, v)) in [
+        ("2025-12-10", "2.50"),
+        ("2026-03-12", "2.25"),
+        ("2026-06-03", "2.00"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        point(
+            p,
+            "cb-boc",
+            &format!("dp_boc{i}"),
+            rate,
+            (day, day),
+            "2026-06-04",
+            v,
+            None,
+        )
+        .await;
+    }
+    for key in [
+        "policy:boc:2026-06-03", // a cut that took effect the day of the decision
+        "policy:boc:2026-04-15", // no change since 12 March: a hold
+        "policy:boc:2025-10-29", // before the series starts: nothing to read
+    ] {
+        cand_points(p, "cb-boc", key, "policy", &[]).await;
+    }
+    // The Fed has no rate series source: its decision stays unscored.
+    cand_points(p, "cb-fed", "policy:fed:2026-06-17", "policy", &[]).await;
+
+    let r = detect(p, &NoEmbedder, &config::v1().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.new_stories, r.scoreable, r.unscoreable),
+        (4, 2, 2),
+        "{r:?}"
+    );
+
+    let input = scored_input(p, "policy:boc:2026-06-03").await;
+    assert_eq!(input["event_type"], "policy_major");
+    assert_eq!(
+        input["page"],
+        json!({"type": "policy", "change_bp": -25, "statement_change": 0.0,
+               "holds_before": 0, "reversal": false})
+    );
+    let hold = scored_input(p, "policy:boc:2026-04-15").await;
+    assert_eq!(hold["page"]["change_bp"], 0);
+    for key in ["policy:boc:2025-10-29", "policy:fed:2026-06-17"] {
+        let stored: Option<Value> =
+            sqlx::query_scalar("select score_input from stories where event_key = $1")
+                .bind(key)
+                .fetch_one(p)
+                .await
+                .unwrap();
+        assert!(stored.is_none(), "{key}");
+    }
+    // Planning says what it could not score, and why.
+    let skipped = news::steps::plan::skipped(p, None).await.unwrap();
+    assert_eq!(
+        skipped,
+        [
+            json!({"reason": "no data points yet", "count": 1, "example": "policy:boc:2025-10-29"}),
+            json!({"reason": "no data points yet (cb-fed has no rate series source yet)", "count": 1,
+                   "example": "policy:fed:2026-06-17"}),
+        ]
+    );
+
+    // The rate series arrives later (a Valet fetch after the statement): the next detection reads the
+    // story again, so it no longer waits for a new candidate to join it.
+    let early = ("boc-valet:B114039", "B114039", "Percent");
+    point(
+        p,
+        "cb-boc",
+        "dp_bocearly",
+        early,
+        ("2025-09-03", "2025-09-03"),
+        "2026-06-04",
+        "2.75",
+        None,
+    )
+    .await;
+    let r = detect(p, &NoEmbedder, &config::v1().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.new_stories, r.scoreable, r.unscoreable),
+        (0, 1, 1),
+        "{r:?}"
+    );
+    let late = scored_input(p, "policy:boc:2025-10-29").await;
+    assert_eq!(late["page"]["change_bp"], 0);
+    let skipped = news::steps::plan::skipped(p, None).await.unwrap();
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+}

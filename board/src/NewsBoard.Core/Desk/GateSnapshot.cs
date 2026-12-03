@@ -11,7 +11,7 @@ namespace NewsBoard.Core.Desk;
 /// </summary>
 internal sealed class GateSnapshot : IEquatable<GateSnapshot>
 {
-    private GateSnapshot(string run, string preset, string gate, long round, DateTimeOffset since, string summaryText, string subjectText, ReadOnlyMemory<byte> summary, ReadOnlyMemory<byte>? preview)
+    private GateSnapshot(string run, string preset, string gate, long round, DateTimeOffset since, string summaryText, string subjectText, string? planText, bool nothingToWrite, ReadOnlyMemory<byte> summary, ReadOnlyMemory<byte>? preview)
     {
         Run = run;
         Preset = preset;
@@ -20,6 +20,8 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
         Since = since;
         SummaryText = summaryText;
         SubjectText = subjectText;
+        PlanText = planText ?? "";
+        NothingToWrite = nothingToWrite;
         Summary = summary;
         Preview = preview;
         if (GateHash.TryGateSha(summary, preview, out var sha, out var error))
@@ -47,8 +49,14 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
     /// <summary>The summary's code-rendered <c>text</c>.</summary>
     public string SummaryText { get; }
 
-    /// <summary>Every other key and value of the summary, then the preview, one per line.</summary>
+    /// <summary>Every other key and value of the summary, then the preview, one per line. For a plan gate, every key.</summary>
     public string SubjectText { get; }
+
+    /// <summary>A plan gate's summary in words (<see cref="PlanWords"/>); empty for any other gate, or a plan not shaped like one.</summary>
+    public string PlanText { get; }
+
+    /// <summary>The plan has no pages: approving it only ends the run.</summary>
+    public bool NothingToWrite { get; }
 
     public ReadOnlyMemory<byte> Summary { get; }
 
@@ -66,9 +74,13 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
         var summary = gate.GetProperty("summary");
         var preview = gate.TryGetProperty("preview", out var p) && p.ValueKind != JsonValueKind.Null ? p : (JsonElement?)null;
         var subject = new StringBuilder();
+        string? plan = null;
+        var nothing = false;
         try
         {
-            Flatten(summary, "", subject, skip: "text");
+            // A plan reads in words; every field behind them, `text` included, stays listed (the hash covers them all).
+            plan = DeskData.Text(gate, "gate") == "plan" ? PlanWords.Describe(summary, out nothing) : null;
+            Flatten(summary, "", subject, skip: plan is null ? "text" : null);
             if (preview is { } shown)
             {
                 subject.Append("preview\n");
@@ -79,6 +91,8 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
         {
             // A key that is not valid text: show the subject as sent. The hash refuses it anyway.
             subject.Clear().Append(summary.GetRawText()).Append('\n').Append(preview?.GetRawText() ?? "");
+            plan = null;
+            nothing = false;
         }
 
         return new GateSnapshot(
@@ -89,6 +103,8 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
             DeskData.At(gate, "since"),
             DeskData.TextOrNull(summary, "text") ?? "",
             subject.ToString().TrimEnd('\n'),
+            plan,
+            nothing,
             JsonMarshal.GetRawUtf8Value(summary).ToArray(),
             preview is { } raw ? new ReadOnlyMemory<byte>(JsonMarshal.GetRawUtf8Value(raw).ToArray()) : (ReadOnlyMemory<byte>?)null);
     }
@@ -96,7 +112,7 @@ internal sealed class GateSnapshot : IEquatable<GateSnapshot>
     /// <summary>The same gate, round and subject: the controls may stay armed.</summary>
     public bool Equals(GateSnapshot? other) =>
         other is not null && Run == other.Run && Gate == other.Gate && Round == other.Round && Sha == other.Sha
-        && SubjectText == other.SubjectText && SummaryText == other.SummaryText;
+        && SubjectText == other.SubjectText && SummaryText == other.SummaryText && PlanText == other.PlanText;
 
     public override bool Equals(object? obj) => Equals(obj as GateSnapshot);
 

@@ -140,7 +140,7 @@ async fn run(ctx: &Ctx, step: Step, cx: &StepCx) -> Result<StepOutcome, StepErro
             plan::set_budget(cx, &pages, json!({})).await?;
             let chunk = cx.args["chunk"].as_u64().unwrap_or(50).max(1) as usize;
             Ok(StepOutcome::Done(json!({
-                "stories": planned, "pages": pages, "plan": summary, "chunk": chunk,
+                "stories": planned, "pages": pages, "note": summary["note"], "plan": summary, "chunk": chunk,
                 "chunks": planned.len().div_ceil(chunk),
                 "wrap": {"planned": planned.len()},
             })))
@@ -167,8 +167,12 @@ async fn review(cx: &StepCx) -> Result<StepOutcome, StepError> {
         whole_subject: false,
         subject: json!({"items": sel["pages"], "stories": sel["stories"], "chunk": sel["chunk"]}),
         summary: json!({
-            "text": format!("Catchup: {n} pages in {} chunks of {}", sel["chunks"], sel["chunk"]),
+            "text": match sel["note"].as_str() {
+                Some(note) => format!("Catchup: {n} pages in {} chunks of {}. {note}", sel["chunks"], sel["chunk"]),
+                None => format!("Catchup: {n} pages in {} chunks of {}", sel["chunks"], sel["chunk"]),
+            },
             "items": n, "chunks": sel["chunks"], "estimated_tokens": est, "subject_items": sel["pages"],
+            "skipped": sel["plan"]["skipped"],
         }),
         preview: None,
     }]))

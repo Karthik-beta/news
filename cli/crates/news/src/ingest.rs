@@ -318,7 +318,8 @@ impl Ingest {
     }
 
     // shortcut: tracked lists have no home until Standing has keys for them. FRED and BLS follow their
-    // whole catalogue, SEC the companies the Ledger has fiscal facts for, the rest nothing; each can be
+    // whole catalogue, SEC the companies the Ledger has fiscal facts for, a statistics source its whole
+    // catalogue (`Connector::default_tracked`), the rest nothing; each can be
     // set with NEWS_TRACKED_<CONNECTOR>. Replace with Standing keys when #29 adds the settings screen.
     async fn cx(&self, conn: &dyn Connector) -> Result<Cx, sqlx::Error> {
         let set = self.tracked_ids(conn.id());
@@ -329,8 +330,9 @@ impl Ingest {
         };
         let catalogue = |ids: Vec<String>| set.clone().unwrap_or(ids);
         let mut tracked = BTreeMap::new();
-        if let Some(ids) = &set {
-            tracked.insert(conn.id().to_owned(), ids.clone());
+        let ids = set.clone().unwrap_or_else(|| conn.default_tracked());
+        if !ids.is_empty() {
+            tracked.insert(conn.id().to_owned(), ids);
         }
         Ok(Cx {
             today: self.runner.now().date_naive(),

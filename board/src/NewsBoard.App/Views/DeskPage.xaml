@@ -302,7 +302,13 @@
             Visibility="{x:Bind views:BindFunctions.Shown(ViewModel.DetailBody), Mode=OneWay}" />
 
           <!-- Everything the hash covers, so nothing hashed is hidden (ADR 0019 section 6.4). -->
-          <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.IsGateDetail, Mode=OneWay}">
+          <!-- A plan reads in words above; its fields stay one tick away. Any other gate lists them at once. -->
+          <CheckBox
+            AutomationProperties.Name="Show every field the answer covers"
+            Content="Show every field the answer covers"
+            IsChecked="{x:Bind ViewModel.ShowRaw, Mode=TwoWay}"
+            Visibility="{x:Bind ViewModel.IsPlanDetail, Mode=OneWay}" />
+          <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.ShowRawSubject, Mode=OneWay}">
             <TextBlock Foreground="{ThemeResource NewsInk2Brush}" Style="{StaticResource NewsLabelTextStyle}" Text="What your answer covers" />
             <!-- Capped with its own scroll so Approve stays in view without scrolling the pane (design/board.md, 1100). -->
             <ScrollViewer MaxHeight="108" AutomationProperties.Name="What your answer covers">
@@ -334,12 +340,12 @@
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button
                 AutomationProperties.AcceleratorKey="A"
-                AutomationProperties.Name="Approve and go to next"
+                AutomationProperties.Name="{x:Bind ViewModel.ApproveLabel, Mode=OneWay}"
                 Click="OnApprove"
                 IsEnabled="{x:Bind ViewModel.CanDecide, Mode=OneWay}"
-                Style="{StaticResource AccentButtonStyle}">
+                Style="{x:Bind views:BindFunctions.ApproveStyle(ViewModel.NothingToWrite), Mode=OneWay}">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="Approve and go to next" />
+                  <TextBlock Text="{x:Bind ViewModel.ApproveLabel, Mode=OneWay}" />
                   <Border Style="{StaticResource NewsKeyChipStyle}">
                     <TextBlock Style="{StaticResource CaptionTextBlockStyle}" Text="A" />
                   </Border>
