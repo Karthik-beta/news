@@ -60,6 +60,7 @@ mod probe {
     fn client_verdict(c: &Client) -> &'static str {
         match c {
             Client::PackagedBoard { .. } => "ok",
+            Client::Agent => "agent",
             Client::Other(r) => r.as_str(),
         }
     }

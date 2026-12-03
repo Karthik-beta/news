@@ -191,9 +191,14 @@ impl<P: Platform> Classifier<P> {
     }
 
     pub fn classify(&self, f: &PeerFacts, trust: Option<&BoardTrust>) -> Client {
-        // Only a packaged app can be Board: anything without a package identity is not.
+        // Only a packaged app can be Board: anything without a package identity is not. The installed
+        // `news.exe` running `news mcp` is the agent client (ADR 0020).
         let Some(family) = f.package_family.as_deref() else {
-            return Client::Other(Refusal::NotBoard);
+            return if self.is_agent(f) {
+                Client::Agent
+            } else {
+                Client::Other(Refusal::NotBoard)
+            };
         };
         match self.packaged(f, family, trust) {
             Ok(full_name) => Client::PackagedBoard { full_name },
@@ -206,6 +211,15 @@ impl<P: Platform> Classifier<P> {
                 Client::Other(r)
             }
         }
+    }
+
+    /// The image is exactly `<Program Files>\News\news.exe` (admin-only folder; the path is the kernel's,
+    /// compared as text, never opened) and its first argument is `mcp`. No package identity, no pin: the
+    /// agent's rights are the short list in `news_hotline::AGENT_COMMANDS`, not Board's.
+    fn is_agent(&self, f: &PeerFacts) -> bool {
+        let installed = format!(r"{}\News\news.exe", self.program_files.display());
+        news_win::same_image(&f.image, &installed)
+            && f.argv.get(1).map(String::as_str) == Some("mcp")
     }
 
     fn packaged(
@@ -845,6 +859,43 @@ mod tests {
             let want = Client::Other(Refusal::NotBoard);
             assert_eq!(classify(good(), &f, Some(&t)), want, "{f:?}");
             assert_eq!(classify(good(), &f, None), want, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_installed_news_exe_running_mcp_is_the_agent() {
+        let news = format!(r"{PF}\News\news.exe");
+        let with = |image: &str, argv: &[&str], family: Option<String>| PeerFacts {
+            image: image.to_owned(),
+            argv: argv.iter().map(|s| (*s).to_owned()).collect(),
+            package_family: family,
+            package_full_name: None,
+            ..packaged()
+        };
+        let t = trust();
+        for f in [
+            with(&news, &[news.as_str(), "mcp"], None),
+            with(&news.to_uppercase(), &[news.as_str(), "mcp", "--x"], None),
+        ] {
+            assert_eq!(classify(good(), &f, Some(&t)), Client::Agent, "{f:?}");
+            assert_eq!(classify(good(), &f, None), Client::Agent, "{f:?}");
+        }
+        for f in [
+            with(&news, &[news.as_str(), "run", "status"], None),
+            with(&news, &[news.as_str()], None),
+            with(&news, &["mcp", "news.exe"], None),
+            with(r"C:\dev\news\target\debug\news.exe", &["news", "mcp"], None),
+            with(r"\\host\share\News\news.exe", &["news", "mcp"], None),
+            with(
+                r"C:\Program Files\PowerShell\7\pwsh.exe",
+                &["pwsh", "mcp"],
+                None,
+            ),
+            // A packaged process is judged as a Board candidate only, whatever it runs.
+            with(&news, &[news.as_str(), "mcp"], Some("Other_abc".into())),
+        ] {
+            let want = Client::Other(Refusal::NotBoard);
+            assert_eq!(classify(good(), &f, Some(&t)), want, "{f:?}");
         }
     }
 

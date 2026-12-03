@@ -2173,6 +2173,7 @@ dependencies = [
  "news-ghost",
  "news-home",
  "news-hotline",
+ "news-mcp",
  "news-nose",
  "news-press",
  "news-proof",
@@ -2423,6 +2424,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "news-mcp"
+version = "0.0.1"
+dependencies = [
+ "jsonschema",
+ "news-chief",
+ "news-core",
+ "news-fake-bureau",
+ "news-hotline",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "news-nose"
 version = "0.0.1"
 dependencies = [
@@ -2536,6 +2550,7 @@ dependencies = [
  "news-rota",
  "news-standing",
  "news-store",
+ "news-telemetry",
  "news-win",
  "news-wire",
  "reqwest 0.13.5",

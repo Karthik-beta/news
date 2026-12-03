@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "news": {
+      "command": "C:\\Program Files\\News\\news.exe",
+      "args": ["mcp"],
+      "env": {
+        "DATABASE_URL": "${DATABASE_URL:-}"
+      }
+    }
+  }
+}

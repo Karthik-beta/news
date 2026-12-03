@@ -39,6 +39,7 @@ Every command is built; the last stubs went with #21. A command whose subsystem 
 | `news-standing` | Standing: Karthik's versioned settings, the key registry, history and the optimistic `set` |
 | `news-rota` | Rota: preset schedules (missed slots, the late limit), quiet hours and the quota guard |
 | `news-hotline` | The Hotline protocol: frames, the command table from `contracts/hotline/`, admission, the event bus, the server loop and the client |
+| `news-mcp` | `news mcp`: the local MCP v2 server over stdio that lets a Claude Code session operate the Bureau over the Hotline as an agent client (ADR 0020) |
 | `news-fake-bureau` | A fake Bureau for the WinUI Board's CI and screenshots: the real Hotline server loop answering from `contracts/hotline/fixtures/` on a `news-hotline-test-*` pipe; never part of `news.exe` |
 | `news-service` | `news service run|install|uninstall|start|stop|status`: the singleton lock and its fence, recovery, the pools, Chief's and Rota's ticks, the Hotline handlers, `docker.*` and `service.update`. README in the crate |
 | `news-win` | Every Win32 call (the pipe's security descriptor, peer identity, Job Objects, the SCM, Credential Manager, elevation, removal of the old Board's log-on entry); the only crate allowed `unsafe`; stubs off Windows |

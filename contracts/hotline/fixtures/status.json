@@ -431,19 +431,11 @@
                     "whole_subject": false
                   },
                   "preview": null,
-                  "actions": [
-                    "gate.approve",
-                    "gate.changes",
-                    "gate.reject"
-                  ]
+                  "actions": ["gate.approve", "gate.changes", "gate.reject"]
                 },
                 "paused_reason": null,
                 "resume_at": null,
-                "actions": [
-                  "gate.approve",
-                  "gate.changes",
-                  "gate.reject"
-                ]
+                "actions": ["gate.approve", "gate.changes", "gate.reject"]
               }
             ],
             "queued": [],

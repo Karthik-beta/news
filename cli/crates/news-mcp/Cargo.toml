@@ -1,0 +1,23 @@
+[package]
+name = "news-mcp"
+description = "`news mcp`: a local MCP v2 server over stdio (spec revision 2026-07-28) that lets a Claude Code session operate the Bureau over the Hotline (ADR 0020)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+news-core = { workspace = true }
+news-hotline = { workspace = true }
+# The preset catalogue: a start's args are checked against the declaration before they are sent.
+news-chief = { workspace = true }
+jsonschema = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util"] }
+
+[dev-dependencies]
+news-hotline = { workspace = true, features = ["test-support"] }
+news-fake-bureau = { path = "../news-fake-bureau" }
+
+[lints]
+workspace = true

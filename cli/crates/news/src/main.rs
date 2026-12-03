@@ -166,6 +166,9 @@ fn main() -> ExitCode {
         }
     };
     let job = job_context(&cli.command);
+    if matches!(cli.command, cli::Command::Mcp) {
+        return mcp();
+    }
 
     let guard = news_telemetry::init_tracing();
     let span = tracing::info_span!("news", command = %path);
@@ -190,6 +193,30 @@ fn main() -> ExitCode {
     emit(&path, &env, started, ids, &job);
     drop(guard);
     exit(code)
+}
+
+/// `news mcp`: stdout carries MCP messages and nothing else (no envelope line, no `news.events` row),
+/// so it never reaches the generic path above.
+fn mcp() -> ExitCode {
+    let _guard = news_telemetry::init_tracing();
+    let rt = match tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(e) => {
+            eprintln!("news mcp: cannot start the runtime: {e}");
+            return exit(10);
+        }
+    };
+    match rt.block_on(commands::mcp::serve()) {
+        Ok(()) => exit(0),
+        Err(e) => {
+            eprintln!("news mcp: {e}");
+            exit(10)
+        }
+    }
 }
 
 async fn execute(cli: Cli, path: &str) -> Envelope {
@@ -395,8 +422,8 @@ mod tests {
     fn every_bureau_command_has_a_contract_except_publish() {
         let have = commands::schema_commands();
         for (path, _) in leaves() {
-            // `board` opens a window and prints no envelope: it has no contract.
-            if path == "publish" {
+            // `mcp` speaks MCP on stdout and prints no envelope: it has no contract.
+            if path == "publish" || path == "mcp" {
                 continue;
             }
             assert!(
