@@ -1,0 +1,23 @@
+{
+ "realtime_start": "2026-10-31",
+ "realtime_end": "2026-10-31",
+ "seriess": [
+  {
+   "id": "DFEDTARL",
+   "realtime_start": "2026-10-31",
+   "realtime_end": "2026-10-31",
+   "title": "Federal Funds Target Range - Lower Limit",
+   "observation_start": "2008-12-16",
+   "observation_end": "2026-10-30",
+   "frequency": "Daily",
+   "frequency_short": "D",
+   "units": "Percent",
+   "units_short": "%",
+   "seasonal_adjustment": "Not Seasonally Adjusted",
+   "seasonal_adjustment_short": "NSA",
+   "last_updated": "2026-10-31 07:21:02-05",
+   "popularity": 80,
+   "notes": "Synthetic fixture."
+  }
+ ]
+}

@@ -525,6 +525,75 @@ fn fred_discovery_uses_vintage_dates_and_feeds_the_calendar() {
     assert!(again.refs.is_empty(), "known vintage skipped");
 }
 
+#[test]
+fn fred_follows_the_fed_target_range_as_data_only_and_by_default() {
+    let c = connector("fred").unwrap();
+    let tracked = c.default_tracked();
+    assert!(
+        ["DFEDTARU", "DFEDTARL"]
+            .iter()
+            .all(|id| tracked.iter().any(|t| t == id)),
+        "{tracked:?}"
+    );
+    // Discovery asks for vintages only: a data-only series has no release calendar.
+    let only = Cx {
+        fred_series: vec!["DFEDTARU".into(), "DFEDTARL".into()],
+        ..cx()
+    };
+    let reqs = c.discovery_requests(&only, None);
+    assert_eq!(reqs.len(), 2);
+    assert!(reqs.iter().all(|r| r.url.contains("series/vintagedates")));
+    let mut upper_and_lower = Vec::new();
+    for (id, values, missing) in [
+        ("DFEDTARU", ["4.00", "4.00", "3.75", "3.75"], 0),
+        ("DFEDTARL", ["3.75", "3.75", "3.50", "."], 1),
+    ] {
+        let item = ItemRef {
+            key: id.into(),
+            url: format!("https://fred.stlouisfed.org/series/{id}"),
+            meta: json!({"vintage": "2026-10-31"}),
+            ..fred_item()
+        };
+        let reqs = c.fetch_requests(&item);
+        let snaps = vec![
+            snap(
+                &reqs[0].url,
+                fixture(&format!("fred/series-{id}.json")),
+                t(2026, 10, 31, 15),
+            ),
+            snap(
+                &reqs[1].url,
+                fixture(&format!("fred/observations-{id}.json")),
+                t(2026, 10, 31, 15),
+            ),
+        ];
+        let p = c.parse(&item, &snaps).unwrap();
+        check_points(&p, "fred@1");
+        // The bound as FRED states it, one point per day, a day's period, no story and no calendar of its own.
+        assert_eq!(p.points.len(), 4 - missing);
+        assert_eq!(p.missing.len(), missing);
+        let texts: Vec<&str> = p.points.iter().map(|d| d.value_text.as_str()).collect();
+        assert_eq!(texts, values[..4 - missing]);
+        let first = &p.points[0];
+        assert_eq!(first.series_key, format!("fred:{id}"));
+        assert_eq!(first.unit, "Percent");
+        assert_eq!(first.period_label, "2026-10-27");
+        assert_eq!(first.period_start, first.period_end);
+        assert_eq!(first.vintage, t(2026, 10, 28, 0));
+        assert!(p.candidates.is_empty(), "{id}");
+        upper_and_lower.push(p);
+    }
+    // The cut took effect on 29 October, the day after the decision: both bounds step on the same date.
+    let step = |p: &Parsed| {
+        p.points
+            .iter()
+            .find(|d| d.period_label == "2026-10-29")
+            .map(|d| d.value_text.clone())
+    };
+    assert_eq!(step(&upper_and_lower[0]).as_deref(), Some("3.75"));
+    assert_eq!(step(&upper_and_lower[1]).as_deref(), Some("3.50"));
+}
+
 // ---------------------------------------------------------------------------------------- SEC
 
 const K26: &str = "0000320193-26-000105";

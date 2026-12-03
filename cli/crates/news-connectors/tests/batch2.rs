@@ -331,6 +331,164 @@ fn boc_malformed_values_and_responses_fail_cleanly() {
     assert_eq!(e.kind, ParseErrorKind::MissingSnapshot);
 }
 
+// ------------------------------------------------------------------------ Bank of England Bank Rate
+
+const BOE_PAGE: &str = "https://www.bankofengland.co.uk/boeapps/database/Bank-Rate.asp";
+
+fn boe_item() -> ItemRef {
+    series_item("boe-bank-rate", "IUDBEDR")
+}
+
+#[test]
+fn boe_bank_rate_keeps_the_banks_digits_dates_and_unit() {
+    let conn = connector("boe-bank-rate").unwrap();
+    assert_eq!(conn.default_tracked(), ["IUDBEDR"]);
+    let c = cx(&[("boe-bank-rate", &["IUDBEDR"])]);
+    let reqs = conn.discovery_requests(&c, None);
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs[0].url, BOE_PAGE);
+    assert!(reqs[0].secret.is_none());
+    assert!(conn.discovery_requests(&cx(&[]), None).is_empty());
+
+    // Discovery compares the newest row, not the bytes (the page's markup changes on every request).
+    let page = snap(BOE_PAGE, fixture("boe-bank-rate/bank-rate.html"));
+    let d = conn
+        .parse_discovery(&c, None, std::slice::from_ref(&page))
+        .unwrap();
+    assert_eq!(d.refs.len(), 1);
+    assert_eq!(d.refs[0].key, "IUDBEDR");
+    assert_eq!(d.next_cursor.as_deref(), Some("05 Nov 26|4.00"));
+    let mut other_bytes = page.clone();
+    other_bytes.sha256 = [9; 32];
+    other_bytes.bytes.extend_from_slice(b"<!-- nonce -->");
+    let again = conn
+        .parse_discovery(&c, d.next_cursor.as_deref(), &[other_bytes])
+        .unwrap();
+    assert!(again.refs.is_empty() && again.next_cursor == d.next_cursor);
+    let none = conn
+        .parse_discovery(&c, d.next_cursor.as_deref(), &[])
+        .unwrap();
+    assert!(none.refs.is_empty() && none.next_cursor == d.next_cursor);
+    // A new row: a new item.
+    let newer = String::from_utf8(page.bytes.clone()).unwrap().replacen(
+        "<tbody>",
+        "<tbody><tr><td align=\"left\">17 Dec 26</td><td align=\"right\">  3.75</td></tr>",
+        1,
+    );
+    let newer = snap(BOE_PAGE, newer.into_bytes());
+    let next = conn
+        .parse_discovery(&c, d.next_cursor.as_deref(), &[newer])
+        .unwrap();
+    assert_eq!(next.refs.len(), 1);
+    assert_eq!(next.next_cursor.as_deref(), Some("17 Dec 26|3.75"));
+
+    let item = &d.refs[0];
+    let fetch = conn.fetch_requests(item);
+    assert_eq!(fetch.len(), 1);
+    assert_eq!(fetch[0].url, BOE_PAGE);
+    let p = conn.parse(item, std::slice::from_ref(&page)).unwrap();
+    assert_eq!(
+        p,
+        conn.parse(item, std::slice::from_ref(&page)).unwrap(),
+        "parse is pure"
+    );
+    check_points(&p, "boe-bank-rate@1");
+    assert!(p.needs_human.is_empty() && p.missing.is_empty());
+    // The twelve newest rows, newest first as published; "4.00" keeps its trailing zero, the date its label.
+    assert_eq!(p.points.len(), 12);
+    let first = &p.points[0];
+    assert_eq!(first.series_key, "boe-bank-rate:IUDBEDR");
+    assert_eq!(first.concept, "IUDBEDR");
+    assert_eq!(first.label, "Official Bank Rate");
+    assert_eq!(first.unit, "Percent");
+    assert_eq!(first.value_text, "4.00");
+    assert_eq!(first.period_label, "05 Nov 26");
+    assert_eq!(first.period_start, NaiveDate::from_ymd_opt(2026, 11, 5));
+    assert_eq!(first.period_start, first.period_end);
+    assert!(first.currency.is_none() && first.scale.is_none());
+    assert_eq!(first.vintage, at());
+    assert_eq!(first.locator["path"], "#stats-table tbody tr[0] td[1]");
+    // The awkward real case: no change for almost a year (18 Dec 2025 to 5 Nov 2026), and a cut then a hike.
+    let second = &p.points[1];
+    assert_eq!(
+        (second.value_text.as_str(), second.period_label.as_str()),
+        ("3.75", "18 Dec 25")
+    );
+    assert_eq!(second.period_start, NaiveDate::from_ymd_opt(2025, 12, 18));
+    // The rate's story is the decision's (`policy:boe:<decision_date>`, from the statement): no key of its
+    // own, and the bank as its entity, the one the `cb-boe` statement carries.
+    let c = &p.candidates[0];
+    assert_eq!(c.event_key, None);
+    assert_eq!(c.entity, Some(("cb".into(), "boe".into())));
+    assert_eq!(c.dp_ids, std::slice::from_ref(&first.dp_id));
+    assert_eq!(c.rule_key, "family:policy_rate");
+    let entities: Vec<(&str, &str)> = p
+        .entities
+        .iter()
+        .map(|e| (e.value.as_str(), e.kind.as_str()))
+        .collect();
+    assert_eq!(entities, [("boe", "central_bank"), ("GB", "country")]);
+}
+
+fn boe(rows: &str) -> Result<Parsed, news_connectors::ParseError> {
+    let html = format!(
+        r#"<iframe src="ShowChart.asp?SeriesCodes=IUDBEDR&axis=Bank Rate %25"></iframe>
+        <table id="stats-table"><thead><tr><th>Date Changed</th><th>Rate</th></tr></thead><tbody>{rows}</tbody></table>"#
+    );
+    connector("boe-bank-rate")
+        .unwrap()
+        .parse(&boe_item(), &[snap(BOE_PAGE, html.into_bytes())])
+}
+
+fn boe_row(date: &str, rate: &str) -> String {
+    format!(r#"<tr><td align="left">{date}</td><td align="right">  {rate}</td></tr>"#)
+}
+
+#[test]
+fn boe_bank_rate_malformed_pages_fail_cleanly() {
+    let ok = format!(
+        "{}{}",
+        boe_row("05 Nov 26", "4.00"),
+        boe_row("18 Dec 25", "3.75")
+    );
+    assert_eq!(boe(&ok).unwrap().points.len(), 2);
+    // No table rows at all: nothing to follow, not a rate of zero.
+    assert_eq!(boe("").unwrap_err().kind, ParseErrorKind::Shape);
+    // A rate that is not a number, a date that is not a date, rows out of order (a century misread).
+    let e = boe(&boe_row("05 Nov 26", "4.0O")).unwrap_err();
+    assert_eq!(e.kind, ParseErrorKind::Value);
+    assert_eq!(e.locator, "#stats-table tbody tr[0]");
+    let e = boe(&boe_row("5 Nov", "4.00")).unwrap_err();
+    assert_eq!(e.kind, ParseErrorKind::Value);
+    let e = boe(&format!(
+        "{}{}",
+        boe_row("05 Nov 26", "4.00"),
+        boe_row("18 Dec 26", "3.75")
+    ))
+    .unwrap_err();
+    assert_eq!(e.kind, ParseErrorKind::Value);
+    assert_eq!(e.locator, "#stats-table tbody tr[1]");
+    // A row cut short, the table gone, the unit no longer stated, no snapshot.
+    let e = boe(r#"<tr><td>05 Nov 26</td></tr>"#).unwrap_err();
+    assert_eq!(e.kind, ParseErrorKind::Shape);
+    let conn = connector("boe-bank-rate").unwrap();
+    for (html, what) in [
+        ("<html>not the page</html>", "no table"),
+        (
+            r#"<table id="stats-table"><tr><td>05 Nov 26</td><td>4.00</td></tr></table>"#,
+            "no axis label",
+        ),
+    ] {
+        let e = conn
+            .parse(&boe_item(), &[snap(BOE_PAGE, html.as_bytes().to_vec())])
+            .unwrap_err();
+        assert_eq!(e.kind, ParseErrorKind::Shape, "{what}");
+        assert_eq!(e.class(), ErrorClass::UpstreamChanged);
+    }
+    let e = conn.parse(&boe_item(), &[]).unwrap_err();
+    assert_eq!(e.kind, ParseErrorKind::MissingSnapshot);
+}
+
 // ----------------------------------------------------------------------------- OECD, ABS, Eurostat
 
 #[test]

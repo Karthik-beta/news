@@ -271,16 +271,91 @@ fn policy_page(v: &[f64]) -> Option<Page> {
     })
 }
 
-/// A decision statement's rate series, by the statement's source: the bank's own change-dated series
-/// (one point per date a new rate took effect, `boc_valet.rs`). A bank without a line here has no
-/// decision-dated rate source yet (the Fed's would be FRED's target rate, which needs a key; the Bank of
-/// England has no connector; the ECB's series is business-day), so its statements keep a null input.
-pub const RATE_SERIES: &[(&str, &str)] = &[("cb-boc", "boc-valet:B114039")];
+/// A bank's rate series for its decision statements.
+pub struct RateSeries {
+    /// The statement's source (`cb-boc`).
+    pub bank: &'static str,
+    /// The `data_points.series_key` of each series that makes the rate: one, or a range's two bounds.
+    pub keys: &'static [&'static str],
+    /// One observation for every day (FRED's target range) rather than one per change (the banks' own),
+    /// so a hold needs an observation for the day after the decision.
+    pub daily: bool,
+}
+
+/// A decision statement's rate series, by the statement's source: the Bank of Canada's and the Bank of
+/// England's own change-dated series (one point per date a new rate took effect, `boc_valet.rs`,
+/// `boe_bank_rate.rs`), and the Fed's target range from FRED (`DFEDTARU` and `DFEDTARL`, daily, which
+/// needs the FRED key). A bank without a line here has no decision-dated rate source yet (the ECB's
+/// series is business-day), so its statements keep a null input.
+pub const RATE_SERIES: &[RateSeries] = &[
+    RateSeries {
+        bank: "cb-boc",
+        keys: &["boc-valet:B114039"],
+        daily: false,
+    },
+    RateSeries {
+        bank: "cb-boe",
+        keys: &["boe-bank-rate:IUDBEDR"],
+        daily: false,
+    },
+    RateSeries {
+        bank: "cb-fed",
+        keys: &["fred:DFEDTARU", "fred:DFEDTARL"],
+        daily: true,
+    },
+];
+
+/// The page of a decision from its rate series' observations (date, value; oldest first, none after the
+/// day after the decision), one list per series key. The decision is a move when the rate last changed
+/// on or after the decision day (a new rate takes effect on the day or the day after), else a hold.
+/// For a range both bounds must have moved, or held, together and by the same amount. `None` when a
+/// series has no observation, or a daily series has none for the day after a decision that shows no move
+/// (the data may not have arrived).
+fn decision_page(series: &[Vec<(NaiveDate, f64)>], day: NaiveDate, daily: bool) -> Option<Page> {
+    // Each series reduced to the dates its value changed.
+    let changes: Vec<Vec<(NaiveDate, f64)>> = series
+        .iter()
+        .map(|obs| {
+            let mut c: Vec<(NaiveDate, f64)> = Vec::new();
+            for &(d, v) in obs {
+                if c.last().is_none_or(|l| l.1 != v) {
+                    c.push((d, v));
+                }
+            }
+            c
+        })
+        .collect();
+    let moved = |c: &Vec<(NaiveDate, f64)>| c.last().is_some_and(|l| l.0 >= day);
+    let m = moved(changes.first()?);
+    if changes.iter().any(|c| c.is_empty() || moved(c) != m) {
+        return None;
+    }
+    if !m {
+        if daily && series.iter().any(|o| o.last().is_none_or(|l| l.0 <= day)) {
+            return None;
+        }
+        return Some(Page::Policy {
+            change_bp: 0,
+            statement_change: 0.0,
+            holds_before: 0,
+            reversal: false,
+        });
+    }
+    let pages: Vec<Option<Page>> = changes
+        .iter()
+        .map(|c| policy_page(&c.iter().map(|p| p.1).collect::<Vec<_>>()))
+        .collect();
+    let page = pages.first()?.clone()?;
+    // A range moves by one amount; two bounds that disagree are not one decision's move.
+    pages
+        .iter()
+        .all(|p| p.as_ref() == Some(&page))
+        .then_some(page)
+}
 
 /// A statement candidate carries no data points of its own (`centralbank.rs`), so its story's rate move
-/// is read from the bank's series by date: the decision is a move when the latest rate took effect on or
-/// after the decision day (the series is change-dated), else a hold. `None` when the bank has no series
-/// line, the story's key has no date, or the series holds no rate at or before the day.
+/// is read from the bank's series by date (`decision_page`). `None` when the bank has no series line,
+/// the story's key has no date, or a series holds no rate at or before the day.
 ///
 /// shortcut: a hold reports `holds_before` 0 (the earlier holds would come from the earlier statements'
 /// stories); add that count if scoring should tell a first hold from the sixth.
@@ -288,7 +363,7 @@ async fn policy_at_decision(
     tx: &mut PgConnection,
     best: &Member,
 ) -> Result<Option<Page>, sqlx::Error> {
-    let Some((_, series)) = RATE_SERIES.iter().find(|(s, _)| *s == best.source_id) else {
+    let Some(rate) = RATE_SERIES.iter().find(|s| s.bank == best.source_id) else {
         return Ok(None);
     };
     let Some(day) = best.event_key.as_deref().and_then(|k| {
@@ -300,37 +375,35 @@ async fn policy_at_decision(
     }) else {
         return Ok(None);
     };
-    let Some(row) = sqlx::query(
-        "select dp_id, series_key, unit, concept, period_start, period_end, vintage, value::float8 as value
-           from data_points
-          where series_key = $1 and period_end <= $2::date + 1 and value is not null
-          order by period_end desc, vintage desc, dp_id desc limit 1",
-    )
-    .bind(series)
-    .bind(day)
-    .fetch_optional(&mut *tx)
-    .await?
-    else {
-        return Ok(None);
-    };
-    let a = Dp::from_row(&row)?;
-    if classify(&a.unit).map(|u| u.class) != Some(UnitClass::Percent) {
-        return Ok(None);
+    let mut series = Vec::new();
+    for key in rate.keys {
+        // The latest vintage of each date, oldest first.
+        let rows = sqlx::query(
+            "select distinct on (period_end) period_end, value::float8 as value, unit
+               from data_points
+              where series_key = $1 and period_end <= $2::date + 1 and value is not null
+              order by period_end, vintage desc, dp_id desc",
+        )
+        .bind(key)
+        .bind(day)
+        .fetch_all(&mut *tx)
+        .await?;
+        let mut obs = Vec::new();
+        for r in &rows {
+            let unit: String = r.try_get("unit")?;
+            if classify(&unit).map(|u| u.class) != Some(UnitClass::Percent) {
+                return Ok(None);
+            }
+            if let (Some(d), Some(v)) = (
+                r.try_get::<Option<NaiveDate>, _>("period_end")?,
+                r.try_get::<Option<f64>, _>("value")?,
+            ) {
+                obs.push((d, v));
+            }
+        }
+        series.push(obs);
     }
-    if a.end.is_some_and(|e| e < day) {
-        return Ok(Some(Page::Policy {
-            change_bp: 0,
-            statement_change: 0.0,
-            holds_before: 0,
-            reversal: false,
-        }));
-    }
-    let v: Vec<f64> = history(tx, &a)
-        .await?
-        .iter()
-        .filter_map(|p| p.value)
-        .collect();
-    Ok(policy_page(&v))
+    Ok(decision_page(&series, day, rate.daily))
 }
 
 /// Year-on-year revenue growth of the filing's quarter (a year when it has none) and of the earlier
@@ -513,6 +586,94 @@ mod tests {
             v,
         );
         assert_eq!(pick_revenue(&[cur, same]).unwrap().dp_id, "same");
+    }
+
+    fn obs(v: &[(&str, f64)]) -> Vec<(NaiveDate, f64)> {
+        v.iter().map(|(d, x)| (d.parse().unwrap(), *x)).collect()
+    }
+
+    fn policy_bp(p: Option<Page>) -> Option<(i32, bool)> {
+        match p? {
+            Page::Policy {
+                change_bp,
+                reversal,
+                ..
+            } => Some((change_bp, reversal)),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_change_dated_series_gives_a_move_or_a_hold_by_decision_day() {
+        // The Bank of England's: one row per change; a cut, a cut, then a hike on 5 Nov 2026.
+        let bank = vec![obs(&[
+            ("2025-05-08", 4.25),
+            ("2025-08-07", 4.00),
+            ("2025-12-18", 3.75),
+            ("2026-11-05", 4.00),
+        ])];
+        let day = |s: &str| s.parse().unwrap();
+        // A hike that took effect on the decision day, after a cut: a reversal.
+        assert_eq!(
+            policy_bp(decision_page(&bank, day("2026-11-05"), false)),
+            Some((25, true))
+        );
+        // A decision with no change since 18 Dec 2025 is a hold.
+        let held = vec![obs(&[("2025-12-18", 3.75)])];
+        assert_eq!(
+            policy_bp(decision_page(&held, day("2026-02-05"), false)),
+            Some((0, false))
+        );
+        // Nothing at or before the day: nothing to read.
+        assert_eq!(decision_page(&[vec![]], day("2026-02-05"), false), None);
+    }
+
+    #[test]
+    fn a_daily_target_range_moves_when_both_bounds_move_together() {
+        // FRED's DFEDTARU and DFEDTARL: a value for each day, the new range from the day after the decision.
+        let from: NaiveDate = "2026-10-25".parse().unwrap();
+        let daily = |vals: &[f64]| -> Vec<(NaiveDate, f64)> {
+            vals.iter()
+                .enumerate()
+                .map(|(i, v)| (from + chrono::Duration::days(i as i64), *v))
+                .collect()
+        };
+        let decision: NaiveDate = "2026-10-28".parse().unwrap();
+        // 25 to 29 October: 4.00 to 3.75 from the 29th, the day after the decision.
+        let cut = [
+            daily(&[4.0, 4.0, 4.0, 4.0, 3.75]),
+            daily(&[3.75, 3.75, 3.75, 3.75, 3.5]),
+        ];
+        assert_eq!(
+            policy_bp(decision_page(&cut, decision, true)),
+            Some((-25, false))
+        );
+        // No change through the day after: a hold.
+        let hold = [
+            daily(&[4.0, 4.0, 4.0, 4.0, 4.0]),
+            daily(&[3.75, 3.75, 3.75, 3.75, 3.75]),
+        ];
+        assert_eq!(
+            policy_bp(decision_page(&hold, decision, true)),
+            Some((0, false))
+        );
+        // The series ends on the decision day: the day after has not arrived, so no hold is claimed.
+        let early = [
+            daily(&[4.0, 4.0, 4.0, 4.0]),
+            daily(&[3.75, 3.75, 3.75, 3.75]),
+        ];
+        assert_eq!(decision_page(&early, decision, true), None);
+        // Only one bound has moved, or they moved by different amounts: not one decision's move.
+        let split = [
+            daily(&[4.0, 4.0, 4.0, 4.0, 3.75]),
+            daily(&[3.75, 3.75, 3.75, 3.75, 3.75]),
+        ];
+        assert_eq!(decision_page(&split, decision, true), None);
+        let uneven = [
+            daily(&[4.0, 4.0, 4.0, 4.0, 3.75]),
+            daily(&[3.75, 3.75, 3.75, 3.75, 3.25]),
+        ];
+        assert_eq!(decision_page(&uneven, decision, true), None);
     }
 
     #[test]

@@ -62,6 +62,7 @@ pub const RULES: &[Rule] = &[
     rr("ecb", "family:policy_rate", "macro", POLICY, "eu"),
     rr("ecb", "family:eur_usd", "macro", ECONOMY, "eu"),
     rr("boc-valet", "family:policy_rate", "macro", POLICY, "ca"),
+    rr("boe-bank-rate", "family:policy_rate", "macro", POLICY, "uk"),
     rr("eurostat", "family:hicp", "macro", INFLATION, "eu"),
     rr("oecd", "family:cpi_yoy", "macro", INFLATION, "us"),
     rr("oecd", "family:cli", "macro", ECONOMY, "us"),
@@ -154,7 +155,11 @@ mod tests {
 
     #[test]
     fn every_connector_rule_key_is_covered() {
-        for s in news_connectors::fred::SERIES {
+        // A data-only series (the Fed target range) has no family and opens no story.
+        for s in news_connectors::fred::SERIES
+            .iter()
+            .filter(|s| !s.family.is_empty())
+        {
             assert!(classify("fred", &format!("family:{}", s.family)).is_some());
         }
         for s in news_connectors::bls::SERIES {
