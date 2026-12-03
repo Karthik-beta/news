@@ -45,6 +45,9 @@ pub struct Bureau {
     pub vault: Option<Arc<Vault>>,
     /// `sources.probe`: one probe per source per 30 seconds, for the whole service.
     pub probes: crate::probe::Cooldown,
+    /// The deployment this service was installed for (`NEWS_DEPLOYMENT`; `live` unless it says `local`).
+    /// An agent client may answer gates only on `local` (ADR 0020).
+    pub deployment: String,
 }
 
 /// At most [`RefusalLimit::PER_MINUTE`] recorded H-tier refusals per client pid per minute (security
@@ -87,12 +90,55 @@ impl Bureau {
             refusals: RefusalLimit::default(),
             vault: None,
             probes: Default::default(),
+            deployment: news_telemetry::DEFAULT_DEPLOYMENT.to_owned(),
         }
     }
 
     pub fn with_vault(mut self, vault: Option<Arc<Vault>>) -> Self {
         self.vault = vault;
         self
+    }
+
+    pub fn with_deployment(mut self, deployment: String) -> Self {
+        self.deployment = deployment;
+        self
+    }
+
+    /// What an agent client may do beyond the frame layer's list (ADR 0020), and the record of what it
+    /// did: gate answers only on the `local` deployment, and every H-tier command from an agent, sent
+    /// or refused, is a log line and a `service` event naming the client `agent` (ids only: never a note).
+    async fn as_agent(&self, cmd: &str, args: Value) -> Result<Value, NewsError> {
+        let what = ["run", "gate", "round", "preset"]
+            .iter()
+            .filter_map(|k| {
+                args.get(*k).map(|v| {
+                    format!(
+                        "{k}={}",
+                        v.as_str().map_or_else(|| v.to_string(), str::to_owned)
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .join(" ");
+        let out = if cmd.starts_with("gate.") && self.deployment != "local" {
+            Err(NewsError::gated("approvals on live are Board-only")
+                .with_hint("gate answers from an agent are accepted only when the service's NEWS_DEPLOYMENT is local")
+                .with_text("Approvals on live are Board-only: an agent may answer gates only on the local deployment."))
+        } else {
+            self.dispatch(cmd, args).await
+        };
+        let (level, result) = match &out {
+            Ok(_) => ("info", "ok".to_owned()),
+            Err(e) => ("warn", format!("refused or failed ({})", e.code.as_str())),
+        };
+        let line = self.log.push(
+            level,
+            "agent",
+            &format!("agent {cmd} {what}: {result}"),
+            None,
+        );
+        self.bus.emit("service", line);
+        out
     }
 
     /// `credential.set`, `credential.delete`, `credential.list` (ADR 0019 §9.3). A value is taken out
@@ -549,8 +595,15 @@ impl Service for Bureau {
         &'a self,
         cmd: &'a str,
         args: Value,
-        _peer: &'a Peer,
+        peer: &'a Peer,
     ) -> BoxFut<'a, Result<Value, NewsError>> {
+        // Only the H commands: an agent's reads are the terminal's, and are not recorded.
+        let h = news_hotline::contracts()
+            .command(cmd)
+            .is_some_and(|c| c.tier == news_hotline::Tier::H);
+        if h && peer.client == news_hotline::Client::Agent {
+            return Box::pin(self.as_agent(cmd, args));
+        }
         Box::pin(self.dispatch(cmd, args))
     }
 
@@ -700,6 +753,69 @@ mod tests {
                 !text.contains("sentinel-cred-"),
                 "the value is in the {what}: {text}"
             );
+        }
+    }
+
+    /// ADR 0020 over the real server loop: an agent answers gates only on the local deployment, its
+    /// credentials, Standing and service commands never get past the frame layer, and each H command it
+    /// sends is a log line naming the client. No database: past the guards a command reaches the
+    /// missing PostgreSQL and says so.
+    #[tokio::test]
+    async fn an_agent_answers_gates_only_locally_and_every_h_command_is_logged() {
+        use news_hotline::{Peer, call, serve_conn};
+        let sha = "0".repeat(64);
+        let gate = json!({"run": "r_abcd1234", "gate": "plan", "round": 1, "subject_sha": sha});
+        let start = json!({"preset": "edition", "args": {}});
+        for (deployment, answered) in [("live", false), ("local", true)] {
+            let state = Arc::new(State::default());
+            state.set(news_chief::board::ServiceState::Up);
+            let log = Arc::new(LogRing::default());
+            let bureau = Arc::new(
+                Bureau::new(state, Arc::new(Bus::default()), log.clone())
+                    .with_deployment(deployment.to_owned()),
+            );
+            let send = async |peer: Peer, cmd: &str, args: Value| {
+                let (mut client, server) = tokio::io::duplex(1 << 20);
+                let svc: Arc<dyn Service> = bureau.clone();
+                let h = tokio::spawn(serve_conn(server, peer, svc));
+                let env = call(&mut client, "t-1", cmd, args).await.unwrap();
+                drop(client);
+                let _ = h.await;
+                env
+            };
+            let env = send(Peer::agent(), "gate.approve", gate.clone()).await;
+            if answered {
+                assert_eq!(env["error"]["code"], "upstream_unavailable", "{env}");
+            } else {
+                assert_eq!(env["error"]["code"], "gated", "{env}");
+                assert_eq!(env["error"]["message"], "approvals on live are Board-only");
+            }
+            // Starting a run is allowed on live too; here it reaches the missing database.
+            let env = send(Peer::agent(), "run.start", start.clone()).await;
+            assert_eq!(env["error"]["code"], "upstream_unavailable", "{env}");
+            // Board is not limited by the deployment.
+            let env = send(Peer::board(), "gate.approve", gate.clone()).await;
+            assert_eq!(env["error"]["code"], "upstream_unavailable", "{env}");
+            // Never for an agent: credentials, Standing, the service.
+            for (cmd, args) in [
+                ("credential.delete", json!({"name": "fred-api-key"})),
+                (
+                    "standing.set",
+                    json!({"base_version": 1, "changes": [{"key": "chief.stall_minutes", "value": 30}]}),
+                ),
+                ("service.update", json!({})),
+                ("lineup.cancel", json!({"run": "r_abcd1234"})),
+            ] {
+                let env = send(Peer::agent(), cmd, args).await;
+                assert_eq!(env["error"]["code"], "gated", "{cmd}: {env}");
+                assert_eq!(env["error"]["details"]["refusal"], "not_board", "{cmd}");
+            }
+            let text = log.read(0, 100, None).to_string();
+            assert!(text.contains("agent gate.approve"), "{deployment}: {text}");
+            assert!(text.contains("agent run.start preset=edition"), "{text}");
+            // Board's own call is not an agent action.
+            assert_eq!(text.matches("agent gate.approve").count(), 1, "{text}");
+            assert!(!text.contains("agent standing.set"), "{text}");
         }
     }
 

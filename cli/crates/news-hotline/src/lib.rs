@@ -310,9 +310,24 @@ pub enum Integrity {
 /// not Board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Client {
-    PackagedBoard { full_name: String },
+    PackagedBoard {
+        full_name: String,
+    },
+    /// The installed `news.exe` running `news mcp` for a Claude Code session (ADR 0020): H-tier only
+    /// for [`AGENT_COMMANDS`].
+    Agent,
     Other(Refusal),
 }
+
+/// The H-tier commands an [`Client::Agent`] may send (ADR 0020). Everything else H stays Board-only.
+/// A gate answer from an agent is also refused by the service unless its deployment is `local`.
+pub const AGENT_COMMANDS: [&str; 5] = [
+    "run.start",
+    "run.cancel",
+    "gate.approve",
+    "gate.changes",
+    "gate.reject",
+];
 
 /// What the server knows about a connected client (read by `news-win` from the kernel).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -327,6 +342,14 @@ pub struct Peer {
 }
 
 impl Peer {
+    /// An agent peer (`news mcp`; tests and in-process callers).
+    pub fn agent() -> Self {
+        Self {
+            client: Client::Agent,
+            ..Self::board()
+        }
+    }
+
     /// A trusted Board peer (tests and in-process callers).
     pub fn board() -> Self {
         Self {
@@ -394,8 +417,27 @@ pub fn admit(tier: Tier, p: &Peer) -> Result<(), Refusal> {
     }
     match &p.client {
         Client::PackagedBoard { .. } => Ok(()),
+        // An agent is Board-only for every H command but its own list: see [`admit_command`].
+        Client::Agent => Err(Refusal::NotBoard),
         Client::Other(r) => Err(*r),
     }
+}
+
+/// [`admit`] for one command: an agent client is also admitted to the H commands in
+/// [`AGENT_COMMANDS`], with the same user, integrity and marker-job checks (so a process inside a
+/// run's AI job can never answer its own gate). Any other client is decided by [`admit`].
+pub fn admit_command(cmd: &str, tier: Tier, p: &Peer) -> Result<(), Refusal> {
+    if tier == Tier::H && p.client == Client::Agent && AGENT_COMMANDS.contains(&cmd) {
+        admit(Tier::R, p)?;
+        if p.integrity > Integrity::Medium {
+            return Err(Refusal::Elevated);
+        }
+        if p.in_marker_job {
+            return Err(Refusal::InAiJob);
+        }
+        return Ok(());
+    }
+    admit(tier, p)
 }
 
 // ---- Events ------------------------------------------------------------------------------------
@@ -539,7 +581,7 @@ where
             continue;
         }
         if cmd.tier == Tier::H
-            && let Err(r) = admit(Tier::H, &peer)
+            && let Err(r) = admit_command(&cmd_name, Tier::H, &peer)
         {
             svc.refused(&cmd_name, &peer, r).await;
             let e = NewsError::gated(format!("{cmd_name} is accepted only from Board"))
@@ -713,6 +755,7 @@ mod tests {
             Client::Other(Refusal::BadSignature),
             Client::Other(Refusal::UnpinnedSigner),
             Client::Other(Refusal::BoardNotTrusted),
+            Client::Agent,
         ];
         for same_user in [false, true] {
             for integrity in [
@@ -741,6 +784,8 @@ mod tests {
                             Err(Refusal::Elevated)
                         } else if job {
                             Err(Refusal::InAiJob)
+                        } else if *client == Client::Agent {
+                            Err(Refusal::NotBoard)
                         } else if let Client::Other(r) = client {
                             Err(*r)
                         } else {
@@ -751,6 +796,74 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_agent_may_send_only_its_own_h_commands_and_never_from_an_ai_job() {
+        let agent = Peer::agent();
+        for c in contracts().commands().filter(|c| c.tier == Tier::H) {
+            let want = if AGENT_COMMANDS.contains(&c.name.as_str()) {
+                Ok(())
+            } else {
+                Err(Refusal::NotBoard)
+            };
+            assert_eq!(admit_command(&c.name, Tier::H, &agent), want, "{}", c.name);
+        }
+        // The list names real H commands.
+        for name in AGENT_COMMANDS {
+            assert_eq!(contracts().command(name).unwrap().tier, Tier::H, "{name}");
+        }
+        // Never: credentials, Standing, the service, Board's own trust and home rollback.
+        for never in [
+            "credential.set",
+            "credential.delete",
+            "standing.set",
+            "service.update",
+            "docker.start",
+            "docker.stop",
+            "home.rollback",
+            "form.submit",
+            "eval.label",
+        ] {
+            assert_eq!(
+                admit_command(never, Tier::H, &agent),
+                Err(Refusal::NotBoard),
+                "{never}"
+            );
+        }
+        let marked = Peer {
+            in_marker_job: true,
+            ..Peer::agent()
+        };
+        assert_eq!(
+            admit_command("run.start", Tier::H, &marked),
+            Err(Refusal::InAiJob)
+        );
+        let elevated = Peer {
+            integrity: Integrity::High,
+            ..Peer::agent()
+        };
+        assert_eq!(
+            admit_command("gate.approve", Tier::H, &elevated),
+            Err(Refusal::Elevated)
+        );
+        let other_user = Peer {
+            same_user: false,
+            ..Peer::agent()
+        };
+        assert_eq!(
+            admit_command("run.cancel", Tier::H, &other_user),
+            Err(Refusal::WrongUser)
+        );
+        // The list is for agents only: a plain terminal client is refused the same commands.
+        let terminal = Peer {
+            client: Client::Other(Refusal::NotBoard),
+            ..Peer::board()
+        };
+        assert_eq!(
+            admit_command("run.start", Tier::H, &terminal),
+            Err(Refusal::NotBoard)
+        );
     }
 
     #[test]

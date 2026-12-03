@@ -97,6 +97,7 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
     let bureau = Arc::new(
         Bureau::new(state.clone(), bus.clone(), log.clone())
             .with_update(opts.update.clone())
+            .with_deployment(news_telemetry::deployment(&news_telemetry::setting))
             .with_vault(vault),
     );
     let say = |level: &str, msg: &str| {

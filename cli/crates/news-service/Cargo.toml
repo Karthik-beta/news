@@ -18,6 +18,7 @@ news-home = { workspace = true }
 news-press = { workspace = true }
 news-rota = { workspace = true }
 news-hotline = { workspace = true }
+news-telemetry = { workspace = true }
 news-win = { workspace = true }
 # `sources.probe`: the CLI's probe, moved here so the Hotline and `news sources probe` share it.
 news-connectors = { workspace = true }
