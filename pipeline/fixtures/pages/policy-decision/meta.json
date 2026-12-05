@@ -35,7 +35,7 @@
   "path": "/2026/11/policy-boc-2026-10-28",
   "published_at": "2026-11-28T12:00:00Z",
   "region": "north-america",
-  "renderer_version": "1.3.1",
+  "renderer_version": "1.3.2",
   "schema": "meta.v1",
   "summary": "The target replaced {dp_qrdaeedxyxdzomqw}, which had applied since {pd_2025_10_30}. The figures come from the Bank of Canada's Valet service.",
   "tags": [

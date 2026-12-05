@@ -2,7 +2,7 @@
 title: "ChoroplethMap: default"
 fly_title: "Component fixture"
 summary: "The ChoroplethMap component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.1"
+generator: "news-renderer 1.3.2"
 ---
 
 Component fixture

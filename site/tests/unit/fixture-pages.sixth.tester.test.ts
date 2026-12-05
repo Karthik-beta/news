@@ -63,9 +63,10 @@ describe("sixth round: FP-17, one preload list for every page", () => {
       for (const l of preloads) expect(links.indexOf(l)).toBeLessThan(sheet);
     });
 
-    it(`${page}: stamped with renderer 1.3.1`, () => {
+    // 1.3.1 at this round; 1.3.2 since the FP-18 fix re-rendered the bundles.
+    it(`${page}: stamped with renderer 1.3.2`, () => {
       const meta = JSON.parse(readFileSync(join(BUNDLES, page, "meta.json"), "utf8"));
-      expect(JSON.stringify(meta)).toContain("1.3.1");
+      expect(JSON.stringify(meta)).toContain("1.3.2");
     });
   }
 

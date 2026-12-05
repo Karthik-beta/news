@@ -23,6 +23,7 @@ import {
   valueFell,
 } from "../ChartFigure/model";
 import {
+  axisChars,
   axisWidth,
   bareNumber,
   displayExponent,
@@ -220,7 +221,7 @@ export function histogramPlot(chart: HistogramData, data: PageDataResolver): Col
     ticks: counts.ticks.map((t) => ({ y: t.y, label: t.label, baseline: t.baseline })),
     zero: counts.zero,
     bands,
-    xLabels: xLabelPlan(edgeLabels, edgeXs),
+    xLabels: xLabelPlan(edgeLabels, edgeXs, { axis: axisChars(counts.ticks) }),
     density: "key",
     pinEnds: "position",
   };

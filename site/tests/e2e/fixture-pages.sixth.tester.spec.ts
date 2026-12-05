@@ -125,22 +125,12 @@ for (const name of STORED) {
 
     // Skill, "Different screens": no label collisions at any size. The x-axis labels are HTML spans over the plot
     // (ChartFigure/plot.tsx), which the earlier rounds' SVG and viewport checks never compared with each other.
-    test("FP-18 no two x-axis labels of a chart overlap", async ({ page }, info) => {
-      const width = info.project.use.viewport?.width;
-      test.fail(
-        name === "policy-decision" && (width === 320 || width === 360),
-        "FP-18: the step chart's 2023 (pinned to the plot's start) runs into 2024 at 320 and 360 (open)",
-      );
+    test("FP-18 no two x-axis labels of a chart overlap", async ({ page }) => {
       await gotoPage(page, articlePath(name));
       expect(await axisLabelOverlaps(page)).toEqual([]);
     });
 
-    test("FP-18 at 200% text no two x-axis labels of a chart overlap", async ({ page }, info) => {
-      const width = info.project.use.viewport?.width;
-      test.fail(
-        name === "policy-decision" && width === 600,
-        "FP-18: at 200% text the step chart's 2023 runs into 2024 at 600 (open)",
-      );
+    test("FP-18 at 200% text no two x-axis labels of a chart overlap", async ({ page }) => {
       await gotoPage(page, articlePath(name));
       await setTextSize(page, 200);
       await page.waitForTimeout(200);

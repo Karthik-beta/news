@@ -2,7 +2,7 @@
 title: "Sankey: edge-cases"
 fly_title: "Component fixture"
 summary: "The Sankey component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.1"
+generator: "news-renderer 1.3.2"
 ---
 
 Component fixture

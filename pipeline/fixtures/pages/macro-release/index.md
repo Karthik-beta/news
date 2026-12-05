@@ -2,7 +2,7 @@
 title: "America's unemployment rate fell to 4.1% in October 2026"
 fly_title: "America's jobs"
 summary: "Nonfarm payrolls rose by 0.1% from September 2026 and by 0.6% over the year to October 2026, the Bureau of Labor Statistics reported."
-generator: "news-renderer 1.3.1"
+generator: "news-renderer 1.3.2"
 ---
 
 America's jobs
