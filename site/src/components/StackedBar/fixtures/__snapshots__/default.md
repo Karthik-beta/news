@@ -2,7 +2,7 @@
 title: "StackedBar: default"
 fly_title: "Component fixture"
 summary: "The StackedBar component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.3"
+generator: "news-renderer 1.3.0"
 ---
 
 Component fixture

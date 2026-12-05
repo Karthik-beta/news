@@ -88,19 +88,16 @@ const readText = (loc: Locator) =>
     return (clone.textContent ?? "").replace(/\s+/g, " ").trim();
   });
 
-/** Pages whose data tables are wider than the column because their figure column heads never wrap (FP-13). */
-const FP13 = new Set(["explainer", "macro-release"]);
-
 for (const [name, charts] of Object.entries(PAGES)) {
   // charts.md "Tables as charts": numbers right-aligned in tabular figures; wide tables scroll sideways with the first
   // column fixed. A table of two or three columns is not wide: the earlier rounds' checks skip anything inside a
   // scrolling box, so a column head set on one line (DataTable.css: `.is-number { white-space: nowrap }`, which the
   // head cells carry too) pushed the figures out of view unseen. At 1440 the explainer's table shows "337.5" for
   // 337.511, its last digits under the scroller's edge; on phones no figure of either page's tables is in view.
+  // FP-13, fixed: only the figure cells stay on one line, the heads wrap.
   test(`${name}: every figure of a data table of up to three columns is in view without scrolling the table`, async ({
     page,
   }) => {
-    test.fail(FP13.has(name), "FP-13: a figure column head on one line widens the table past its column (open)");
     await gotoPage(page, fixturePath(name));
     for (const d of await page.locator("figure details").all()) await d.evaluate((el) => el.setAttribute("open", ""));
     const tables = await page.locator(".data-table__scroll").evaluateAll((ss) =>
@@ -266,14 +263,14 @@ for (const [name, charts] of Object.entries(PAGES)) {
 
     // design/layout.md "Article page" draws the masthead above the article and the footer below it; components.md
     // makes the skip link the first focusable element; accessibility.md lists header, nav, main and footer landmarks.
-    // The stored page is the article alone. Structure, not screen size: checked once per page.
+    // FP-11, fixed: the renderer writes the chrome around the article (ADR 0010, "Article chrome"). Structure, not
+    // screen size: checked once per page.
     test("FP-11 the stored article page carries the site chrome: skip link, masthead, footer", async ({
       page,
       browserName,
       theme,
     }, info) => {
       test.skip(browserName !== "chromium" || theme !== "light" || info.project.use.viewport?.width !== 1440, "once");
-      test.fail(true, "FP-11: the bundle's index.html has no skip link, masthead or footer (open)");
       await gotoPage(page, articlePath(name));
       await page.keyboard.press("Tab");
       await expect(page.locator(":focus")).toHaveText(/skip to content/i);
@@ -288,14 +285,14 @@ for (const [name, charts] of Object.entries(PAGES)) {
     // The fixture layout preloads the two faces the first screen uses (FixtureLayout.astro); the stored head does not,
     // so the swap from the fallback stack moves the page once the fonts arrive. Measured over the Chromium matrix:
     // CLS since navigation up to 0.596 as stored (explainer at 768) against at most 0.022 on the fixture route, and
-    // 0.001 when the same two preloads are put into the stored head. Structure: checked once per page.
+    // 0.001 when the same two preloads are put into the stored head. FP-12, fixed: the renderer writes them
+    // (SHELL_ASSETS.preloadFonts). Structure: checked once per page.
     test("FP-12 the stored head preloads the web fonts the fixture layout preloads", async ({
       page,
       browserName,
       theme,
     }, info) => {
       test.skip(browserName !== "chromium" || theme !== "light" || info.project.use.viewport?.width !== 1440, "once");
-      test.fail(true, "FP-12: no font preload in the bundle's head (open)");
       await gotoPage(page, fixturePath(name));
       const wanted = await page
         .locator('link[rel="preload"][as="font"]')
@@ -320,7 +317,6 @@ for (const [name, charts] of Object.entries(PAGES)) {
           info.project.use.viewport?.width !== 768,
         "the worst case measured: explainer at 768, Chromium (the only engine with the layout-shift API)",
       );
-      test.fail(true, "FP-12: 0.596 as stored (open)");
       await gotoPage(page, articlePath(name));
       await hydrateAll(page);
       await page.waitForTimeout(500);
@@ -409,11 +405,11 @@ for (const [name, charts] of Object.entries(PAGES)) {
 }
 
 // design/components.md "Decision": the decided rate as a figure "with the label … and the change in words: 'Unchanged',
-// 'Cut by 25 basis points'". policy-decision passes `change: null` (page.oui), and its data.json has no derived change
-// for the brief to offer, so the decision block shows the new rate and the previous one but never says it was raised.
+// 'Cut by 25 basis points'". policy-decision passed `change: null` and its data.json had no derived change for the
+// brief to offer (FP-14). Fixed: Fixer derives the change from the rate it replaced (the Ledger's `Replaced` guard),
+// the brief offers it and the Copy passes it.
 test("FP-14 policy-decision: the decision states its change in words", async ({ page, browserName, theme }, info) => {
   test.skip(browserName !== "chromium" || theme !== "light" || info.project.use.viewport?.width !== 1440, "once");
-  test.fail(true, "FP-14: no change line in the decision (open)");
   await gotoPage(page, fixturePath("policy-decision"));
   await expect(page.locator(".policy-decision__change")).toHaveText(/^(Raised by|Cut by|Unchanged)/);
 });

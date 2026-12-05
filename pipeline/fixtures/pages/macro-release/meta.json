@@ -98,7 +98,7 @@
   "path": "/2026/11/macro-us-payrolls-2026-10",
   "published_at": "2026-11-16T12:00:00Z",
   "region": "north-america",
-  "renderer_version": "1.2.3",
+  "renderer_version": "1.3.0",
   "schema": "meta.v1",
   "summary": "Nonfarm payrolls rose by {dv_yyq6cr6uzdblv43a} from {pd_2026_09} and by {dv_hzhp6st6d7rlartc} over the year to {pd_2026_10}, the Bureau of Labor Statistics reported.",
   "tags": [

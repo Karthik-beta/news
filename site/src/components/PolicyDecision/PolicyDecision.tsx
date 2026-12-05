@@ -39,12 +39,23 @@ export interface PolicyDecisionProps {
 
 type OkValue = Extract<ResolvedValue, { ok: true }>;
 
-/** "Unchanged", "Cut by 0.25 points", "Raised by 50 basis points": the decision's change, in its own unit. */
-export function decisionWords(v: OkValue): string {
+/** The change split into its words and its size ("Raised by ", "0.25 points"); "Unchanged" has no size. */
+export interface DecisionChangeParts {
+  words: string;
+  size: string | null;
+}
+
+export function decisionParts(v: OkValue): DecisionChangeParts {
   const absolute = v.value.startsWith("-") ? v.value.slice(1) : v.value;
   const size = changeSize(v)(absolute);
-  if (isZeroValue(v.value) || !/[1-9]/.test(size)) return "Unchanged";
-  return `${isNegative(v.value) ? "Cut" : "Raised"} by ${size}`;
+  if (isZeroValue(v.value) || !/[1-9]/.test(size)) return { words: "Unchanged", size: null };
+  return { words: `${isNegative(v.value) ? "Cut" : "Raised"} by `, size };
+}
+
+/** "Unchanged", "Cut by 0.25 points", "Raised by 50 basis points": the decision's change, in its own unit. */
+export function decisionWords(v: OkValue): string {
+  const { words, size } = decisionParts(v);
+  return size === null ? words : `${words}${size}`;
 }
 
 /** The change in words, or null when there is none or it did not resolve. */
@@ -52,6 +63,16 @@ export function decisionChange(data: PageDataResolver, change: string | null | u
   if (!change) return null;
   const v = data.value(change);
   return v.ok ? decisionWords(v) : null;
+}
+
+/** The change's parts, or null when there is none or it did not resolve. */
+export function decisionChangeParts(
+  data: PageDataResolver,
+  change: string | null | undefined,
+): DecisionChangeParts | null {
+  if (!change) return null;
+  const v = data.value(change);
+  return v.ok ? decisionParts(v) : null;
 }
 
 /** At most three facts, in the writer's order. */
@@ -90,7 +111,7 @@ export const isStepLine = (v: unknown): v is ElementNode =>
 
 export const PolicyDecision: ComponentRenderer<PolicyDecisionProps> = ({ props, renderNode }) => {
   const data = usePageData();
-  const change = decisionChange(data, props.change);
+  const change = decisionChangeParts(data, props.change);
   const facts = decisionFacts(props);
   return (
     <div className="policy-decision">
@@ -103,7 +124,14 @@ export const PolicyDecision: ComponentRenderer<PolicyDecisionProps> = ({ props, 
         </dd>
         {change ? (
           <dd className="policy-decision__change" data-ref={props.change ?? undefined}>
-            {change}
+            {/* The size is a figure from data.json: cited without a popover, as in a headline, so it carries its
+                reference like every rendered figure (and Proof's C3 finds it on the page). */}
+            {change.words}
+            {change.size === null ? null : (
+              <span className="cited" data-ref={props.change ?? undefined}>
+                {change.size}
+              </span>
+            )}
           </dd>
         ) : null}
       </dl>

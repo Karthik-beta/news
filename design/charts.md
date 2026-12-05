@@ -208,6 +208,7 @@ Today neither the bar nor the column chart takes a comparison value, so for both
 - The highlighted row: bold text and a 3px crimson inset bar on the left (`chart.neutral-highlight` when its subject fell).
 - "As reported" tables keep the source's scale and precision.
 - Wide tables scroll sideways inside their container, with the first column fixed.
+- Figures stay on one line; column heads wrap like any text, so a table of two or three columns fits its column at every width and only a genuinely wide table scrolls.
 
 ### Sparklines
 - 120×36px. Line 2.2px in `chart.comparison`; the latest point as a 4.5px dot in `chart.highlight`. No axes, no labels; the value is written beside it.

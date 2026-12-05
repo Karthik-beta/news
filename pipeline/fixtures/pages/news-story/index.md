@@ -2,7 +2,7 @@
 title: "The Bank of Canada raised its target for the overnight rate"
 fly_title: "Canada's central bank"
 summary: "Its Governing Council said inflation was higher and more persistent than the Bank had expected in July. The announcement is quoted below."
-generator: "news-renderer 1.2.3"
+generator: "news-renderer 1.3.0"
 ---
 
 Canada's central bank

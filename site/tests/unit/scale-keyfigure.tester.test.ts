@@ -208,7 +208,8 @@ describe("KeyFigure fixtures: the signed figure in HTML, popover and Markdown", 
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// The seven fixture pages at 1.2.3: only macro-release's two key figures changed in content.
+// The seven fixture pages at 1.2.3: only macro-release's two key figures changed in content. Re-rendered since at
+// 1.3.0 (site chrome and font preloads around the article, fixture sign-off FP-11 and FP-12); the stamp follows.
 
 const PAGES_DIR = join(repoRoot, "pipeline", "fixtures", "pages");
 const PAGES = ["earnings", "explainer", "macro-release", "major-report", "news-story", "policy-decision", "science"];
@@ -249,10 +250,10 @@ describe("fixture pages at renderer 1.2.3", () => {
     }
   });
 
-  it.each(PAGES)("%s: stamped news-renderer 1.2.3 in HTML, Markdown and meta.json", (page) => {
-    expect(read(page, "index.html")).toContain('<meta name="generator" content="news-renderer 1.2.3">');
-    expect(read(page, "index.md")).toContain('generator: "news-renderer 1.2.3"');
-    expect(JSON.parse(read(page, "meta.json")).renderer_version).toBe("1.2.3");
+  it.each(PAGES)("%s: stamped news-renderer 1.3.0 in HTML, Markdown and meta.json", (page) => {
+    expect(read(page, "index.html")).toContain('<meta name="generator" content="news-renderer 1.3.0">');
+    expect(read(page, "index.md")).toContain('generator: "news-renderer 1.3.0"');
+    expect(JSON.parse(read(page, "meta.json")).renderer_version).toBe("1.3.0");
   });
 });
 

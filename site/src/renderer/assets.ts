@@ -4,9 +4,14 @@
 // in /shell/, not /_astro/, because /_astro/* is immutable for a year and a fixed name must revalidate. Old pages and
 // the current island script stay compatible because the client hydrates an island only inside an article of the same
 // RENDERER_VERSION (islands/hydrate.ts).
-export const SHELL_ASSETS: { stylesheets: string[]; script: string } = {
+//
+// The two font preloads are the ones every site page carries (layouts, views/Shell.astro): the faces the first screen
+// sets, so the swap from the fallback stack does not move the page (fixture sign-off FP-12). site/public/fonts/ keeps
+// fixed names too, so a stored page's preload never points at a file a later deploy renamed.
+export const SHELL_ASSETS: { stylesheets: string[]; script: string; preloadFonts: string[] } = {
   stylesheets: ["/shell/site.css"],
   script: "/shell/islands.js",
+  preloadFonts: ["/fonts/literata-latin-opsz-normal.woff2", "/fonts/fira-sans-latin-600-normal.woff2"],
 };
 
 /** What /shell/* is served with: five minutes at most, then revalidated (the fixed names change on every deploy). */

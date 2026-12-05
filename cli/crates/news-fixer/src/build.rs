@@ -1,8 +1,9 @@
 //! Building a brief from a story's [`Inputs`] (Bureau §3.8), with its size budget.
 //!
 //! * **Facts** are the story's data points with their published text, plus derived changes (`dv_`)
-//!   against the previous period and a year earlier, computed only where the Ledger's guards allow
-//!   (same unit, currency, scale, seasonal adjustment, comparable periods).
+//!   against the previous period (on a policy decision, the rate it replaced) and a year earlier,
+//!   computed only where the Ledger's guards allow (same unit, currency, scale, seasonal adjustment,
+//!   comparable periods).
 //! * **Series** (`sr_`) are each story series' last five years; **periods** (`pd_`) are named from
 //!   their dates; **context lines** (`cx_`) come from [`crate::context`].
 //! * **Quotes** (`q_`) are verbatim spans of text blocks; all other source text goes under
@@ -556,10 +557,15 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
                 .is_some_and(|(q, a)| (357..=373).contains(&(a - q).num_days()))
         });
         let mut n = 0;
-        for (b, cmp) in [
-            (prev, Comparison::Sequential),
-            (year_ago, Comparison::YearOnYear),
-        ] {
+        // A decision's previous point is the rate it replaced: the rate series is dated by the day each value
+        // took effect, at irregular intervals, so the Ledger's `Replaced` guard applies instead of `Sequential`.
+        // The decision block states this change in words (components.md, "Decision"; fixture sign-off FP-14).
+        let before = if policy {
+            Comparison::Replaced
+        } else {
+            Comparison::Sequential
+        };
+        for (b, cmp) in [(prev, before), (year_ago, Comparison::YearOnYear)] {
             let Some(b) = b else { continue };
             if let Some((fact, d)) = change(a, b, cmp)
                 && !derived.contains_key(&fact.reference)

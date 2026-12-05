@@ -15,9 +15,12 @@ import { createParser, type ElementNode, type Library, Renderer, useRenderNode }
 import { Fragment, type ReactNode } from "react";
 import type { AnyComponentSpec, ChartTable } from "../components/contract";
 import { Disclaimer, type DisclaimerKind } from "../components/Disclaimer/Disclaimer";
+import { Footer } from "../components/Footer/Footer";
 import { type Glossary, GlossaryProvider } from "../components/GlossaryTerm/GlossaryTerm";
 import { type NewsLibrary, newsLibrary } from "../components/library";
+import { Masthead, type NavLink, SECTIONS } from "../components/Masthead/Masthead";
 import { latestRetrieval, PageMeta, type PageMetaProps, pageMetaMarkdown } from "../components/PageMeta/PageMeta";
+import { SkipLink } from "../components/SkipLink/SkipLink";
 import { RefText } from "../components/SourceRef/RefText";
 import { actionLinks, DEFAULT_LINKS } from "../components/SourcesPanel/SourcesPanel";
 import { formatDate } from "../format";
@@ -500,6 +503,7 @@ export function renderPage(input: PageBundleInput, options: RenderOptions = {}):
     assets: options.assets,
     hasIslands,
     indexStatus: options.indexStatus ?? "noindex",
+    categories: input.categories ?? [],
   });
 
   const files: Record<string, string> = { "index.html": html, "index.md": markdown };
@@ -526,8 +530,29 @@ const escapeHtml = (s: string) =>
   s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
 
 /**
- * The complete index.html around the article. The island script is added only when the page has an island, so
- * a static page ships no JavaScript at all.
+ * The masthead's section links on a stored page: the site's top-level sections (Masthead's list, the Product
+ * Requirements Document's five categories) at their hub paths, the form the topic links and the SSR masthead use.
+ * Fixed rather than read from the live taxonomy, so a render stays a pure function of its inputs; a change to the
+ * sections is a renderer version, and stored pages pick it up when they are re-rendered (ADR 0010, "Article chrome").
+ */
+export const ARTICLE_SECTIONS: readonly NavLink[] = SECTIONS.map((s) => ({
+  label: s.label,
+  href: hubPath(`cat/${s.href.replace(/^\/|\/$/g, "")}`),
+}));
+
+/** The section a page belongs to: its primary category's top level, when that is one of the masthead's sections. */
+export function currentSection(categories: readonly string[]): string | null {
+  const top = categories[0]?.split("/")[0];
+  if (!top) return null;
+  const href = hubPath(`cat/${top}`);
+  return ARTICLE_SECTIONS.some((s) => s.href === href) ? href : null;
+}
+
+/**
+ * The complete index.html around the article: skip link, masthead, the article in main, footer (design/layout.md,
+ * "Article page"). R2 serves this file as it is and no Worker runs on an article view (ADR 0010), so the site chrome
+ * is written here, from the same components as every other page. The island script is added only when the page has
+ * an island, so a static page ships no JavaScript at all.
  */
 export function renderDocument(opts: {
   title: string;
@@ -537,8 +562,17 @@ export function renderDocument(opts: {
   assets?: RenderOptions["assets"];
   hasIslands: boolean;
   indexStatus: "index" | "noindex";
+  /** page.json's categories: the first marks the current section in the masthead. */
+  categories?: readonly string[];
 }): string {
   const assets = opts.assets ?? { stylesheets: [] };
+  const before = staticMarkup(
+    <>
+      <SkipLink target="main" />
+      <Masthead sections={ARTICLE_SECTIONS} current={currentSection(opts.categories ?? [])} searchHref="/search" />
+    </>,
+  );
+  const after = staticMarkup(<Footer />);
   return [
     "<!doctype html>",
     `<html lang="${escapeHtml(opts.lang)}">`,
@@ -550,13 +584,14 @@ export function renderDocument(opts: {
     `<meta name="generator" content="${RENDERER_NAME} ${RENDERER_VERSION}">`,
     `<title>${escapeHtml(opts.title)}</title>`,
     `<meta name="description" content="${escapeHtml(opts.description)}">`,
+    '<link rel="icon" type="image/svg+xml" href="/favicon.svg">',
     ...(assets.preloadFonts ?? []).map(
       (href) => `<link rel="preload" href="${escapeHtml(href)}" as="font" type="font/woff2" crossorigin>`,
     ),
     ...assets.stylesheets.map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`),
     opts.hasIslands && assets.script ? `<script type="module" src="${escapeHtml(assets.script)}"></script>` : "",
     "</head>",
-    `<body><main id="main" class="article-page">${opts.article}</main></body>`,
+    `<body>${before}<main id="main" class="article-page">${opts.article}</main>${after}</body>`,
     "</html>",
   ].join("");
 }
