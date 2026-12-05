@@ -28,7 +28,8 @@ jobs:
   # Which parts of the repo a PR touches; a push to main runs everything. A skipped job counts as passed for a
   # required check, so the skipped ones never block a merge. Docs are docs/ and Markdown files at the root.
   #   rust: anything but docs, workers/ and board/ (news-fixer's fixture test renders through the site, so site/ counts)
-  #   rust_native: anything but docs, site/, workers/ and board/ (Windows and PostgreSQL jobs, cargo deny)
+  #   rust_native: anything but docs, site/, workers/ and board/, or workers/api, shared or test-support (Windows and
+  #                PostgreSQL jobs, cargo deny; the PostgreSQL job runs Press against workers/api on Miniflare)
   #   web: anything but docs, cli/, board/ and contracts/hotline/ (site and Workers jobs)
   #   board: some file in board/, contracts/, cli/crates/news-hotline/, cli/crates/news-fake-bureau/, news-core's
   #          tier.rs, design/tokens/, this workflow or the board-dotnet action (the WinUI Board jobs; ADR 0019 11.1), and
@@ -69,7 +70,10 @@ jobs:
           board="$board|^cli/crates/news-service/src/trust\.rs$|^cli/crates/news-service/examples/msix_probe\.rs$|^cli/crates/news-win/src/(signing|imp|lib)\.rs$|^cli/crates/news-service/src/host\.rs$"
           {
             echo "rust=$rust"
-            echo "rust_native=$(any "$docs|^workers/|^site/|^board/")"
+            # The PostgreSQL job also runs Press against workers/api on Miniflare, so the api's code counts.
+            native=$(any "$docs|^workers/|^site/|^board/")
+            [ "$(has '^workers/(api|shared|test-support)/')" = true ] && native=true
+            echo "rust_native=$native"
             echo "web=$(any "$docs|^cli/|^board/|^contracts/hotline/")"
             echo "board=$(has "$board")"
           } | tee -a "$GITHUB_OUTPUT"
@@ -342,6 +346,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: cli
+      # Node and the workspace packages: press_miniflare.rs starts workers/api on Miniflare (Wrangler under Node).
+      - uses: ./.github/actions/setup
       # Compose mounts infra/postgres/init into the container so the extensions exist on first start. A service
       # container is created before the checkout, so apply the same SQL here (psql is on the runner image).
       - name: Create the extensions (pgvector, pg_trgm, unaccent)
