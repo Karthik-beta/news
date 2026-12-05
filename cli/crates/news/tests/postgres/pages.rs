@@ -1635,8 +1635,11 @@ async fn salvage_requeues_up_to_fifty_without_a_gate_and_more_only_after_the_req
     let run = w.start("salvage", json!({})).await;
     wait_status(&w.f, run.run_id, "succeeded").await;
     assert_eq!(
-        w.n(&format!("select count(*) from gates where run_id = '{}'", run.run_id))
-            .await,
+        w.n(&format!(
+            "select count(*) from gates where run_id = '{}'",
+            run.run_id
+        ))
+        .await,
         0,
         "{limit} jobs need no approval"
     );
@@ -1649,7 +1652,10 @@ async fn salvage_requeues_up_to_fifty_without_a_gate_and_more_only_after_the_req
         "skipped"
     );
     assert_eq!(states_of(&w, &fifty).await, "completed");
-    assert_eq!(wrap_counts(&w, run.run_id).await["retry_succeeded"], json!(50));
+    assert_eq!(
+        wrap_counts(&w, run.run_id).await["retry_succeeded"],
+        json!(50)
+    );
 
     // One over the limit: the run stops at `requeue` before touching any job.
     let more = dead_detections(&w, limit + 1).await;
@@ -1670,13 +1676,24 @@ async fn salvage_requeues_up_to_fifty_without_a_gate_and_more_only_after_the_req
         "the approval covers exactly these jobs"
     );
     assert_eq!(summary["jobs"], json!(51), "{summary}");
-    assert_eq!(states_of(&w, &more).await, "discarded", "nothing moves before the answer");
+    assert_eq!(
+        states_of(&w, &more).await,
+        "discarded",
+        "nothing moves before the answer"
+    );
     answer(&w.ch, &rejected.short_id, &g, Decision::Rejected, None).await;
     wait_status(&w.f, rejected.run_id, "succeeded").await;
-    assert_eq!(states_of(&w, &more).await, "discarded", "a rejection re-runs nothing");
     assert_eq!(
-        w.n(&format!("select count(*) from jobs where run_id = '{}'", rejected.run_id))
-            .await,
+        states_of(&w, &more).await,
+        "discarded",
+        "a rejection re-runs nothing"
+    );
+    assert_eq!(
+        w.n(&format!(
+            "select count(*) from jobs where run_id = '{}'",
+            rejected.run_id
+        ))
+        .await,
         0
     );
 
@@ -1698,7 +1715,8 @@ async fn salvage_requeues_up_to_fifty_without_a_gate_and_more_only_after_the_req
         "each job re-ran under the approving run"
     );
     assert_eq!(
-        w.n("select count(*) from jobs where kind = 'story.detect'").await,
+        w.n("select count(*) from jobs where kind = 'story.detect'")
+            .await,
         101,
         "re-run in place: no job was added"
     );

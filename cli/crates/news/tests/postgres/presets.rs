@@ -510,6 +510,245 @@ async fn frontpage_runs_end_to_end_with_a_fix_round_changes_approval_and_rejecti
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A Board client on the Hotline in front of the service's command handlers, as Board talks to
+/// Bureau: every call is one connection from a Board peer (or the peer given), checked against the
+/// command's contract.
+struct BoardClient {
+    svc: Arc<dyn news_hotline::Service>,
+    chief: Chief,
+}
+
+impl BoardClient {
+    async fn call_as(&self, peer: news_hotline::Peer, cmd: &str, args: Value) -> Value {
+        let (mut client, server) = tokio::io::duplex(1 << 20);
+        let h = tokio::spawn(news_hotline::serve_conn(server, peer, self.svc.clone()));
+        let env = news_hotline::call(&mut client, "board-t", cmd, args)
+            .await
+            .unwrap();
+        drop(client);
+        let _ = h.await;
+        if env["ok"] == true {
+            news_hotline::contracts()
+                .check_output(cmd, &env["data"])
+                .unwrap_or_else(|e| panic!("{cmd}: {e}\n{env}"));
+        }
+        // The service's driver loop, which these tests run by hand.
+        self.chief.ensure_drivers().await.unwrap();
+        env
+    }
+
+    async fn call(&self, cmd: &str, args: Value) -> Value {
+        let env = self.call_as(news_hotline::Peer::board(), cmd, args).await;
+        assert_eq!(env["ok"], true, "{cmd}: {env}");
+        env["data"].clone()
+    }
+
+    /// The run's open gate as Board reads it from `run.show`.
+    async fn open_gate(&self, short: &str) -> Value {
+        let shown = self.call("run.show", json!({"run": short})).await;
+        let open: Vec<&Value> = shown["gates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|g| g["answered_at"].is_null())
+            .collect();
+        assert_eq!(open.len(), 1, "{shown}");
+        open[0].clone()
+    }
+}
+
+fn answer_args(short: &str, g: &Value, note: Option<&str>) -> Value {
+    let mut a = json!({"run": short, "gate": g["gate"], "round": g["round"], "subject_sha": g["subject_sha"]});
+    if let Some(n) = note {
+        a["note"] = json!(n);
+    }
+    a
+}
+
+/// Frontpage from start to publish with every high-tier action sent by a Board client over the
+/// Hotline: start, Request changes with a note, Approve; then a second run rejected. The terminal's
+/// answer to the same gate is refused, and a stale hash is refused.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn frontpage_is_approved_changed_and_rejected_by_a_board_client_over_the_hotline() {
+    use news_hotline::{Bus, Peer};
+    let f = Fixture::migrated().await;
+    super::home::seed(&f).await;
+    let root = std::env::temp_dir().join(format!("news-presets-hl-{}", f.schema));
+    std::fs::create_dir_all(root.join("work/home")).unwrap();
+    *ROOT.lock().unwrap() = Some(root.clone());
+    let home = Arc::new(FakeHome {
+        api: Some(Api(Mutex::new(0))),
+        ..FakeHome::default()
+    });
+    let ctx = Ctx {
+        root: root.clone(),
+        preview_base: preview_server(),
+        home: home.clone(),
+        ..super::pages::ctx(&root, super::pages::tools(), super::pages::api())
+    };
+    let ch = chief(&f, news::steps::register(Handlers::default(), ctx));
+    let state = Arc::new(news_service::State::default());
+    state.set(news_chief::board::ServiceState::Up);
+    let bureau = Arc::new(news_service::handlers::Bureau::new(
+        state,
+        Arc::new(Bus::default()),
+        Arc::new(news_service::log::LogRing::default()),
+    ));
+    bureau.set_core(Some(Arc::new(news_service::handlers::Core {
+        db: f.pool.clone(),
+        chief: ch.clone(),
+        policy: Arc::new(news_chief::AllowAll),
+        stopper: Arc::new(news_chief::NoStopper),
+    })));
+    let board = BoardClient {
+        svc: bureau,
+        chief: ch.clone(),
+    };
+    let (stop, rx) = tokio::sync::oneshot::channel::<()>();
+    let mut opts = WorkOptions::new(vec!["ai".into()], "presets-hl-w");
+    opts.poll = Duration::from_millis(100);
+    opts.maintenance = false;
+    opts.active = ActiveJobs::default();
+    let work = tokio::spawn(worker::run(
+        f.pool.clone(),
+        opts,
+        resolve_fake_curator(),
+        async move {
+            let _ = rx.await;
+        },
+    ));
+
+    // Run 1, started from Board.
+    let started = board
+        .call("run.start", json!({"preset": "frontpage", "args": {}}))
+        .await;
+    let short = started["short_id"].as_str().unwrap().to_owned();
+    let run_id: Uuid = started["run_id"].as_str().unwrap().parse().unwrap();
+    wait_status(&f, run_id, "waiting_approval").await;
+    let g1 = board.open_gate(&short).await;
+    assert_eq!(
+        (g1["gate"].as_str(), g1["round"].as_i64()),
+        (Some("publish"), Some(1))
+    );
+    // Board shows the preview: the draft and its four views (phone and desktop, light and dark).
+    assert_eq!(
+        g1["preview"]["views"].as_array().map(Vec::len),
+        Some(4),
+        "{g1}"
+    );
+
+    // The terminal may read the gate but not answer it.
+    let terminal = Peer {
+        client: news_hotline::Client::Other(news_hotline::Refusal::NotBoard),
+        ..Peer::board()
+    };
+    let refused = board
+        .call_as(terminal, "gate.approve", answer_args(&short, &g1, None))
+        .await;
+    assert_eq!(refused["error"]["code"], "gated", "{refused}");
+
+    // Request changes with a note: a new round with a new draft and hash.
+    let note = "swap the side stories";
+    let changed = board
+        .call("gate.changes", answer_args(&short, &g1, Some(note)))
+        .await;
+    assert_eq!(changed["decision"], "changes");
+    wait_status(&f, run_id, "waiting_approval").await;
+    let g2 = board.open_gate(&short).await;
+    assert_eq!(g2["round"], 2);
+    assert_ne!(
+        g1["subject_sha"], g2["subject_sha"],
+        "a new draft is a new hash"
+    );
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select note from approvals where run_id = '{run_id}' and decision = 'changes'"
+        ))
+        .await,
+        note,
+        "Board's note is recorded with the answer"
+    );
+    let input: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select args->>'input' from jobs where run_id = '{run_id}' and unique_key like 'curator:1:%' order by job_id limit 1"
+    )))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let curator_in: Value =
+        serde_json::from_str(&std::fs::read_to_string(root.join(input)).unwrap()).unwrap();
+    assert_eq!(
+        curator_in["round"]["note"], note,
+        "the note reached the curator"
+    );
+
+    // An answer to the old round is stale and changes nothing.
+    let stale = board
+        .call_as(
+            Peer::board(),
+            "gate.approve",
+            answer_args(&short, &g1, None),
+        )
+        .await;
+    assert_eq!(stale["ok"], false, "{stale}");
+    assert!(
+        home.sent.lock().unwrap().is_empty(),
+        "nothing is sent before the approval"
+    );
+
+    let approved = board
+        .call("gate.approve", answer_args(&short, &g2, None))
+        .await;
+    assert_eq!(approved["decision"], "approved");
+    wait_status(&f, run_id, "succeeded").await;
+    assert_eq!(home.sent.lock().unwrap().len(), 1);
+    assert_eq!(
+        f.scalar_str(
+            "select status || ':' || version::text from home_curations where status = 'published'"
+        )
+        .await,
+        "published:1"
+    );
+    // Board's view of the run after the fact.
+    let shown = board.call("run.show", json!({"run": short})).await;
+    assert_eq!(shown["run"]["status"], "succeeded", "{shown}");
+
+    // Run 2, rejected from Board: nothing is sent and the live curation stays.
+    let started = board
+        .call("run.start", json!({"preset": "frontpage", "args": {}}))
+        .await;
+    let short2 = started["short_id"].as_str().unwrap().to_owned();
+    let run2: Uuid = started["run_id"].as_str().unwrap().parse().unwrap();
+    wait_status(&f, run2, "waiting_approval").await;
+    let g = board.open_gate(&short2).await;
+    let rejected = board
+        .call("gate.reject", answer_args(&short2, &g, None))
+        .await;
+    assert_eq!(rejected["decision"], "rejected");
+    wait_status(&f, run2, "succeeded").await;
+    assert_eq!(
+        home.sent.lock().unwrap().len(),
+        1,
+        "a rejected curation is never sent"
+    );
+    assert_eq!(
+        f.scalar_str(&format!(
+            "select status from run_steps where run_id = '{run2}' and step = 'publish'"
+        ))
+        .await,
+        "skipped"
+    );
+    assert_eq!(
+        f.scalar_i64("select count(*) from home_curations where status = 'published'")
+            .await,
+        1
+    );
+
+    let _ = stop.send(());
+    let _ = work.await;
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 // ---- Followup -------------------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
