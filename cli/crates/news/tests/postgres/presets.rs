@@ -731,6 +731,82 @@ impl StepHandler for BulkGate {
     }
 }
 
+/// The real `bulk_review` step at the boundary: 100 changed pages are within the limit (no gate), 101
+/// stop at `bulk` with every page listed, and the approval lets the rest of the run go on.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn followup_opens_the_bulk_gate_only_above_one_hundred_pages() {
+    use news_rewrite::plan::BULK;
+    assert_eq!(BULK, 100);
+    let f = Fixture::migrated().await;
+    // Four changed pages (a value-only change, a flip, a restatement, a chain), then value-only
+    // pages on the revised point up to the limit.
+    super::rewrite::seed(&f).await;
+    for i in 0..(BULK - 4) {
+        super::rewrite::page(&f.pool, &format!("p-bulk-{i:03}"), "published", &["dp_old"]).await;
+    }
+    let handlers = news::steps::register_unset(Handlers::default(), "no root".into())
+        .with("followup.rerender", Arc::new(Done))
+        .with("followup.update", Arc::new(Done))
+        .with("followup.publish", Arc::new(Done));
+    let ch = chief(&f, handlers);
+    let start = || async {
+        let run = ch
+            .start(StartReq::board("followup", Map::new(), IfBusy::Offer))
+            .await
+            .unwrap()
+            .run()
+            .clone();
+        ch.ensure_drivers().await.unwrap();
+        run
+    };
+    let step_status = |run: Uuid, step: &'static str| {
+        let f = &f;
+        async move {
+            f.scalar_str(&format!(
+                "select status from run_steps where run_id = '{run}' and step = '{step}'"
+            ))
+            .await
+        }
+    };
+
+    let at_limit = start().await;
+    wait_status(&f, at_limit.run_id, "succeeded").await;
+    assert_eq!(step_status(at_limit.run_id, "bulk_review").await, "skipped");
+    assert_eq!(
+        f.scalar_i64(&format!(
+            "select count(*) from gates where run_id = '{}'",
+            at_limit.run_id
+        ))
+        .await,
+        0,
+        "{BULK} pages need no approval"
+    );
+
+    // One page more: the gate opens and lists all 101.
+    super::rewrite::page(&f.pool, "p-bulk-extra", "published", &["dp_old"]).await;
+    let over = start().await;
+    wait_status(&f, over.run_id, "waiting_approval").await;
+    let g = open_gate(&f, over.run_id).await;
+    assert_eq!(g.0, "bulk");
+    let summary: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select summary from gates where run_id = '{}'",
+        over.run_id
+    )))
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    let items = summary["subject_items"].as_array().unwrap();
+    assert_eq!(items.len(), BULK + 1, "{summary}");
+    assert!(items.contains(&json!("p-bulk-extra")) && items.contains(&json!("p-flip")));
+    assert_eq!(step_status(over.run_id, "rerender").await, "pending");
+    answer(&ch, &over.short_id, &g, Decision::Approved, None).await;
+    wait_status(&f, over.run_id, "succeeded").await;
+    for step in ["rerender", "update", "publish"] {
+        assert_eq!(step_status(over.run_id, step).await, "done", "{step}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn followup_rejected_at_the_bulk_gate_queues_no_a1_update() {
