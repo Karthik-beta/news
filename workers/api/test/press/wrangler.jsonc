@@ -1,0 +1,14 @@
+// The write API as Press's cross-process tests reach it (cli/crates/news/tests/postgres/press_miniflare.rs):
+// the real handlers under workerd on Miniflare, with Miniflare's local R2. Test only; never deployed.
+{
+  "$schema": "../../../../node_modules/wrangler/config-schema.json",
+  "name": "news-api-press-test",
+  "main": "entry.ts",
+  "compatibility_date": "2026-11-01",
+  "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-press-test" }],
+  "vars": {
+    // A throwaway value: this Worker runs only on loopback inside a test.
+    "NEWS_WRITE_API_KEY": "press-miniflare-test-key-0123456789abcdef",
+    "NEWS_SITE_ORIGIN": "https://news.test"
+  }
+}
