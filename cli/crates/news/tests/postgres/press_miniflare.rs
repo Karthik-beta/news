@@ -76,6 +76,10 @@ impl MiniflareApi {
     async fn state(&self) -> Value {
         use std::io::{Read, Write};
         let host = self.origin.trim_start_matches("http://").to_owned();
+        assert!(
+            host.starts_with("127.0.0.1:") || host.starts_with("localhost:"),
+            "the Miniflare api must be on loopback, got {host}"
+        );
         tokio::task::spawn_blocking(move || {
             let mut s = std::net::TcpStream::connect(&host).unwrap();
             s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
