@@ -33,14 +33,6 @@
       "value": "2.65"
     },
     {
-      "derived": "pp_change",
-      "label": "Financial market data, change from 17 June 2026",
-      "period": "16 September 2026",
-      "ref": "dv_kluvydkracnigwrk",
-      "unit": "Percentage points",
-      "value": "0.25"
-    },
-    {
       "label": "Financial market data",
       "period": "17 June 2026",
       "ref": "dp_zqmtgkcrnjro6jq4",

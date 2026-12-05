@@ -623,15 +623,11 @@ for (const name of Object.keys(PAGES)) {
     test("FP-12 shifts less than 0.1 while its fonts load, at this screen size (Chromium)", async ({
       page,
       browserName,
-    }, info) => {
+    }) => {
       test.skip(browserName !== "chromium", "the layout-shift API is Chromium's");
-      // FP-17: at 600 the masthead's links are set in a fallback face while the preloaded Literata wordmark is already
-      // in; the row is too wide, the links wrap to a second row, and the whole page moves up 27px when Fira Sans 500
-      // arrives (0.297 to 0.304 on all seven). Preloading Fira Sans 500 as well measures 0.001.
-      test.fail(
-        info.project.use.viewport?.width === 600,
-        "FP-17: the masthead re-wraps at 600 when Fira Sans 500 arrives (open)",
-      );
+      // FP-17 (closed): at 600 the masthead's links were set in a fallback face while the preloaded Literata wordmark
+      // was already in; the row was too wide, the links wrapped to a second row, and the page moved up 27px when Fira
+      // Sans 500 arrived. The stored head now preloads Fira Sans 500 too.
       await gotoPage(page, articlePath(name));
       await hydrateAll(page);
       await page.waitForTimeout(300);
@@ -709,12 +705,11 @@ for (const name of Object.keys(PAGES)) {
     });
 
     // components.md "Masthead": the current section is the one with the underline. Masthead.css maps the current
-    // underline to LinkText under forced colours, but the others' transparent underline is forced to LinkText too, so
-    // all five links are underlined alike and the current section no longer shows (also on the SSR shell's pages).
+    // underline to LinkText under forced colours and the others' to Canvas, which forced colours would otherwise
+    // turn into LinkText too (FP-16, closed).
     test("FP-16 forced colours: only the current section is underlined", { tag: "@forced-colors" }, async ({
       page,
     }) => {
-      test.fail(true, "FP-16: every section link is underlined in LinkText under forced colours (open)");
       await gotoPage(page, articlePath(name));
       const borders = await page
         .locator(".masthead__link")

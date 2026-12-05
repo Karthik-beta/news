@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { repoRoot } from "../../tests/support/tokens";
 import { MINUS } from "../format";
 import { SHELL_ASSETS } from "./assets";
 import { fixtureBundles } from "./fixtures/bundles/vite";
@@ -201,7 +204,19 @@ describe("renderer: the site chrome around the article", () => {
     expect(currentSection([])).toBeNull();
   });
 
-  it("preloads the two web fonts and links the favicon, before the stylesheet", () => {
+  it("lists the taxonomy seed's top-level nodes, in its order, so the SSR masthead matches (FP-15)", () => {
+    // The Clerk seed (cli/crates/news-clerk/src/rules.rs) is what production's category hubs and SSR masthead read.
+    const src = readFileSync(join(repoRoot, "cli/crates/news-clerk/src/rules.rs"), "utf8");
+    const start = src.indexOf("pub const TAXONOMY");
+    const block = src.slice(start, src.indexOf("];", start));
+    const seeded = [...block.matchAll(/\(None,\s*"([^"]+)",\s*"([^"]+)"\)/g)].map((m) => ({
+      href: `/${m[1]}`,
+      label: m[2],
+    }));
+    expect(ARTICLE_SECTIONS.map(({ href, label }) => ({ href, label }))).toEqual(seeded);
+  });
+
+  it("preloads the web fonts and links the favicon, before the stylesheet", () => {
     const preloads = [...doc.querySelectorAll('link[rel="preload"][as="font"]')];
     expect(preloads.map((l) => l.getAttribute("href"))).toEqual(SHELL_ASSETS.preloadFonts);
     for (const l of preloads) expect(l.hasAttribute("crossorigin")).toBe(true);

@@ -2,7 +2,7 @@
 title: "Page: page"
 fly_title: "Component fixture"
 summary: "The Page component's \"page\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.0"
+generator: "news-renderer 1.3.1"
 ---
 
 Component fixture

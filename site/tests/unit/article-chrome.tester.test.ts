@@ -21,11 +21,9 @@ describe("stored masthead against the production taxonomy", () => {
     expect(seedTopLevel()).toEqual(expect.arrayContaining(["economy", "finance", "science"]));
   });
 
-  // FP-15 (minor, open): the seed holds economy, finance and science only, so on the live site /tech and /business
-  // answer 404 from every stored article's masthead, and the stored masthead (five sections) differs from the SSR
-  // pages' (three). Fix: seed the PRD's five launch categories (tech, business), or build the sections from the same
-  // list the seed uses; then this becomes a plain `it`.
-  it.fails("FP-15 every section the stored masthead links is a top-level node of the taxonomy seed", () => {
+  // FP-15 (closed): the seed held economy, finance and science only, so on the live site /tech and /business would
+  // have answered 404 from every stored article's masthead. The seed now holds the PRD's five launch sections.
+  it("FP-15 every section the stored masthead links is a top-level node of the taxonomy seed", () => {
     const seeded = new Set(seedTopLevel());
     const missing = ARTICLE_SECTIONS.map((s) => s.href.replace(/^\//, "")).filter((slug) => !seeded.has(slug));
     expect(missing).toEqual([]);

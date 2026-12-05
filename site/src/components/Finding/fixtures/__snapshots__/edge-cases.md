@@ -2,7 +2,7 @@
 title: "Finding: edge-cases"
 fly_title: "Component fixture"
 summary: "The Finding component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.0"
+generator: "news-renderer 1.3.1"
 ---
 
 Component fixture

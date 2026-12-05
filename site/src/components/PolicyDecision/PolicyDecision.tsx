@@ -123,9 +123,13 @@ export const PolicyDecision: ComponentRenderer<PolicyDecisionProps> = ({ props, 
           <SourceRef dataRef={props.rate} />
         </dd>
         {change ? (
-          <dd className="policy-decision__change" data-ref={props.change ?? undefined}>
+          <dd
+            className="policy-decision__change"
+            data-ref={change.size === null ? (props.change ?? undefined) : undefined}
+          >
             {/* The size is a figure from data.json: cited without a popover, as in a headline, so it carries its
-                reference like every rendered figure (and Proof's C3 finds it on the page). */}
+                reference like every rendered figure (and Proof's C3 finds it on the page). The reference sits once:
+                on the size when there is one, else on "Unchanged". */}
             {change.words}
             {change.size === null ? null : (
               <span className="cited" data-ref={props.change ?? undefined}>

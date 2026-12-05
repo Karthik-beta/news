@@ -2,6 +2,7 @@
 // The frame of every reader-facing static page (design/layout.md, "Static pages"): skip link, masthead, one
 // reading column (720px, prose at 66ch, no rail), footer. The page's own words come in through the slot. Print CSS
 // is the shell's (styles/base.css): navigation is hidden, the wordmark, head and text print.
+import { SHELL_ASSETS } from "../renderer/assets";
 import "../styles/site.css";
 import "./StaticPage.css";
 import { Footer } from "../components/Footer/Footer";
@@ -32,8 +33,7 @@ const { title, description, updated, path } = Astro.props;
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href={`${siteConfig.site.origin}${path}`} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" href="/fonts/literata-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/fira-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    {SHELL_ASSETS.preloadFonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
   </head>
   <body>
     <SkipLink />

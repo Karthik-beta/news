@@ -81,7 +81,13 @@
   }
 }
 
+/* Forced colours replace the transparent underline with the link colour, so every link would look current: the
+   others draw theirs in Canvas (no underline), and only the current section keeps LinkText (fixture sign-off FP-16). */
 @media (forced-colors: active) {
+  .masthead__link,
+  .masthead__search {
+    border-bottom-color: Canvas;
+  }
   .masthead__link[aria-current="page"] {
     border-bottom-color: LinkText;
   }
