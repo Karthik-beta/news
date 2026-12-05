@@ -230,8 +230,22 @@ static ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
 /// no errors in the input it answers a draft with a page that does not exist; with errors, the good
 /// draft; and with a note from Karthik, the good draft with the side stories swapped.
 fn fake_curator(input: JobInput) -> JobFuture {
+    curate(ROOT.lock().unwrap().clone().unwrap(), input)
+}
+
+/// The Hotline Frontpage test's own root: tests run in parallel, so it must not share `ROOT`.
+static HOTLINE_ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+fn fake_curator_hotline(input: JobInput) -> JobFuture {
+    curate(HOTLINE_ROOT.lock().unwrap().clone().unwrap(), input)
+}
+
+fn resolve_fake_curator_hotline() -> Resolver {
+    |kind| (kind == "ai.write").then_some(fake_curator_hotline as Handler)
+}
+
+fn curate(root: PathBuf, input: JobInput) -> JobFuture {
     Box::pin(async move {
-        let root = ROOT.lock().unwrap().clone().unwrap();
         let rel = input.args["input"].as_str().unwrap().to_owned();
         let from: Value =
             serde_json::from_str(&std::fs::read_to_string(root.join(&rel)).unwrap()).unwrap();
@@ -576,7 +590,7 @@ async fn frontpage_is_approved_changed_and_rejected_by_a_board_client_over_the_h
     super::home::seed(&f).await;
     let root = std::env::temp_dir().join(format!("news-presets-hl-{}", f.schema));
     std::fs::create_dir_all(root.join("work/home")).unwrap();
-    *ROOT.lock().unwrap() = Some(root.clone());
+    *HOTLINE_ROOT.lock().unwrap() = Some(root.clone());
     let home = Arc::new(FakeHome {
         api: Some(Api(Mutex::new(0))),
         ..FakeHome::default()
@@ -613,7 +627,7 @@ async fn frontpage_is_approved_changed_and_rejected_by_a_board_client_over_the_h
     let work = tokio::spawn(worker::run(
         f.pool.clone(),
         opts,
-        resolve_fake_curator(),
+        resolve_fake_curator_hotline(),
         async move {
             let _ = rx.await;
         },
