@@ -1,6 +1,12 @@
 # Fixture pages — test sign-off
 
-Status after the fourth round (5 December 2026): **not signed.** The fixture route still passes everything the
+Status after the fifth round (5 December 2026, commit `0c45375`): **not signed.** FP-11, FP-13 and FP-14 are closed;
+FP-12 is closed except at 600, where the new masthead brings back a 0.30 font-swap shift on all seven pages (FP-17,
+major). Two new minors: FP-15 (`/tech` and `/business` answer 404 on the production taxonomy; must close before the
+first publish) and FP-16 (under forced colours the current section no longer shows). No regression in the SSR shell.
+Firefox and WebKit could not run. See "Fifth round" below; the fourth round's record follows it unchanged.
+
+Earlier status (fourth round, 5 December 2026): **not signed.** The fixture route still passes everything the
 earlier rounds checked, on every Chromium screen. Three new majors and one minor are open: FP-11 (the stored article
 page has no skip link, masthead or footer), FP-12 (the stored head preloads no font, so the page moves by up to 0.596
 while its fonts load), FP-13 (the explainer's and macro-release's data tables push their figures out of view) and FP-14
@@ -26,6 +32,165 @@ Tester: Opus 5.5 component tester (did not build the pages, the renderer or the 
 builder and component builder (#17) · Date: 29 November 2026
 Branch / commit: `phase-4/site/fixture-signoff` from `main` at 5170161 (after #107 merged); tests and this sign-off in
 the commits after it.
+
+## Fifth round (re-test after the fix commit 0c45375)
+
+Tester: an Opus 5.5 component tester that built none of the pages, the renderer, the components or the fixes, and
+wrote none of the earlier rounds' tests · Date: 5 December 2026 · Commit tested: `0c45375` on `work/issue-17`
+(renderer 1.3.0, the seven bundles re-rendered).
+
+Scope: FP-11 to FP-14 as fixed; the new site chrome in the stored page (skip link, masthead, footer, favicon, font
+preloads) against design/components.md ("Masthead", "Skip link", "Footer"), layout.md ("Article page", "Print") and
+accessibility.md, on every screen, light and dark, print, forced colours and motion; the stored chrome against the SSR
+shell's (views/Shell.astro); no regression in the SSR shell or in DataTable after its CSS change.
+
+### Verdict
+
+**Not signed.** FP-11, FP-13 and FP-14 are closed. FP-12 is closed at nine of the ten widths and at landscape, but the
+new chrome brings back a font-swap shift of 0.297 to 0.304 at 600 on all seven pages (**FP-17, major**). Two new minors:
+FP-15 (two masthead sections answer 404 on the production taxonomy) and FP-16 (under forced colours every section link
+is underlined, so the current one no longer shows). Firefox and WebKit still have not run.
+
+### Per page
+
+| Page | Verdict | Open findings |
+|---|---|---|
+| earnings | **FAIL** | FP-17; FP-15, FP-16 (minor); O-6 |
+| explainer | **FAIL** | FP-17; FP-15, FP-16; O-2, O-5 |
+| macro-release | **FAIL** | FP-17; FP-15, FP-16 |
+| major-report | **FAIL** | FP-17; FP-15, FP-16; O-5 |
+| news-story | **FAIL** | FP-17; FP-15, FP-16 |
+| policy-decision | **FAIL** | FP-17; FP-15, FP-16 |
+| science | **FAIL** | FP-17; FP-15, FP-16 |
+
+All three new findings are shared by all seven pages (renderer head and Masthead), so one fix each clears every page.
+
+### Earlier findings re-tested
+
+| # | Result | Evidence |
+|---|---|---|
+| FP-11 | **Closed** | The stored page now reads: skip link, `header.masthead` with the "Sections" nav, `main#main`, `footer.site-footer`, favicon. New tests on every screen and both themes: one banner, main and contentinfo landmark, both navs named, one `h1`; the skip link is off screen until focused, first in tab order, top left in paper on ink with the focus ring, and following it moves the next Tab into the article; the five sections, the page's own one marked `aria-current` with the 2px crimson underline (Finance for earnings, Economy for five pages, Science for science) and the others without; wordmark crimson, Search secondary ink, hairline under the masthead, 16/14px padding; one row from 600, links on their own row under the wordmark below 600, no link overlapping another; footer on wash with a hairline, six links, three notes; 72px before the footer; masthead and footer inside the viewport, unclipped, no text under 12px, design fonts, 24px targets. Focus order (skip link, News, five sections, Search; footer links last) with a 2px focus ring in `color.focus`. Print keeps the wordmark and drops navigation, search, skip link and footer links (layout.md "Print"). Nothing animates on load; transitions ≤ 200 ms, none under reduced motion. 200% text and 200% zoom keep the chrome's words with no sideways scroll. Every chrome link answers 200 on the local site. The stored chrome sits exactly where the SSR shell's does (each box to half a pixel) on all 22 screens. |
+| FP-12 | **Closed except 600** | The head carries the two preloads (`/fonts/literata-latin-opsz-normal.woff2`, `/fonts/fira-sans-latin-600-normal.woff2`, `crossorigin`) before the stylesheet; the explainer at 768 measures 0.001 (was 0.596). CLS since navigation, as stored, now asserted on every screen: at most 0.0115 (macro-release, 768) away from 600. At 600 see FP-17. |
+| FP-13 | **Closed** | Only figure cells stay on one line. Every figure of the tables of up to three columns is in view with nothing to scroll on all 22 screens (was 44 failing); new test: every column head shows in full, as stored, on every screen. Looked at by eye at 320, 390 and 1440: heads wrap, figures whole ("337.511"). |
+| FP-14 | **Closed** | The decision reads "Raised by 0.25 points". New test on the stored page: exact words; the size cites `dv_qldflzkozmyxpnfv`, a derived point with formula `pp_change`, unit "Percentage points", value 0.25 = 2.50 − 2.25, both inputs from the same Valet series and both shown in the block (the decided rate and "Previous rate"). Rust: the Ledger's `replaced_compares_a_decision_with_the_rate_before_it` and the Fixer's re-render tests pass (out-of-order dates, a month-long period and another series are refused). The unit follows components.md ("in the unit the data states it in", never converted) and content-style.md ("points"). |
+
+### New findings
+
+| # | Area / screen | Problem | Expected (spec) · where · failing test |
+|---|---|---|---|
+| FP-17 | Performance / all seven, 600 wide, light and dark (Chromium) | **Major.** CLS since navigation 0.297 to 0.304 as stored. The masthead's links are Fira Sans 500, which nothing preloads; the wordmark's Literata is preloaded and arrives first, so for a moment the wordmark is in its web font and the links in the fallback, the row is too wide at 600, the links wrap to a second row (masthead 95px), and when Fira Sans 500 arrives the row closes up (68px) and the whole article moves up 27px. 620 and wider: 0.001. The SSR shell's pages measure 0 here | Skill and site/TESTING.md: CLS 0 (FP-12's contract, now asserted on every screen). Measured: adding a third preload, `/fonts/fira-sans-latin-500-normal.woff2`, brings 600 to 0.001 (three runs). Fix in `SHELL_ASSETS.preloadFonts` (and the shell's head, for parity) or give the masthead's one-row layout room at 600; then re-render (renderer version). Test: `fixture-pages.reader.tester.spec.ts` "FP-12 shifts less than 0.1 while its fonts load, at this screen size" (`test.fail` at 600, 14) |
+| FP-15 | Content, navigation / every stored page, every screen; production only | **Minor; must close before the first page is published.** The renderer fixes the masthead to the five PRD sections (ADR 0010, "Article chrome"), but production's taxonomy is the Clerk seed (`cli/crates/news-clerk/src/rules.rs`, `TAXONOMY`, synced by Press), whose top level is economy, finance and science only. On the live site `/tech` and `/business` answer 404 from every stored article, and the stored masthead (five sections) differs from every SSR page's (three, read from the taxonomy). Locally the fixture taxonomy has all five, so nothing fails in the browser | PRD: "Tech, Business, Finance, Economy and Science at launch"; layout.md draws the five. Severity: no page is published yet, the five are the agreed launch set and the fix is data (seed `tech` and `business`) or a shared list; it does not affect what the seven pages show, so it does not block this sign-off, but a published article with two dead primary links would. Test: `site/tests/unit/article-chrome.tester.test.ts` "FP-15 every section the stored masthead links is a top-level node of the taxonomy seed" (`it.fails`) |
+| FP-16 | Accessibility, themes / all seven and the SSR shell, forced colours (light and dark) | **Minor.** Under forced colours every section link and Search carries the same 2px LinkText underline: the others' transparent underline is forced too, so the current section no longer shows (`aria-current` is still announced). Seen by eye in both forced-colour screenshots | components.md "Masthead": the current section is the underlined one; Masthead.css already maps the current underline to LinkText under forced colours, so the intent is clear. Fix in `Masthead.css` (for example `border-bottom-color: Canvas` on the other links under `forced-colors: active`). Present on the SSR pages before this commit; this commit puts it on every stored article. Test: "FP-16 forced colours: only the current section is underlined" (`test.fail`, 14) |
+
+### Observations (not blocking)
+
+- **O-9, font swap on slow networks.** With the network throttled (150 ms latency, 1.6 Mbit/s) the stored pages
+  shift 0.27 to 0.63 when the web fonts swap in, at every width, and a third preload does not help; the fixture route
+  shifts too (0.28 at 600, 0.15 at 768). Preloads only help when the fonts arrive before first paint; this is the open
+  font-metrics decision (size-adjusted fallback faces) the fourth round recorded, now with numbers.
+- **O-10, a test that never scrolls.** `ssr-rest.spec.ts` "report an error" (two tests) times out on
+  `chromium-*-landscape`: the form sits 620px down a 390px-tall screen and islands hydrate within 200px of the
+  viewport, so the test waits for a hydration that needs a scroll. Scrolled into view, the form hydrates (checked).
+  The page, the island and the spec are untouched by 0c45375; a test fix for the SSR owner, not a product defect.
+- **O-11.** On phones, month labels in the first column of the explainer's and macro-release's tables break across two
+  lines ("August / 2024") now that the figures fit beside them. Reads fine; keeping a label on one line would be tidier.
+- **O-12.** The masthead's section links are 24px tall on phones: the WCAG minimum, below accessibility.md's 44px aim
+  for navigation on phone. The SSR shell is the same.
+- axe-core reports a 1.1:1 contrast on the focused skip link under emulated forced colours. It reads the authored
+  paper-on-ink pair; the browser paints LinkText on Canvas with a CanvasText border (computed and seen). The test checks
+  the painted colours instead (≥ 4.5:1, passes) and runs axe before the focus, as the other forced-colour tests do.
+- Earlier: the policy-decision "Context" fact still sets a 12-word sentence in the figure style (fourth round). O-2, O-5
+  and O-6 stand as accepted.
+
+### All areas
+
+| Area | Result | Tests | Notes |
+|---|---|---|---|
+| Rendering | ☑ pass | reader spec: head, chrome structure and order, current section per page; renderer unit tests (chrome order, sections, preloads, favicon, chrome kept out of the article and Markdown) | FP-11, FP-14 closed |
+| Data | ☑ pass | FP-14 stored-page test (derived point from the two shown rates); unit 2,653; Rust Ledger and Fixer tests | Every number still traces to data.json |
+| Content edge cases | ☑ pass | FP-13 figures-in-view and heads-in-full on every screen | O-11 |
+| Formatting | ☑ pass | unit (re-run) | "0.25 points" as content-style.md has it |
+| Server rendering | ☑ pass | islands hydrate through `/shell/islands.js` on every screen with no console error; news-story and science load no script; SSR in Bun 187 passed | |
+| Design-system compliance | ☑ pass | chrome colours from tokens in both themes (wordmark and current underline crimson, links ink, Search ink-2, hairlines rule, footer wash); two typefaces; 12px floor; 24px targets; screenshots | Crimson only on the wordmark, fly titles, chart rule and current section |
+| Accessibility | ☐ pass ☑ fail | axe (WCAG 2.2 AA, both themes) on the stored page on every screen; landmarks; skip link; focus order and ring; forced-colour axe | FP-16 (minor). Screen readers: none by hand (none here) |
+| Interaction | ☑ pass | tooltips by hover and tap, data-table toggle by pointer (re-run); skip link by keyboard | |
+| Themes (light, dark ×2, forced colours, print) | ☐ pass ☑ fail | system theme and `data-theme`; `chromium-forced-colors-*`; print | FP-16 |
+| Motion | ☑ pass | stored page under reduced motion and `chromium-motion` | |
+| Zoom (200% zoom, 200% text) | ☑ pass | stored page with its chrome at 200% text and 200% zoom, every screen | |
+| Failures (images, video, data) | ☑ pass | earlier spec re-run (photograph blocked, fonts blocked) | |
+| Performance (JS budget, CLS, render time) | ☐ pass ☑ fail | JS gzip per page; CLS asserted on every screen | JS at most 72.6 KB gzip (budget 80), none on news-story and science. FP-17 at 600; O-9 |
+| Cross-browser (Chromium, Firefox, WebKit) | ☐ pass ☐ fail ☑ not run | Chromium full matrix only | Firefox and WebKit are not installed here and the brief forbade installing them. Open: the full `firefox-*` and `webkit-*` matrix of both specs, on the laptop |
+
+### Different screens
+
+Both specs, Chromium, every project: 20 width projects, 2 landscape, print, motion, 2 forced colours.
+
+| Width | Light | Dark | Notes |
+|---|---|---|---|
+| 320 | ☑ | ☑ | Links on a row under the wordmark, wrapping to two lines |
+| 360 | ☑ | ☑ | |
+| 390 | ☑ | ☑ | |
+| 430 | ☑ | ☑ | |
+| 600 | ☐ | ☐ | FP-17: CLS 0.30 as the fonts arrive; at rest the masthead is one row and correct |
+| 768 | ☑ | ☑ | |
+| 980 | ☑ | ☑ | |
+| 1120 | ☑ | ☑ | |
+| 1440 | ☑ | ☑ | |
+| 1920 | ☑ | ☑ | |
+| Landscape phone 844×390 | ☑ | ☑ | |
+| Touch (phone, tablet) | ☑ | ☑ | |
+| Scale factors 1× / 2× / 3× | ☑ | ☑ | Project matrix |
+| In context (article, home fixtures) | ☑ | ☑ | Article: the stored page with its chrome, and against the SSR shell. Home: the fixture data set still holds none of the seven pages, so their home cards are not tested |
+
+Screenshots: 154 review screenshots of the stored pages (seven pages, ten widths and landscape, light and dark,
+Chromium, full page) plus print and forced colours, looked at by eye as contact sheets of the masthead and footer at
+every width and crops of the tables and the decision block; they confirmed FP-13 and FP-14 fixed and found FP-16 and
+O-11. (Full-page screenshots drop Chromium's forced-colour painting, so the forced-colour ones were retaken one screen
+at a time.) No baselines written: they are made only in the Playwright Linux image, the Docker daemon is not reachable
+here, and this machine's Chromium (build 1243) is not the lockfile's (1255).
+
+### Fifth round runs
+
+Built once with `CLOUDFLARE_ENV=local NEWS_FIXTURES=1 NEWS_PREVIEW=1`, served by `wrangler dev` on 4591 (the three
+fixture-set servers on 4592 to 4594), Playwright 1.65.1, three workers, the pre-installed Chromium (build 1243 via
+`launchOptions.executablePath`, a local config not committed), one heavy run at a time.
+
+- **Chromium full matrix**, `fixture-pages.reader.tester.spec.ts` + `fixture-pages.tester.spec.ts`: 5,203 runs, 4,426
+  as expected (28 of them the known-defect tests failing as written: FP-16 14, FP-17 14), 776 skipped (once-only,
+  project-specific, 200% zoom below 640px), 1 unexpected, 26.6 min. The one was the new SSR comparison test leaving the
+  stored page before its favicon request finished; it now reads the SSR page in a second tab, and its 154 runs pass.
+- **SSR shell, no regression**: `shell.spec.ts`, `ssr-templates.tester.spec.ts`, `ssr-rest.spec.ts`,
+  `static-pages.spec.ts` on `chromium-*`: 2,062 runs, 1,738 passed, 320 skipped, 4 failed (O-10, landscape only,
+  untouched by 0c45375).
+- **DataTable and chrome components**: the table tests of `data-charts*.spec.ts` (610: 570 passed, 40 skipped) and the
+  Masthead, Footer and SkipLink tests of `chrome-text-media*.spec.ts` (625: 509 passed, 116 skipped), `chromium-*`.
+- **Vitest** `bun run test`: site 65 files, 2,653 passed and 1 expected fail (FP-15); workers 667 passed; SSR in Bun
+  187 passed. `vitest --project integration`: 684 passed. `bun run typecheck`: 0 errors.
+- **Rust** `cargo test -p news-ledger -p news-fixer`: all passed, including the `replaced` guard and the fixture
+  re-render tests.
+- **Firefox, WebKit**: not run (not installed here). **Screen readers**: none.
+
+### Tests added in this round
+
+- `site/tests/e2e/fixture-pages.reader.tester.spec.ts`, "fifth round": per page on every screen, the chrome as the
+  spec draws it; focus order and ring; the stored chrome against the SSR shell; reflow at 200% text and zoom; CLS
+  under 0.1 (FP-12/FP-17); column heads in full (FP-13); motion under reduced motion and `@motion`; forced colours
+  (chrome visible, painted skip-link contrast, axe) and FP-16; print. Once: every chrome link answers on the site;
+  FP-14 on the stored page down to the derived point.
+- `site/tests/unit/article-chrome.tester.test.ts`: the stored masthead's sections against the Clerk taxonomy seed
+  (FP-15, `it.fails`).
+
+Known defects are `test.fail` / `it.fails` with the finding id in the name; fixing one turns its test red, and the fixer
+makes it a plain test.
+
+### Fifth-round sign-off
+
+☐ Not signed. FP-17 (major) is open, with FP-15 and FP-16 (minor), and Firefox and WebKit have not run. To finish:
+preload Fira Sans 500 (or give the masthead room at 600) and re-render (FP-17); fix the forced-colour underline in
+Masthead.css (FP-16); seed `tech` and `business` or share one section list before the first publish (FP-15). Then
+re-run `fixture-pages.reader.tester.spec.ts` on `chromium-*`, both specs on `firefox-*` and `webkit-*`, and
+`bun run test:visual` for the baselines.
+Opus 5.5 component tester (fifth round), 5 December 2026
 
 ## Fourth round (all areas, every screen, the page as readers get it)
 
