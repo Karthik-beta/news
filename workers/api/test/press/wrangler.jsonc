@@ -8,7 +8,7 @@
   "r2_buckets": [{ "binding": "PAGES", "bucket_name": "news-pages-press-test" }],
   "vars": {
     // A throwaway value: this Worker runs only on loopback inside a test.
-    "NEWS_WRITE_API_KEY": "press-miniflare-test-key-0123456789abcdef",
+    "NEWS_WRITE_API_KEY": "testkeytestkeytestkeytestkeytestkeytestk",
     "NEWS_SITE_ORIGIN": "https://news.test"
   }
 }

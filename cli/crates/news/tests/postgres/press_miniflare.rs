@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// The key in `workers/api/test/press/wrangler.jsonc`: a throwaway value for a loopback-only Worker.
-const KEY: &str = "press-miniflare-test-key-0123456789abcdef";
+const KEY: &str = "testkeytestkeytestkeytestkeytestkeytestk";
 const CHILD_SCHEMA: &str = "NEWS_PRESS_MINIFLARE_CHILD_SCHEMA";
 const CHILD_WORK: &str = "NEWS_PRESS_MINIFLARE_CHILD_WORK";
 const TEST: &str =
