@@ -381,22 +381,20 @@ test.describe("ImageFigure failure in every engine", () => {
     const shot = await frame.screenshot({ path: info.outputPath(`blocked-image-${browserName}.png`) });
     await info.attach(`blocked-image-${browserName}`, { body: shot, contentType: "image/png" });
     // Chromium and Firefox draw the ::after fallback over the broken image. WebKit computes ::after but does not
-    // draw it on a broken image; there the frame's ::before layer behind the image shows through (IMG-1). The
-    // attached screenshot is the evidence that it is drawn.
-    const after = await page
-      .locator(".image-frame__img")
-      .first()
-      .evaluate((el) => getComputedStyle(el, "::after").content);
+    // draw it on a broken image; there the image's own alt text shows, in ink-2 (IMG-1b decision, components.md).
+    // The attached screenshot is the evidence that it is drawn.
+    const img = page.locator(".image-frame__img").first();
+    const after = await img.evaluate((el) => getComputedStyle(el, "::after").content);
     expect(after).toContain("elliptical orbit");
     expect(after).toContain("NASA/JPL-Caltech. Public domain.");
-    const behind = await frame.evaluate((el) => {
-      const s = getComputedStyle(el, "::before");
-      return { content: s.content, position: s.position, color: s.color, background: s.backgroundColor };
+    // Nothing sits behind the image, where it would show through a loaded transparent image (IMG-1b).
+    expect(await frame.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(/^(none|normal)$/);
+    const own = await img.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { color: s.color, wash: getComputedStyle(el.parentElement as Element).backgroundColor };
     });
-    expect(behind.content).toContain("elliptical orbit");
-    expect(behind.content).toContain("NASA/JPL-Caltech. Public domain.");
-    expect(behind.position).toBe("absolute");
-    expect(behind.color).not.toBe(behind.background);
+    expect(own.color).not.toBe("rgba(0, 0, 0, 0)");
+    expect(own.color).not.toBe(own.wash);
   });
 });
 
@@ -613,12 +611,16 @@ test.describe("Fix round VID-1: the video's text is a caption under the box", ()
   });
 });
 
-/** True when the frame's fallback text is visible: the frame looks different with both fallback layers removed. */
+/**
+ * True when the frame's fallback text is visible: the frame looks different with every fallback removed (the broken
+ * image's ::after and its own alt text, which WebKit shows instead; the ::before rule is kept as a guard).
+ */
 async function fallbackVisible(page: Page, frame: Locator): Promise<boolean> {
   await frame.scrollIntoViewIfNeeded();
   const withLayer = await frame.screenshot({ animations: "disabled" });
   const style = await page.addStyleTag({
-    content: ".image-frame::before, .image-frame__img::after { content: none !important; }",
+    content:
+      ".image-frame::before, .image-frame__img::after { content: none !important; } .image-frame__img { color: transparent !important; }",
   });
   const without = await frame.screenshot({ animations: "disabled" });
   await style.evaluate((el) => el.parentNode?.removeChild(el));
@@ -712,7 +714,7 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
     expect(await fallbackVisible(page, link.locator(".image-frame"))).toBe(false);
   });
 
-  test("IMG-1: while an image is still loading its frame shows the alt text (documented), then the image", async ({
+  test("IMG-1: while an image is still loading its frame shows the plain wash (IMG-1b decision), then the image", async ({
     page,
   }) => {
     let release: () => void = () => {};
@@ -727,9 +729,10 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
     const frame = page.locator(".image-frame").first();
     const before = await frame.boundingBox();
     expect(await frame.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
-    // Fonts may wait for the page's load event, which the held image delays: compare by computed layer instead.
+    // Fonts may wait for the page's load event, which the held image delays: check by computed layer instead.
+    // The fallback is for a failed image only; no layer behind the image carries the alt text.
     const layer = await frame.evaluate((el) => getComputedStyle(el, "::before").content);
-    expect(layer).toContain("elliptical orbit");
+    expect(layer).toMatch(/^(none|normal)$/);
     release();
     await frame.locator("img").evaluate((img: HTMLImageElement) => img.decode());
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -745,6 +748,23 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
     const frame = page.locator(".image-frame").first();
     await frame.locator("img").evaluate((img: HTMLImageElement) => img.decode());
     expect(await fallbackVisible(page, frame)).toBe(false);
+  });
+
+  test("IMG-1 (b): loaded transparent PNGs in the gallery (natural and square crops) show no fallback text", async ({
+    page,
+  }) => {
+    await page.route(IMAGES, (route) =>
+      route.fulfill({ status: 200, contentType: "image/png", body: transparentPng() }),
+    );
+    for (const [f, sel] of [
+      ["default", ".image-gallery__grid .image-frame"],
+      ["edge-cases", ".image-gallery__grid .image-frame--square"],
+    ] as const) {
+      await gotoPage(page, fixture("ImageGallery", f));
+      const frame = page.locator(sel).first();
+      await frame.locator("img").evaluate((img: HTMLImageElement) => img.decode());
+      expect(await fallbackVisible(page, frame), `${f}: ${sel}`).toBe(false);
+    }
   });
 });
 
