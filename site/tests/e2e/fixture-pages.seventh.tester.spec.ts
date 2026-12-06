@@ -13,6 +13,7 @@
 //         the component allows (14ch): no overlap, endpoints kept.
 //   S7-5  with the web fonts blocked (the fallback face) at 320 and 600: nothing leaves the screen, no endpoint lost;
 //         overlaps in the fallback face are recorded (O-18).
+//   S7-6  no x label breaks inside a word (FP-20, open on the Heatmap galleries at phone widths and 200% text).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -342,4 +343,56 @@ test.describe("FP-19 a phone keeps the last date of a two-date step axis when bo
     expect(room, "both labels fit side by side with 3px between").toBeGreaterThan(need + 3);
     await expect(labels.last()).toBeVisible();
   });
+});
+
+/** X labels that wrap onto more lines than they have words: a word (or a year's digits) broken across lines. */
+const brokenLabels = (page: Page): Promise<string[]> =>
+  page.locator(".chart-plot__x-label").evaluateAll((list) =>
+    list
+      .filter((l) => getComputedStyle(l).display !== "none" && l.getBoundingClientRect().width > 0)
+      .map((l) => {
+        const range = document.createRange();
+        range.selectNodeContents(l);
+        const lines = new Set([...range.getClientRects()].map((c) => Math.round(c.top))).size;
+        const text = l.textContent?.trim() ?? "";
+        return { text, lines, words: text.split(/\s+/).length };
+      })
+      .filter((x) => x.lines > x.words)
+      .map((x) => `"${x.text}" on ${x.lines} lines`),
+  );
+
+test.describe("S7-6: no x label breaks inside a word or a year (the seven pages and the plan's default galleries)", () => {
+  for (const target of [
+    ...STORED.map((s) => `/fixtures/pages/${s}/`),
+    ...["ColumnChart", "LineChart", "StepLineChart", "Histogram"].map((c) => `/fixtures/components/${c}/default/`),
+  ]) {
+    test(`${target}: whole words at 100%, 150% and 200% text`, async ({ page }) => {
+      await gotoPage(page, target);
+      const broken: string[] = [];
+      for (const text of [100, 150, 200]) {
+        await setTextSize(page, text);
+        await settle(page);
+        for (const b of await brokenLabels(page)) broken.push(`${text}%: ${b}`);
+      }
+      expect(broken).toEqual([]);
+    });
+  }
+});
+
+// FP-20 (minor, open, there before 11c69f1): in a tight plot (a phone at 200% text) x labels may wrap
+// (ChartFigure.css and Heatmap.css set overflow-wrap: anywhere), and where the axis is narrow they break inside a word
+// or a year: the Heatmap galleries at 320-390px read "Ja / n / 20 / 24", "fisca / l / 2020" and "2 / 0 / 1 / 9",
+// digits stacked like vertical text. charts.md: tight labels wrap half the way to their neighbours; never rotate text.
+// Not on any of the seven pages (S7-6). Expected: wrap only between words, and thin further when a word does not fit.
+test.describe("FP-20 a tight heatmap axis breaks its x labels inside words", () => {
+  for (const p of ["Heatmap/default", "Heatmap/edge-cases"]) {
+    test(`FP-20 ${p}: x labels keep whole words at 200% text`, async ({ page }) => {
+      test.skip(![320, 360].includes(width(page)), "320 and 360, where both galleries break labels");
+      test.fail(true, "FP-20 open: labels break inside words in a tight heatmap axis");
+      await gotoPage(page, `/fixtures/components/${p}/`);
+      await setTextSize(page, 200);
+      await settle(page);
+      expect(await brokenLabels(page)).toEqual([]);
+    });
+  }
 });
