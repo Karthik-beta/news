@@ -691,6 +691,10 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
       page,
       browserName,
     }, info) => {
+      test.skip(
+        browserName === "webkit",
+        "Safari exception (IMG-1b, components.md): WebKit draws no ::after on a broken image and the alt text is transparent, so the frame stays plain with its broken-image mark; see the attached blocked-image-webkit screenshot",
+      );
       await page.route(IMAGES, (route) => route.abort());
       await gotoPage(page, fixture("ImageFigure", "default"));
       const frame = page.locator(".image-frame").first();
@@ -705,7 +709,12 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
 
     test("IMG-1: a blocked gallery image (natural and square crops) shows its fallback, in this engine", async ({
       page,
+      browserName,
     }) => {
+      test.skip(
+        browserName === "webkit",
+        "Safari exception (IMG-1b, components.md): WebKit draws no ::after on a broken image and the alt text is transparent, so the frame stays plain with its broken-image mark; see the attached blocked-image-webkit screenshot",
+      );
       await page.route(IMAGES, (route) => route.abort());
       await gotoPage(page, fixture("ImageGallery", "default"));
       expect(await fallbackVisible(page, page.locator(".image-gallery__grid .image-frame").first())).toBe(true);
