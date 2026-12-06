@@ -381,20 +381,34 @@ test.describe("ImageFigure failure in every engine", () => {
     const shot = await frame.screenshot({ path: info.outputPath(`blocked-image-${browserName}.png`) });
     await info.attach(`blocked-image-${browserName}`, { body: shot, contentType: "image/png" });
     // Chromium and Firefox draw the ::after fallback over the broken image. WebKit computes ::after but does not
-    // draw it on a broken image; there the image's own alt text shows, in ink-2 (IMG-1b decision, components.md).
-    // The attached screenshot is the evidence that it is drawn.
+    // draw it on a broken image; there the frame stays plain with the browser's broken-image mark, and the caption
+    // carries the credit (IMG-1b decision, components.md). The attached screenshot is the evidence for the engine.
     const img = page.locator(".image-frame__img").first();
     const after = await img.evaluate((el) => getComputedStyle(el, "::after").content);
     expect(after).toContain("elliptical orbit");
     expect(after).toContain("NASA/JPL-Caltech. Public domain.");
     // Nothing sits behind the image, where it would show through a loaded transparent image (IMG-1b).
     expect(await frame.evaluate((el) => getComputedStyle(el, "::before").content)).toMatch(/^(none|normal)$/);
-    const own = await img.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { color: s.color, wash: getComputedStyle(el.parentElement as Element).backgroundColor };
-    });
-    expect(own.color).not.toBe("rgba(0, 0, 0, 0)");
-    expect(own.color).not.toBe(own.wash);
+    // The image's own alt text stays transparent: drawn, it could show while the image loads (IMG-1b fix round).
+    expect(await img.evaluate((el) => getComputedStyle(el).color)).toBe("rgba(0, 0, 0, 0)");
+    await expect(page.locator(".image-figure__credit").first()).toHaveText("NASA/JPL-Caltech. Public domain.");
+  });
+
+  test("a blocked image's accessible name is its alt text, exposed once (the fallback text is not read again)", async ({
+    page,
+  }) => {
+    await page.route(BLOCKED, (route) => route.abort());
+    await gotoPage(page, fixture("ImageFigure", "default"));
+    const img = page.locator(".image-frame__img").first();
+    const alt = (await img.getAttribute("alt")) ?? "";
+    expect(alt).not.toBe("");
+    await expect(img).toHaveAccessibleName(alt);
+    const frame = page.locator(".image-frame").first();
+    await expect(frame).toMatchAriaSnapshot(`- img ${JSON.stringify(alt)}`);
+    const tree = await frame.ariaSnapshot();
+    expect(tree.split("\n").filter((line) => line.trim().length > 0), tree).toEqual([`- img ${JSON.stringify(alt)}`]);
+    const figure = await page.locator(".image-figure").first().ariaSnapshot();
+    expect(figure.split(alt).length - 1, figure).toBe(1);
   });
 });
 
@@ -613,7 +627,7 @@ test.describe("Fix round VID-1: the video's text is a caption under the box", ()
 
 /**
  * True when the frame's fallback text is visible: the frame looks different with every fallback removed (the broken
- * image's ::after and its own alt text, which WebKit shows instead; the ::before rule is kept as a guard).
+ * image's ::after and its own alt text, kept transparent; the ::before rule is kept as a guard).
  */
 async function fallbackVisible(page: Page, frame: Locator): Promise<boolean> {
   await frame.scrollIntoViewIfNeeded();
@@ -778,10 +792,10 @@ async function drawsOverWash(page: Page, frame: Locator): Promise<boolean> {
   return !shown.equals(hidden);
 }
 
-// Re-test after the IMG-1b fix (CSS only: the image's own alt text is now drawn in ink-2, for WebKit, and the layer
-// behind the image is gone). New risks checked here: the visible alt colour must not draw text while the image
-// loads, must not double the text under the ::after in Chromium and Firefox, and the fallback must still read in
-// forced colours. The four states are attached as screenshots for review.
+// Re-test after the IMG-1b fix (CSS only: the layer behind the image is gone; in the fix round the image's own alt
+// text went back to transparent). Checked here: nothing is drawn while the image loads, the text is not doubled
+// under the ::after in Chromium and Firefox, and the fallback still reads in forced colours. The four states are
+// attached as screenshots for review.
 test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
   const IMAGES = /\/fixtures\/images\//;
 
@@ -815,7 +829,7 @@ test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
     }) => {
       test.skip(
         browserName === "webkit",
-        "WebKit draws no ::after on a broken image; its own alt text is the fallback",
+        "WebKit draws no ::after on a broken image; there the frame stays plain (components.md)",
       );
       await page.route(IMAGES, (route) => route.abort());
       for (const [name, f, sel] of [

@@ -4,8 +4,9 @@
 // The frame reserves the image's aspect ratio before it loads, so the layout never shifts; the wash shows while it
 // loads. Only if the image fails to load (blocked, offline, gone) does the frame show the alt text and the credit,
 // centred on the wash, at the same size: the broken image draws them as its own ::after (Chromium, Firefox; a loaded
-// image never draws it), and WebKit, which draws no ::after on a broken image, shows the image's own alt text. No
-// layer sits behind the image, so nothing shows through a loaded image's transparent pixels (IMG-1b). Static: 0 KB JS.
+// image never draws it). In Safari the frame stays plain with the browser's broken-image mark, and the caption
+// carries the credit. No layer sits behind the image, so nothing shows through a loaded image's transparent pixels
+// (IMG-1b). Static: 0 KB JS.
 import type { ComponentRenderer } from "@openuidev/react-lang";
 import type { CSSProperties } from "react";
 

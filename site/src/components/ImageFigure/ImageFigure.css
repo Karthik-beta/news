@@ -54,18 +54,23 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* A broken image's own alt text, in the fallback's type. Chromium and Firefox cover it with the ::after;
-     WebKit, which draws no ::after on a broken image, shows it as the fallback (without the credit, which the
-     caption carries). A loaded image draws no text. */
-  color: var(--color-ink-2);
+  /* The image's own alt rendering stays out of sight, so a loading image shows only the wash; the ::after below
+     says it for a failed image. WebKit draws no ::after on a broken image: there the frame stays plain with the
+     browser's broken-image mark, and the caption carries the credit (IMG-1b, design/components.md). */
+  color: transparent;
   font-family: var(--font-family-sans);
   font-size: var(--font-size-label);
 }
 
 /* Alt text and credit, centred on the wash, in Fira 13.5 secondary ink. A loaded image is a replaced element and
-   never draws ::after. */
+   never draws ::after. The "/ ''" alternative keeps screen readers from reading it again: the image's alt says it. */
 .image-frame__img::after {
   content: attr(alt) "\A" attr(data-credit);
+}
+@supports (content: "" / "") {
+  .image-frame__img::after {
+    content: attr(alt) "\A" attr(data-credit) / "";
+  }
 }
 
 @media (forced-colors: active) {

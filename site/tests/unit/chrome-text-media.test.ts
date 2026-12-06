@@ -255,14 +255,17 @@ describe("image fallback only for a failed image (IMG-1b, design/components.md)"
     },
   );
 
-  it("the broken image's own ::after carries the alt text and the credit", () => {
+  it("the broken image's own ::after carries the alt text and the credit, with an empty alternative where supported", () => {
     const after = rules("ImageFigure").filter((r) => r.selectors.includes(".image-frame__img::after"));
-    expect(after.map((r) => content(r.body)).filter(Boolean)).toEqual(['attr(alt) "\\A" attr(data-credit)']);
+    expect(after.map((r) => content(r.body)).filter(Boolean)).toEqual([
+      'attr(alt) "\\A" attr(data-credit)',
+      'attr(alt) "\\A" attr(data-credit) / ""',
+    ]);
   });
 
-  it("the image's own alt text is drawn in secondary ink, not hidden (WebKit's fallback)", () => {
+  it("the image's own alt text stays transparent, so a loading image shows the plain wash (IMG-1b fix round)", () => {
     const img = rules("ImageFigure").filter((r) => r.selectors.includes(".image-frame__img"));
     const color = img.map((r) => /(?:^|;)\s*color\s*:\s*([^;]+)/.exec(r.body)?.[1]?.trim()).filter(Boolean);
-    expect(color).toEqual(["var(--color-ink-2)"]);
+    expect(color).toEqual(["transparent"]);
   });
 });
