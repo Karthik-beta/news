@@ -27,19 +27,8 @@
   border-radius: var(--radius-none);
 }
 
-/* The fallback behind the image: the same alt text and credit as the ::after below, drawn by the frame itself, so
-   it shows through a broken image in every engine (WebKit draws no ::after on a broken image). A loaded image
-   covers it. The "/ ''" alternative keeps screen readers from reading it twice: the image's alt already says it. */
-.image-frame::before {
-  content: attr(data-alt) "\A" attr(data-credit);
-}
-@supports (content: "" / "") {
-  .image-frame::before {
-    content: attr(data-alt) "\A" attr(data-credit) / "";
-  }
-}
-
-.image-frame::before,
+/* The fallback, drawn only for an image that failed to load (IMG-1b, design/components.md "Image with credit"): never
+   a layer behind the image, which would show through a loaded image's transparent pixels. */
 .image-frame__img::after {
   position: absolute;
   inset: 0;
@@ -65,16 +54,23 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  /* Keeps a broken image's own alt rendering out of sight; the fallback layer below says it instead. */
+  /* The image's own alt rendering stays out of sight, so a loading image shows only the wash; the ::after below
+     says it for a failed image. WebKit draws no ::after on a broken image: there the frame stays plain with the
+     browser's broken-image mark, and the caption carries the credit (IMG-1b, design/components.md). */
   color: transparent;
   font-family: var(--font-family-sans);
   font-size: var(--font-size-label);
 }
 
-/* The fallback: drawn only for an image that failed to load. Alt text and credit, centred on the wash, in
-   Fira 13.5 secondary ink. A loaded image is a replaced element and never draws ::after. */
+/* Alt text and credit, centred on the wash, in Fira 13.5 secondary ink. A loaded image is a replaced element and
+   never draws ::after. The "/ ''" alternative keeps screen readers from reading it again: the image's alt says it. */
 .image-frame__img::after {
   content: attr(alt) "\A" attr(data-credit);
+}
+@supports (content: "" / "") {
+  .image-frame__img::after {
+    content: attr(alt) "\A" attr(data-credit) / "";
+  }
 }
 
 @media (forced-colors: active) {
