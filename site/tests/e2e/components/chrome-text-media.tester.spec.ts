@@ -406,7 +406,10 @@ test.describe("ImageFigure failure in every engine", () => {
     const frame = page.locator(".image-frame").first();
     await expect(frame).toMatchAriaSnapshot(`- img ${JSON.stringify(alt)}`);
     const tree = await frame.ariaSnapshot();
-    expect(tree.split("\n").filter((line) => line.trim().length > 0), tree).toEqual([`- img ${JSON.stringify(alt)}`]);
+    expect(
+      tree.split("\n").filter((line) => line.trim().length > 0),
+      tree,
+    ).toEqual([`- img ${JSON.stringify(alt)}`]);
     const figure = await page.locator(".image-figure").first().ariaSnapshot();
     expect(figure.split(alt).length - 1, figure).toBe(1);
   });
