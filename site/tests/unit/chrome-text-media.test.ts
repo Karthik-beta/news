@@ -231,3 +231,37 @@ describe("crimson is brand and fly titles only (design/color.md)", () => {
     }
   });
 });
+
+describe("image fallback only for a failed image (IMG-1b, design/components.md)", () => {
+  const dir = join(siteRoot, "src/components");
+  const rules = (name: string) => {
+    const css = readFileSync(join(dir, name, `${name}.css`), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+      selectors: (m[1] ?? "").split(",").map((s) => s.trim()),
+      body: m[2] ?? "",
+    }));
+  };
+  const content = (body: string) => /(?:^|;)\s*content\s*:\s*([^;]+)/.exec(body)?.[1]?.trim();
+
+  it.each(["ImageFigure", "ImageGallery"])(
+    "%s draws no generated text on the frame or anything behind the image, where it would show through",
+    (name) => {
+      for (const { selectors, body } of rules(name)) {
+        const text = content(body);
+        if (!text || text === "none" || text === '""') continue;
+        for (const sel of selectors) expect(sel, `${name}: ${sel} { content: ${text} }`).toBe(".image-frame__img::after");
+      }
+    },
+  );
+
+  it("the broken image's own ::after carries the alt text and the credit", () => {
+    const after = rules("ImageFigure").filter((r) => r.selectors.includes(".image-frame__img::after"));
+    expect(after.map((r) => content(r.body)).filter(Boolean)).toEqual(['attr(alt) "\\A" attr(data-credit)']);
+  });
+
+  it("the image's own alt text is drawn in secondary ink, not hidden (WebKit's fallback)", () => {
+    const img = rules("ImageFigure").filter((r) => r.selectors.includes(".image-frame__img"));
+    const color = img.map((r) => /(?:^|;)\s*color\s*:\s*([^;]+)/.exec(r.body)?.[1]?.trim()).filter(Boolean);
+    expect(color).toEqual(["var(--color-ink-2)"]);
+  });
+});
