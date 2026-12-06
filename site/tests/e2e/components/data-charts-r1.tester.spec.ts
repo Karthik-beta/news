@@ -193,7 +193,9 @@ test.describe("DC-1: a highlighted subject that fell is painted in the neutral h
  * at 200% text (a 20.4em plot) the phone x-label plan's own limits, the same keys as at 320 (last "fiscal 2024" past
  * the edge; 2019/2021 and 2019/2020 touching), where LineChart still switches its end room and event labels by the
  * viewport. Out of scope for the x-label change; listed so any new collision still fails. 980 and 1120 have the
- * 720px plot of 1440 and its value-label entries, unchanged by the x labels.
+ * 720px plot of 1440 and its value-label entries, unchanged by the x labels; so do 1920 and the 844px landscape
+ * phone, and 390 has the end label of 320-430 (keyed in the fixtures' seventh round, which first ran this audit on
+ * those screens: the same keys, nothing new).
  */
 const KNOWN: Record<string, string[]> = JSON.parse(
   readFileSync(join(siteRoot, "tests/e2e/components/data-charts-r1.known.json"), "utf8"),
