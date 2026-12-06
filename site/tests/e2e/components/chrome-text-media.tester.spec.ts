@@ -738,7 +738,6 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
   });
 
   test("IMG-1 (b): a loaded transparent PNG must not show the fallback text through it", async ({ page }) => {
-    test.fail(true, "IMG-1b open: the ::before layer shows through transparent pixels in every engine");
     await page.route(IMAGES, (route) =>
       route.fulfill({ status: 200, contentType: "image/png", body: transparentPng() }),
     );
