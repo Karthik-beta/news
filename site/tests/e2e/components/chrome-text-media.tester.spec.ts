@@ -4,7 +4,7 @@
 // print, no layout shift, JS only for the islands). Then the interactions Karthik decided: popovers open on click,
 // tap, Enter and Space only; the gallery overlay and the video by keyboard and pointer; image failure in each engine.
 import { deflateSync } from "node:zlib";
-import type { Locator, Page } from "@playwright/test";
+import type { CDPSession, Locator, Page } from "@playwright/test";
 import {
   cumulativeLayoutShift,
   expect,
@@ -921,6 +921,99 @@ test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
     });
   });
 });
+
+// Re-test of the IMG-1b fix round (0305f66..395236c): the image's own alt text is transparent again and the broken
+// image's ::after carries an empty alternative ("/ ''"), so the alt text is read once. Checked for both components:
+// the alternative is in the computed style wherever the engine supports it; the names in the accessibility tree say
+// the alt text once (and the check fails when the alternative is taken away); Chromium's own tree agrees.
+test.describe("Fix round re-test IMG-1b: the fallback is read once", () => {
+  const IMAGES = /\/fixtures\/images\//;
+  const CASES = [
+    ["ImageFigure", "default", ".image-figure .image-frame"],
+    ["ImageGallery", "default", ".image-gallery__grid .image-frame"],
+    ["ImageGallery", "edge-cases", ".image-gallery__grid .image-frame--square"],
+  ] as const;
+  const NO_ALTERNATIVE = '.image-frame__img::after { content: attr(alt) "\\A" attr(data-credit) !important; }';
+  test.use({ allowedConsoleErrors: [[/fixtures\/images/, /Failed to load resource/], { scope: "test" }] as never });
+
+  test("the broken image's fallback carries the empty alternative wherever the engine supports one", async ({
+    page,
+  }) => {
+    await page.route(IMAGES, (route) => route.abort());
+    for (const [name, f, sel] of CASES) {
+      await gotoPage(page, fixture(name, f));
+      const img = page.locator(sel).first().locator("img");
+      const { supported, content, color } = await img.evaluate((el) => ({
+        supported: CSS.supports("content", '"" / ""'),
+        content: getComputedStyle(el, "::after").content,
+        color: getComputedStyle(el).color,
+      }));
+      expect(content, `${name}/${f}`).toContain(((await img.getAttribute("alt")) ?? "").slice(0, 40));
+      if (supported) expect(content, `${name}/${f}: alternative`).toMatch(/\/\s*""$/);
+      expect(color, `${name}/${f}: the image's own alt text is transparent`).toBe("rgba(0, 0, 0, 0)");
+    }
+  });
+
+  test("a blocked image's name is its alt text, once, in both components (and the check fails without the alternative)", async ({
+    page,
+  }) => {
+    await page.route(IMAGES, (route) => route.abort());
+    for (const [name, f, sel] of CASES) {
+      await gotoPage(page, fixture(name, f));
+      const frame = page.locator(sel).first();
+      const img = frame.locator("img");
+      const alt = (await img.getAttribute("alt")) ?? "";
+      const credit = (await img.getAttribute("data-credit")) ?? "";
+      expect(alt).not.toBe("");
+      await expect(img).toHaveAccessibleName(alt);
+      const lines = (await frame.ariaSnapshot()).split("\n").filter((l) => l.trim().length > 0);
+      expect(lines, `${name}/${f}`).toEqual([`- img ${JSON.stringify(alt)}`]);
+      if (name === "ImageGallery") {
+        // The link that opens the overlay is named by the image: the alt text once, not the credit.
+        await expect(frame.locator("xpath=ancestor::a[1]")).toHaveAccessibleName(alt);
+      }
+      // The check is able to fail: with the alternative removed the fallback text appears under the image.
+      const style = await page.addStyleTag({ content: NO_ALTERNATIVE });
+      const doubled = await frame.ariaSnapshot();
+      await style.evaluate((el) => el.parentNode?.removeChild(el));
+      expect(doubled, `${name}/${f}: without the alternative`).toContain(credit);
+    }
+  });
+
+  test("Chromium's own accessibility tree: the blocked image is one image node named by its alt text, no text under it", async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== "chromium", "reads Chromium's accessibility tree over CDP");
+    await page.route(IMAGES, (route) => route.abort());
+    for (const [name, f, sel] of CASES) {
+      await gotoPage(page, fixture(name, f));
+      const img = page.locator(sel).first().locator("img");
+      const alt = (await img.getAttribute("alt")) ?? "";
+      const cdp = await page.context().newCDPSession(page);
+      const { nodes } = (await cdp.send("Accessibility.getPartialAXTree", {
+        backendNodeId: await backendId(cdp, sel),
+        fetchRelatives: false,
+      })) as {
+        nodes: { role?: { value: string }; name?: { value: string }; childIds?: string[]; ignored?: boolean }[];
+      };
+      const own = nodes.find((n) => !n.ignored) ?? nodes[0];
+      expect(own?.role?.value, `${name}/${f}`).toBe("image");
+      expect(own?.name?.value, `${name}/${f}`).toBe(alt);
+      expect(own?.childIds ?? [], `${name}/${f}: nothing under the image`).toEqual([]);
+      await cdp.detach();
+    }
+  });
+});
+
+/** The CDP backend node id of the first image under the selector. */
+async function backendId(cdp: CDPSession, sel: string): Promise<number> {
+  const { result } = await cdp.send("Runtime.evaluate", {
+    expression: `document.querySelector(${JSON.stringify(`${sel} img`)})`,
+  });
+  const { node } = await cdp.send("DOM.describeNode", { objectId: result.objectId });
+  return node.backendNodeId;
+}
 
 test.describe("Fix round PROSE-1: heading ids in the browser", () => {
   test("PROSE-1: every id on the Prose fixture pages is unique and each heading link lands on its heading", async ({
