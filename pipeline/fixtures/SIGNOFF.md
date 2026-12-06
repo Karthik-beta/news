@@ -1,6 +1,14 @@
 # Fixture pages — test sign-off
 
-Status after the sixth round (5 December 2026, commit `6edd5bf`): **not signed.** FP-15, FP-16 and FP-17 are
+Status after the seventh round (6 December 2026, commit `11c69f1`): **signed for Chromium.** FP-18 is closed: no two
+x labels of any chart on the seven pages meet at any width from 300 to 1920px or at up to 200% text, and policy-decision's
+phone axis reads 2023 and 2026. Every touched chart spec and all three fixture specs pass on every Chromium screen. Two new
+minors in component galleries, on none of the seven pages, go back to the chart builder: FP-19 (StepLineChart drops the
+last of two dates on a phone; a regression from 11c69f1) and FP-20 (Heatmap labels break inside words at 200% text on
+phones; there before). Open for the laptop before Karthik's approval: Firefox, WebKit, `bun run test:visual` baselines and
+the Clerk seed's `sort_order` on Postgres. See "Seventh round" below.
+
+Earlier status (sixth round, 5 December 2026, commit `6edd5bf`): **not signed.** FP-15, FP-16 and FP-17 are
 closed (FP-17: the stored pages shift at most 0.0096 at 600, was 0.30), and the decision's change now follows the
 decision's own date. One new major: FP-18, the policy-decision step chart's x-axis labels "2023" and "2024" overlap
 at 320 and 360 (and at 600 with 200% text). Firefox, WebKit and the Docker baselines did not run. See "Sixth round"
@@ -38,6 +46,173 @@ Tester: Opus 5.5 component tester (did not build the pages, the renderer or the 
 builder and component builder (#17) · Date: 29 November 2026
 Branch / commit: `phase-4/site/fixture-signoff` from `main` at 5170161 (after #107 merged); tests and this sign-off in
 the commits after it.
+
+## Seventh round (re-test after the fix commit 11c69f1)
+
+Tester: an Opus 5.5 component tester that built none of the pages, the renderer, the components or the fixes, and
+wrote none of the first six rounds' tests · Date: 6 December 2026 · Commit tested: `11c69f1` on `work/issue-17`
+(renderer 1.3.2, the seven bundles re-rendered). An earlier seventh-round run was stopped by a restart; its
+uncommitted files were reviewed and kept: the seventh-round spec (it measures the labels as drawn and passes as
+intended; its FP-19 was re-found here by hand), three pre-existing keys added to `data-charts-r1.known.json` (390,
+the 844px landscape and 1920 had never run that audit; the keys are the end label and value labels already listed at
+the neighbouring widths and in the ChartFigure sign-off, nothing from the x-label plan), and the two-frame wait in
+`watchLayoutShift` (see "Font-swap CLS at 600" below). Stale `wrangler dev` servers of that run were stopped first.
+
+Scope: FP-18 as fixed: the shared x-label plan (`xLabelPlan`, `site/src/components/ChartFigure/scale.ts`) now picks
+each label set for the narrowest plot that shows it and checks labels where they sit; it serves ColumnChart,
+LineChart, StepLineChart, Histogram and Heatmap, so their chart specs were re-run, with the FP-18 tests, all three
+fixture specs (every page, not only policy-decision: every bundle was re-rendered) and the renderer's fixture pages.
+Chromium only, every `chromium-*` project.
+
+### Verdict
+
+**Signed for Chromium.** FP-18 is closed: policy-decision's step chart shows "2023" and "2026" on a phone, "2023" to
+"2026" on a wide screen, and no two x labels of any chart on the seven pages meet at any width from 300 to 1920px or
+at 100%, 150% or 200% text. Every test of the touched charts and of the seven pages passes on every Chromium
+screen; nothing known fails on the seven pages. Two new minors, both in component galleries and on none of the seven
+pages, go back to the chart builder and do not hold #17: FP-19 (a regression from 11c69f1 in StepLineChart) and
+FP-20 (there before it, in Heatmap). Firefox, WebKit, the Docker baselines and the Clerk seed on Postgres stay open
+for the laptop (see "Seventh-round sign-off").
+
+### Per page
+
+| Page | Verdict | Open findings |
+|---|---|---|
+| earnings | pass (Chromium) | O-6 |
+| explainer | pass (Chromium) | O-2, O-5, O-11 |
+| macro-release | pass (Chromium) | O-11 |
+| major-report | pass (Chromium) | O-5 |
+| news-story | pass (Chromium) | |
+| policy-decision | pass (Chromium) | |
+| science | pass (Chromium) | |
+
+### Earlier findings re-tested
+
+| # | Result | Evidence |
+|---|---|---|
+| FP-18 | **Closed** | The sixth round's FP-18 tests (plain tests since 11c69f1) pass on every Chromium project, stored and fixture route, 100% and 200% text (308). The seventh-round spec measures every x axis as drawn on the five chart galleries the plan serves (default and edge cases), the renderer's chart page and the seven pages, fixture route and stored: every width from 300 to 598px in 6px steps and 600 to 1920px in 20px steps, at 100%, 150% and 200% text, both themes: no overlap, no label off the screen, every label over its own stop, first and last kept (but FP-19), the thinning even. Policy-decision at 100% to 200% text in 25% steps: first year 2023, last 2026, at least 2px between labels. By eye: policy-decision, explainer and macro-release at 320, 390 and 1440, light and dark, 100% and 200% text: no overlap, endpoints kept; the explainer's and macro-release's middle label ("May 2025") shows only where it fits |
+| FP-15, FP-16, FP-17, decision change | **Still closed** | The three fixture specs re-run in full on `chromium-*` (5,201 passed), CLS under 0.1 on every screen as stored (sixth-round spec) |
+
+### New findings
+
+| # | Area / screen | Problem | Expected (spec) · where · failing test |
+|---|---|---|---|
+| FP-19 | Content edge cases, different screens / StepLineChart edge fixture "A path with a missing decision", 306 to 571px at 100% text (Chromium, both themes); every screen from 600px at 200% text | **Minor, regression from 11c69f1.** A two-date step axis ("26 January 2022", "15 June 2022", both pinned) shows only its first label on a phone, though both fit with room to spare (at 390: 263px of axis for 99px + 80px of labels). The plan sizes the phone set for the narrowest plot that could show it (a 20em plot at 200% text with the wide end column), and with two labels that do not fit there it keeps just the first. Before 11c69f1 a set always kept at least two labels. On this fixture the event label still names the date; on a plain two-date line it would not | charts.md, "Axes and scales": thin labels on phones, the first and last kept. Expected: the last label shows wherever first and last fit side by side, or the phone set is chosen for the plot as drawn. Where: `fittingStops` / `xLabelPlan`, `site/src/components/ChartFigure/scale.ts`. Test: `site/tests/e2e/fixture-pages.seventh.tester.spec.ts` "FP-19 the last x label is shown wherever the first and last fit side by side" (`test.fail` at 360, 390 and 430) |
+| FP-20 | Zoom (200% text), different screens / Heatmap galleries (default and edge cases) at 320 to 390px, both themes (Chromium); also the 1e17 and 1e-8 edge fixtures of ColumnChart and LineChart at 320 | **Minor, there before 11c69f1** (the tight-label code and CSS are unchanged by it). In a tight axis the x labels wrap with `overflow-wrap: anywhere`, and where the heatmap's row names leave the cells a few dozen px they break inside words and years: "Ja / n / 20 / 24", "fisca / l / 2020", "2 / 0 / 1 / 9", digits stacked like vertical text. Nothing overlaps and the data table reads, so the overlap tests never saw it; found by eye in this round's 200% text shots | charts.md: tight labels wrap half the way to their neighbours; never rotate text. Expected: labels wrap only between words, and a tight axis thins further (or shows only first and last) when a word does not fit. Where: `ChartFigure.css` and `Heatmap.css` (`overflow-wrap: anywhere`), `tightLabels` in `scale.ts`. Test: seventh-round spec "FP-20 … x labels keep whole words at 200% text" (`test.fail` at 320 and 360); "S7-6" guards the seven pages and the plan's default galleries, which never break a word |
+
+### Font-swap CLS at 600
+
+The fixer saw the ChartFigure gallery's "does not move once the fonts are in" check fail once at 600 (0.019). Not
+real: a harness race. The gallery ships no script, so nothing but the fonts can move it. A probe of 60 cold loads at
+600 that starts counting right after `document.fonts.ready` caught a 0.0192 shift in 28 of them, always the same
+nodes (the source line and the legend items, re-laid in the loaded faces); with the web fonts blocked, 0 of 30; with
+two animation frames' wait after `fonts.ready`, 0 of 60. `fonts.ready` resolves before the frame that lays text out
+in the new faces, so the swap itself (recorded, never asserted, TESTING.md) could land in the post-font count. The
+kept change waits those two frames in `watchLayoutShift` (`site/tests/e2e/fixtures.ts`); the CLS since navigation is
+still recorded on every run. The check then passed 50 of 50 at 600 (light and dark), and in every project of the
+data-charts run.
+
+### Observations (not blocking)
+
+- **O-17.** A centred last label of a short column axis (eight columns or fewer, not pinned) runs a few px past the
+  plot into the page margin at phone widths ("fiscal 2024" at 320-430); recorded per run, already a known key in
+  `data-charts-r1.known.json`. It never leaves the screen.
+- **O-18.** With the web fonts blocked (the Arial-metric fallback) some neighbouring x labels touch by up to 0.5em:
+  the plan measures Fira Sans. Only while the fonts are missing; recorded per run. No label leaves the screen and no
+  endpoint is lost.
+- **Thinning reads true.** The phone sets are evenly spaced (policy-decision 2023 then 2026, years at a constant
+  step, only the last gap shorter); nothing suggests a gap in the data.
+- O-2, O-5, O-6, O-9, O-10, O-11, O-12, O-14, O-15 and O-16 unchanged.
+
+### All areas
+
+| Area | Result | Tests | Notes |
+|---|---|---|---|
+| Rendering | ☑ pass | three fixture specs, renderer fixture pages (re-run) | Renderer 1.3.2 in every bundle |
+| Data | ☑ pass | reader spec (re-run) | Every number still traces to data.json |
+| Content edge cases | ☑ pass | S7-1 to S7-4, S7-6, FP-18; chart specs | FP-19, FP-20 in galleries only, open |
+| Formatting | ☑ pass | unit (re-run) | |
+| Server rendering | ☑ pass | XL-6 (server labels match hydrated), SSR in Bun (re-run) | |
+| Design-system compliance | ☑ pass | chart and fixture specs (re-run); screenshots | |
+| Accessibility | ☑ pass | axe on every screen (re-run) | Screen readers: none by hand |
+| Interaction | ☑ pass | tooltips, table toggle (re-run) | |
+| Themes (light, dark ×2, forced colours, print) | ☑ pass | every `chromium-*` project | |
+| Motion | ☑ pass | `chromium-motion`, reduced motion (re-run) | |
+| Zoom (200% zoom, 200% text) | ☑ pass | S7-1 at 150% and 200% text, FP-18, XL-3, chart reflow tests | FP-20 in Heatmap galleries |
+| Failures (images, video, data) | ☑ pass | earlier specs (re-run); S7-5 fonts blocked | O-18 |
+| Performance (JS budget, CLS, render time) | ☑ pass | CLS on every screen (re-run); 50 repeats at 600 | Font-swap race explained above |
+| Cross-browser (Chromium, Firefox, WebKit) | ☐ pass ☐ fail ☑ not run | Chromium only | Firefox and WebKit not installed here. Open, for the laptop |
+
+### Different screens
+
+Every `chromium-*` project: 20 width projects, 2 landscape, print, motion, 2 forced colours; the S7-1 sweep adds
+every 6px from 300 to 598 and every 20px from 600 to 1920, at three text sizes.
+
+| Width | Light | Dark | Notes |
+|---|---|---|---|
+| 320 | ☑ | ☑ | FP-18 closed. FP-20 (Heatmap gallery, 200% text) |
+| 360 | ☑ | ☑ | FP-18 closed. FP-19, FP-20 (galleries) |
+| 390 | ☑ | ☑ | FP-19, FP-20 (galleries) |
+| 430 | ☑ | ☑ | FP-19 (gallery) |
+| 600 | ☑ | ☑ | FP-18 at 200% text closed |
+| 768 | ☑ | ☑ | |
+| 980 | ☑ | ☑ | |
+| 1120 | ☑ | ☑ | |
+| 1440 | ☑ | ☑ | |
+| 1920 | ☑ | ☑ | |
+| Landscape phone 844×390 | ☑ | ☑ | |
+| Touch (phone, tablet) | ☑ | ☑ | |
+| Scale factors 1× / 2× / 3× | ☑ | ☑ | Project matrix |
+| In context (article, home fixtures) | ☑ | ☑ | Stored pages and fixture route; galleries alone |
+
+Screenshots looked at by eye (review shots, not committed): the charts of policy-decision, explainer and
+macro-release at 320, 390 and 1440, light and dark, 100% and 200% text; the Heatmap galleries and the ColumnChart,
+Histogram, LineChart and StepLineChart default galleries at 320 and 1440 in both themes and text sizes; the
+StepLineChart edge fixture at 320 to 600 (FP-19). No baselines written (no Docker daemon here; this Chromium,
+build 1243, is not the lockfile's).
+
+### Seventh round runs
+
+Built once with `NEWS_FIXTURES=1 NEWS_PREVIEW=1 CLOUDFLARE_ENV=local`, served by `wrangler dev` on 4691 (fixture-set
+servers 4692 to 4694), Playwright with the pre-installed Chromium through a local config (not committed), three
+workers, one heavy run at a time.
+
+- **FP-18 tests**, sixth-round spec: 308 passed.
+- **Seventh-round spec**: S7-1/S7-2 sweep 650 passed, 450 skipped (the sweep runs from the 320 and 1440 projects);
+  S7-3, S7-4, S7-5 and FP-19 114 passed (FP-19's 6 failing as written), 282 skipped; S7-6 and FP-20 250 passed
+  (FP-20's 8 failing as written), 36 skipped.
+- **x-label-plan.tester**: 420 passed, 614 skipped.
+- **data-charts.spec, data-charts.tester, data-charts-r1.tester**: 3,160 passed, 324 skipped, 0 failed (20.6 min).
+- **charts-3.spec and charts-3.tester**: 1,408 passed, 68 skipped, 0 failed (13.5 min).
+- **extension-set.spec, extension-set.tester, renderer/fixture-pages**: 1,963 passed, 270 skipped, 0 failed (11.5 min).
+- **fixture-pages.tester, fixture-pages.reader.tester, fixture-pages.sixth.tester**: 5,201 passed, 776 skipped,
+  0 failed (29.0 min).
+- **ChartFigure gallery CLS** at 600, 25 repeats per theme: 50 of 50 with the two-frame wait, 50 of 50 without (the
+  race is rare under Playwright; the probe above shows it).
+- **Vitest** `bun run test`: site 66 files, 2,687 passed; workers 363 + 19 + 45 + 173 passed. `bun run typecheck`:
+  0 errors. Biome on the changed test files: clean.
+- In all: 13,574 Playwright runs passed, 2,820 skipped by design, 0 unexpected; 14 known-defect runs failing as
+  written (FP-19, FP-20).
+- **Not run**: Firefox, WebKit (not installed here), `bun run test:visual` (no Docker daemon), the Clerk seed against
+  Postgres (no database), screen readers.
+
+### Tests added in this round
+
+- `site/tests/e2e/fixture-pages.seventh.tester.spec.ts`: S7-1 to S7-6 (every x axis as drawn, every width 300 to
+  1920px at three text sizes, endpoints, even thinning, the policy-decision axis, heatmaps with 14ch names, the
+  fallback face, whole words) and the known defects FP-19 and FP-20 as `test.fail`.
+- `site/tests/e2e/components/data-charts-r1.known.json`: the 390, landscape and 1920 keys (pre-existing, see above).
+- `site/tests/e2e/fixtures.ts`: `watchLayoutShift` starts counting two frames after the fonts are in.
+
+### Seventh-round sign-off
+
+☑ Signed for Chromium: the seven fixture pages pass every area on every Chromium screen, with no known failure on
+them. FP-19 and FP-20 (minor, component galleries only) go back to the chart builder; each has a `test.fail` that
+turns red when fixed. Open, to pass on the laptop before Karthik's side-by-side approval of the seven pages (#17,
+the Phase 3 exit): the three fixture specs and the seventh-round spec on `firefox-*` and `webkit-*`;
+`bun run test:visual` for the baselines in the Playwright image; the Clerk seed's `sort_order` update against
+Postgres (`bun run test:integration`).
+Opus 5.5 component tester (seventh round), 6 December 2026
 
 ## Sixth round (re-test after the fix commit 6edd5bf)
 
