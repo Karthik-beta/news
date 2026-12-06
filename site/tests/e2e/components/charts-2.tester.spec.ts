@@ -6,12 +6,13 @@
 // thinnest flow shows its node; every tooltip stop stays on screen; one tab stop per plot with every stop reachable;
 // taps; crimson never marks a subject that fell, and marks one that rose; and the charts in context on the charts
 // article fixture.
-import { tokenValue } from "../../support/tokens";
+import { readTokens, tokenValue } from "../../support/tokens";
 import {
   cumulativeLayoutShift,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
+  expectTheme,
   gotoPage,
   longestMotionMs,
   runningAnimations,
@@ -748,4 +749,66 @@ test.describe("Slope's tight layout at large text sizes (C2-4 re-test)", () => {
       }
     }
   });
+});
+
+// Full-scope re-test (6 Dec 2026, a tester that did not build these): every chart colour comes from a colour token of
+// the theme the page is in, whether the theme comes from the system setting (the project's colour scheme, no
+// data-theme) or from data-theme; no light value leaks into dark or the other way round.
+test.describe("full scope: every painted colour is a token of the theme in use", () => {
+  const FULL = ["Waterfall", "Sankey", "StackedBar", "SegmentedBar", "DotPlot"].flatMap((n) => [
+    `${n}/default`,
+    `${n}/edge-cases`,
+  ]);
+  const palette = (t: "light" | "dark") =>
+    new Set(
+      readTokens()
+        .map((k) => (t === "dark" ? (k.dark ?? k.light) : k.light))
+        .filter((v) => /^#[0-9a-f]{6}$/i.test(v))
+        .map(rgb),
+    );
+  /** Every opaque colour painted in the page's figures, with where it was found. */
+  const paintedIn = (page: Page) =>
+    page.locator("main figure *").evaluateAll((els) =>
+      els
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+        })
+        .flatMap((el) => {
+          const s = getComputedStyle(el);
+          const where = `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(" ")[0]}`;
+          const out = [
+            ["background", s.backgroundColor],
+            ["color", s.color],
+          ];
+          // fill and stroke paint only SVG shapes; on HTML elements they are inherited defaults that draw nothing.
+          if (el instanceof SVGGeometryElement || el instanceof SVGTextContentElement)
+            out.push(["fill", s.fill], ["stroke", s.stroke]);
+          if (Number.parseFloat(s.borderTopWidth) > 0) out.push(["border-top", s.borderTopColor]);
+          if (Number.parseFloat(s.borderBottomWidth) > 0) out.push(["border-bottom", s.borderBottomColor]);
+          return out
+            .filter(([, v]) => /^rgb\(/.test(v ?? ""))
+            .map(([prop, v]) => ({ where: `${where} ${prop}`, colour: v as string }));
+        }),
+    );
+
+  for (const p of FULL) {
+    test(`${p}: system theme and data-theme both paint only that theme's colour tokens`, async ({ page, theme }) => {
+      await gotoPage(page, url(p));
+      await hydrateVisible(page);
+      await expectTheme(page, theme);
+      for (const t of [theme, theme === "light" ? "dark" : "light"] as const) {
+        if (t !== theme) await setTheme(page, t);
+        await expectTheme(page, t);
+        const allowed = palette(t);
+        const painted = await paintedIn(page);
+        expect(painted.length, "colours found").toBeGreaterThan(0);
+        const stray = painted.filter((x) => !allowed.has(x.colour));
+        expect(
+          [...new Set(stray.map((x) => `${x.where}: ${x.colour}`))],
+          `${t}: colours that are no ${t} token`,
+        ).toEqual([]);
+      }
+    });
+  }
 });
