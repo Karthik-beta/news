@@ -1,11 +1,54 @@
 # ImageFigure: test sign-off
 
-Status: **not signed off: open defect IMG-1b** (20 November 2026, fix round for IMG-1)
+Status: **signed off for Chromium** (6 December 2026, IMG-1b re-test); Firefox and WebKit open for the laptop run (see the re-test section)
 
 Tester: Opus 5.5 component tester (not the builder) · Builder: Opus 5.5 component builder (issue #7) · Date: 18 November 2026
 Branch / commit: `phase-3/components/chrome-text`, components at bfa6181, tests and fixes in the sign-off commit
 
 Fixture: `/fixtures/components/ImageFigure/default/` and `/edge-cases/`.
+
+## IMG-1b re-test (6 December 2026)
+
+Tester: Opus 5.5 component tester, not the builder of these components or of the fix · Branch `work/issue-11`, fix commits 1b97f2c..07a3967 (CSS only: the layer behind the image is gone; the broken image's own alt text is drawn in ink-2 for Safari), decision in `design/components.md`, "Image with credit" (the fallback shows only when the image fails; Karthik can overrule) and `design/README.md` (6 Dec 2026). Tests added in this re-test: `tests/e2e/components/chrome-text-media.tester.spec.ts`, "Re-test IMG-1b: the fallback only for a failed image".
+
+IMG-1b is **fixed in Chromium**: a loaded transparent PNG shows no fallback text, in ImageFigure and in the gallery's natural and square frames, on every Chromium screen in both themes. The fix moves the only remaining risk into the image itself (its alt text is now drawn in a visible colour), so the re-test adds checks that this colour never shows outside a failure.
+
+| Area re-tested | Result | Tests | Notes |
+|---|---|---|---|
+| Rendering (loaded transparent image) | ☑ pass | "IMG-1 (b): a loaded transparent PNG must not show the fallback text through it"; "IMG-1 (b): loaded transparent PNGs in the gallery (natural and square crops) …" | The `test.fail` mark is gone and both pass on all 26 Chromium projects |
+| Rendering (loaded opaque image) | ☑ pass | "IMG-1: a loaded opaque image hides the fallback completely" | |
+| Failures (image still loading) | ☑ pass | "IMG-1: while an image is still loading its frame shows the plain wash …"; new "IMG-1b re-test: ImageFigure / ImageGallery draws nothing but the wash while its image is still loading" | Pixel check: the frame with the image hidden equals the frame while it loads, so the now-visible alt colour draws no text, icon or credit while loading. Behaviour change from the 20 November round (alt text while loading): now plain wash, as components.md says |
+| Failures (blocked image) | ☑ pass | "IMG-1: a blocked image shows its alt text and credit …", "IMG-1: a blocked gallery image (natural and square crops) …"; new "IMG-1b re-test: a blocked image's own alt text stays under the fallback, so the text is drawn once" | The image's own ink-2 alt text is fully covered by the `::after` (pixel-equal with it made transparent), on every frame of ImageFigure default and edge-cases and the gallery's square crops; no broken-image mark shows in Chromium |
+| Failures in forced colours | ☑ pass | new "IMG-1b re-test: a blocked image's fallback reads in forced colours" (`@forced-colors`) | Text drawn, colour differs from its background, credit present, axe clean (light and dark) |
+| Interaction (gallery hover) | ☑ pass | "IMG-1: hovering a gallery image does not show the fallback text through it" | Desktop widths (skipped on touch screens by design) |
+| Data, server rendering | ☑ pass | Vitest `tests/unit/chrome-text-media.test.ts` (CSS contract: no generated text except the broken image's `::after`; own alt text in ink-2), `tests/component/chrome-text-media.test.tsx` ("ImageFrame fallback (IMG-1b)"), `tests/component/chrome-text-media.tester.test.tsx`; Bun `tests/ssr/chrome-text-media.test.tsx` | The frame holds only the image; nothing `aria-hidden`; credit line on the image |
+| Accessibility, themes, zoom, motion, performance | ☑ pass | per-fixture checks in both specs | axe in both themes (system and `data-theme`) and forced colours; 200% text everywhere and 200% zoom from 640px; nothing animates under reduced motion and within 200 ms with motion; 0 KB JS; no layout shift after fonts |
+
+Screenshots reviewed (frame of `ImageFigure/default`, `chromium-light-360` and `chromium-dark-1440`): loaded opaque, the image only; loaded transparent, the wash through the transparent pixels and no text; loading, plain wash; blocked, the alt text and "NASA/JPL-Caltech. Public domain." centred in Fira on the wash, once, with no broken-image mark.
+
+| Screen | Result |
+|---|---|
+| Chromium 320, 360, 390, 430, 600, 768, 980, 1120, 1440, 1920, light and dark (scale 3×/2×/1×, touch under 980) | ☑ |
+| Chromium landscape 844 × 390, light and dark | ☑ |
+| Chromium print, motion, forced colours light and dark | ☑ |
+| Chromium 200% text (every width) and 200% zoom (from 640px) | ☑ |
+| Firefox, WebKit, every screen | ☐ not run here (no Firefox or WebKit in this environment): open item for the laptop |
+
+### Runs (IMG-1b re-test)
+
+Fixture build of `work/issue-11` at 07a3967 (`NEWS_FIXTURES=1`), served by `wrangler dev` (the built Worker), Chromium only, 2 workers, one run at a time.
+
+- Both browser specs filtered to `ImageFigure|ImageGallery|IMG-1`, all 26 `chromium-*` projects: 786 runs, 722 passed, 64 skipped (by design: 200% browser zoom below 640px, hover-only tests on touch screens, special-project tags), 0 failed (4.8 min).
+- The new "Re-test IMG-1b" tests, all 26 `chromium-*` projects: 90 runs, 90 passed.
+- Vitest (`--maxWorkers=1`): `tests/unit/chrome-text-media.test.ts`, `tests/component/chrome-text-media.test.tsx`, `tests/component/chrome-text-media.tester.test.tsx`: 237 passed. Bun SSR `tests/ssr/chrome-text-media.test.tsx`: 71 passed.
+- Screenshot baselines: none made or changed (`@visual` runs only in the Playwright Docker image).
+
+### Open items for the laptop (Firefox and WebKit)
+
+- Run both specs and the IMG-1/IMG-1b tests on `firefox-*` and `webkit-*` (`bunx playwright test --project='firefox-*' --project='webkit-*' tests/e2e/components/chrome-text-media*.spec.ts -g "ImageFigure|ImageGallery|IMG-1"`), one at a time.
+- **Firefox, while loading**: Firefox can draw an image's alt text before the image has arrived; with the alt colour now ink-2 that would show text while loading. The new loading test measures it ("draws nothing but the wash while its image is still loading"). Not measured here.
+- **Safari / WebKit, failed image**: the fallback there is reasoned, not measured. WebKit draws no `::after` on a broken image, so the box should show the image's own alt text in Fira 13.5 ink-2 with WebKit's broken-image mark and without the credit (the caption carries it), as components.md now says. The 20 November round measured that WebKit's mark sits over the middle of the text (exception (a)); check that this still holds and the alt text is legible with the ink-2 colour (the "IMG-1: a blocked image shows its alt text …" pixel test and the attached `blocked-image-webkit` and four-state screenshots).
+- **Every engine, loaded transparent**: the IMG-1 (b) tests are expected to pass in Firefox and WebKit too (no layer behind the image); not measured here.
 
 ## Fix round re-test (20 November 2026)
 
@@ -107,7 +150,7 @@ Screenshot baselines: none generated or accepted in this round (`@visual` compar
 | # | Area / screen | Problem | Expected (spec), failing test, state |
 |---|---|---|---|
 | IMG-1 | Failures / WebKit (webkit-light-1440) | A blocked image shows an empty wash box with WebKit's broken-image icon: no alt text and no credit in the frame (the credit still shows in the caption under it). WebKit does not draw `::after` on a broken image, and `.image-frame__img { color: transparent }` hides WebKit's own alt rendering | components.md, Image with credit: the fallback box shows the alt text and the credit, centred, at the same size (issue #7 Done-when). Evidence: `chrome-text-media.tester.spec.ts` "a blocked image's frame shows its alt text" saves `blocked-image-webkit.png` (reviewed: empty box). Chromium and Firefox pass. Suggested fix: an `aria-hidden` fallback element with the alt text and credit under the image in the frame, instead of `::after`, so every engine shows it; not a few lines with three engines to re-verify. Applies to ImageGallery too (shared ImageFrame). **Fixed** in 8ec1393 (blocked image now shows its fallback in WebKit); re-tested 20 November. See IMG-1b |
-| IMG-1b | Rendering / every screen, all three engines | A loaded image with transparent pixels (a logo, a PNG chart on no background) shows the frame's `::before` fallback text (alt text and credit) through its transparent areas, for as long as the page is open. Gallery hover had the same effect on every image (fixed in this round) | components.md: the fallback shows only when the image fails to load (and, as now documented, while it loads). Failing test: `chrome-text-media.tester.spec.ts` "IMG-1 (b): a loaded transparent PNG must not show the fallback text through it" (marked `test.fail`; it flips when fixed). Options for the builder: (1) render the WebKit fallback only when a failure is known (a few lines of JS on `error`, which ends 0 KB JS for ImageFigure); (2) an `opaque` flag on the image record from the connector, and an opaque image background only on images that are not transparent; (3) accept an empty box in WebKit for failed images and drop the `::before` layer. A design decision, not a small fix. **Open, back to the builder** |
+| IMG-1b | Rendering / every screen, all three engines | A loaded image with transparent pixels (a logo, a PNG chart on no background) shows the frame's `::before` fallback text (alt text and credit) through its transparent areas, for as long as the page is open. Gallery hover had the same effect on every image (fixed in this round) | components.md: the fallback shows only when the image fails to load (and, as now documented, while it loads). Failing test: `chrome-text-media.tester.spec.ts` "IMG-1 (b): a loaded transparent PNG must not show the fallback text through it" (marked `test.fail`; it flips when fixed). Options for the builder: (1) render the WebKit fallback only when a failure is known (a few lines of JS on `error`, which ends 0 KB JS for ImageFigure); (2) an `opaque` flag on the image record from the connector, and an opaque image background only on images that are not transparent; (3) accept an empty box in WebKit for failed images and drop the `::before` layer. A design decision, not a small fix. **Fixed** in 768119d (option 3, with the image's own alt text shown in WebKit; decision in components.md, 6 Dec 2026); re-tested 6 December 2026 on every Chromium screen: the tests pass, `test.fail` removed. Firefox and WebKit not re-measured (open item) |
 
 ## Accepted exceptions and open questions
 
@@ -118,5 +161,8 @@ Screenshot baselines: none generated or accepted in this round (`@visual` compar
 
 ## Sign-off
 
-☐ Not signed off: IMG-1b is open (see Issues). Everything else in the fix round passed.
+20 November 2026: ☐ Not signed off: IMG-1b is open (see Issues). Everything else in the fix round passed.
 Signed: Opus 5.5 component tester (not the builder), 20 November 2026
+
+6 December 2026: ☑ **Signed for Chromium** (pass): nothing known fails on any Chromium screen after the IMG-1b fix. Open for the laptop: Firefox and WebKit on every screen, including Firefox while an image loads and the reasoned (not measured) Safari alt-text fallback; see "IMG-1b re-test".
+Signed: Opus 5.5 component tester (not the builder of the component or the fix), 6 December 2026

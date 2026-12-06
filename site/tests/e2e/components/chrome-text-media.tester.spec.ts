@@ -768,6 +768,143 @@ test.describe("Fix round IMG-1: the image fallback layer", () => {
   });
 });
 
+/** True when anything is drawn in the frame over its wash: the frame looks different with the image hidden. */
+async function drawsOverWash(page: Page, frame: Locator): Promise<boolean> {
+  await frame.scrollIntoViewIfNeeded();
+  const shown = await frame.screenshot({ animations: "disabled" });
+  const style = await page.addStyleTag({ content: ".image-frame__img { visibility: hidden !important; }" });
+  const hidden = await frame.screenshot({ animations: "disabled" });
+  await style.evaluate((el) => el.parentNode?.removeChild(el));
+  return !shown.equals(hidden);
+}
+
+// Re-test after the IMG-1b fix (CSS only: the image's own alt text is now drawn in ink-2, for WebKit, and the layer
+// behind the image is gone). New risks checked here: the visible alt colour must not draw text while the image
+// loads, must not double the text under the ::after in Chromium and Firefox, and the fallback must still read in
+// forced colours. The four states are attached as screenshots for review.
+test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
+  const IMAGES = /\/fixtures\/images\//;
+
+  for (const [name, f, sel] of [
+    ["ImageFigure", "default", ".image-frame"],
+    ["ImageGallery", "default", ".image-gallery__grid .image-frame"],
+  ] as const) {
+    test(`IMG-1b re-test: ${name} draws nothing but the wash while its image is still loading`, async ({ page }) => {
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      await page.route(IMAGES, async (route) => {
+        await gate;
+        await route.continue().catch(() => {});
+      });
+      await page.goto(fixture(name, f), { waitUntil: "domcontentloaded" });
+      const frame = page.locator(sel).first();
+      expect(await frame.locator("img").evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+      expect(await drawsOverWash(page, frame), "no alt text, icon or credit while loading").toBe(false);
+      release();
+    });
+  }
+
+  test.describe(() => {
+    test.use({ allowedConsoleErrors: [[/fixtures\/images/, /Failed to load resource/], { scope: "test" }] as never });
+
+    test("IMG-1b re-test: a blocked image's own alt text stays under the fallback, so the text is drawn once", async ({
+      page,
+      browserName,
+    }) => {
+      test.skip(
+        browserName === "webkit",
+        "WebKit draws no ::after on a broken image; its own alt text is the fallback",
+      );
+      await page.route(IMAGES, (route) => route.abort());
+      for (const [name, f, sel] of [
+        ["ImageFigure", "default", ".image-frame"],
+        ["ImageFigure", "edge-cases", ".image-frame"],
+        ["ImageGallery", "edge-cases", ".image-gallery__grid .image-frame--square"],
+      ] as const) {
+        await gotoPage(page, fixture(name, f));
+        for (const frame of await page.locator(sel).all()) {
+          await frame.scrollIntoViewIfNeeded();
+          const withOwn = await frame.screenshot({ animations: "disabled" });
+          const style = await page.addStyleTag({ content: ".image-frame__img { color: transparent !important; }" });
+          const withoutOwn = await frame.screenshot({ animations: "disabled" });
+          await style.evaluate((el) => el.parentNode?.removeChild(el));
+          expect(withOwn.equals(withoutOwn), `${name}/${f}: the image's own alt text shows beside the fallback`).toBe(
+            true,
+          );
+          expect(await drawsOverWash(page, frame), `${name}/${f}: the fallback is drawn`).toBe(true);
+        }
+      }
+    });
+
+    test("IMG-1b re-test: a blocked image's fallback reads in forced colours", { tag: "@forced-colors" }, async ({
+      page,
+    }) => {
+      await page.route(IMAGES, (route) => route.abort());
+      await gotoPage(page, fixture("ImageFigure", "default"));
+      const frame = page.locator(".image-frame").first();
+      expect(await drawsOverWash(page, frame), "something is drawn in the frame").toBe(true);
+      const after = await frame.locator("img").evaluate((el) => {
+        const s = getComputedStyle(el, "::after");
+        return { content: s.content, color: s.color, background: s.backgroundColor };
+      });
+      expect(after.content).toContain("NASA/JPL-Caltech. Public domain.");
+      expect(after.color).not.toBe(after.background);
+      await expectAccessible(page, { include: ".image-figure" });
+    });
+
+    test("IMG-1b re-test: the four states (loaded opaque, loaded transparent, loading, blocked), attached", async ({
+      page,
+      browserName,
+    }, info) => {
+      const shoot = async (state: string) => {
+        const frame = page.locator(".image-frame").first();
+        await frame.scrollIntoViewIfNeeded();
+        const body = await frame.screenshot({
+          animations: "disabled",
+          path: info.outputPath(`${state}-${browserName}.png`),
+        });
+        await info.attach(`${state}-${browserName}`, { body, contentType: "image/png" });
+      };
+      await gotoPage(page, fixture("ImageFigure", "default"));
+      await page
+        .locator(".image-frame img")
+        .first()
+        .evaluate((img: HTMLImageElement) => img.decode());
+      await shoot("loaded-opaque");
+
+      await page.route(IMAGES, (route) =>
+        route.fulfill({ status: 200, contentType: "image/png", body: transparentPng() }),
+      );
+      await gotoPage(page, fixture("ImageFigure", "default"));
+      await page
+        .locator(".image-frame img")
+        .first()
+        .evaluate((img: HTMLImageElement) => img.decode());
+      await shoot("loaded-transparent");
+      await page.unroute(IMAGES);
+
+      let release: () => void = () => {};
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      await page.route(IMAGES, async (route) => {
+        await gate;
+        await route.abort().catch(() => {});
+      });
+      await page.goto(fixture("ImageFigure", "default"), { waitUntil: "domcontentloaded" });
+      await shoot("loading");
+      release();
+      await page.unroute(IMAGES);
+
+      await page.route(IMAGES, (route) => route.abort());
+      await gotoPage(page, fixture("ImageFigure", "default"));
+      await shoot("blocked");
+    });
+  });
+});
+
 test.describe("Fix round PROSE-1: heading ids in the browser", () => {
   test("PROSE-1: every id on the Prose fixture pages is unique and each heading link lands on its heading", async ({
     page,
