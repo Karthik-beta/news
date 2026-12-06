@@ -249,7 +249,8 @@ describe("image fallback only for a failed image (IMG-1b, design/components.md)"
       for (const { selectors, body } of rules(name)) {
         const text = content(body);
         if (!text || text === "none" || text === '""') continue;
-        for (const sel of selectors) expect(sel, `${name}: ${sel} { content: ${text} }`).toBe(".image-frame__img::after");
+        for (const sel of selectors)
+          expect(sel, `${name}: ${sel} { content: ${text} }`).toBe(".image-frame__img::after");
       }
     },
   );
