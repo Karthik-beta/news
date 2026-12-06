@@ -87,7 +87,7 @@ Zero. Bars and segments have square ends, like the rest of the site's content.
 - **Lines may start above zero** when the variation is the point (inflation between 2% and 4%). The bottom gridline then carries its value, and there is no zero baseline drawn.
 - **Y-axis labels** sit on the left, above their gridline, in `ink-3`, 13.5px, tabular figures. The top label may carry the unit when it's a percentage ("80%"); otherwise the unit lives in the subtitle. When the bare labels are rescaled (millions shown as bn), code names that scale in the subtitle: it appends it ("…, billions") or, if the unit's own scale word names another scale (right after the currency, "US$ m", or the subtitle's only long scale word), replaces that word ("US$ m" becomes "US$ bn"). Other words are the writer's ("10-K", "M&A", a bare "m" that may be metres) and are never rewritten.
 - **4–6 gridlines.** Round numbers only (0, 20, 40 … not 0, 18.6, 37.2).
-- **X-axis** labels below the baseline: years as "2024", months as "Jan", quarters as the source labels them ("Q3", "Q4 FY24"). Thin out labels on phones (every other year) rather than rotating them. Never rotate text.
+- **X-axis** labels below the baseline: years as "2024", months as "Jan", quarters as the source labels them ("Q3", "Q4 FY24"). Thin out labels on phones (every other year) rather than rotating them. Never rotate text. Code picks each set for the narrowest plot that shows it (20em for the phone set, 40em for the wide one, less the value axis and end labels), checking each label where it sits, the first and last pinned inside the plot, so no two ever touch, at any text size; a step line's years, placed by date, are thinned the same way (FP-18).
 - **Log scales** only when the data spans several orders of magnitude, and the subtitle says "log scale".
 - **One y-axis per chart.** Two measures with different units become two charts or small multiples, or both are indexed to 100 at a common start and the subtitle says so.
 
@@ -208,6 +208,7 @@ Today neither the bar nor the column chart takes a comparison value, so for both
 - The highlighted row: bold text and a 3px crimson inset bar on the left (`chart.neutral-highlight` when its subject fell).
 - "As reported" tables keep the source's scale and precision.
 - Wide tables scroll sideways inside their container, with the first column fixed.
+- Figures stay on one line; column heads wrap like any text, so a table of two or three columns fits its column at every width and only a genuinely wide table scrolls.
 
 ### Sparklines
 - 120×36px. Line 2.2px in `chart.comparison`; the latest point as a 4.5px dot in `chart.highlight`. No axes, no labels; the value is written beside it.

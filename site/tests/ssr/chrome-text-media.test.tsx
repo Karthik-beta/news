@@ -107,7 +107,8 @@ describe("#7 library components under Bun, through the renderer", () => {
           ),
         );
         expect(warnings).toEqual([]);
-        expect(result.html).toContain("</article></main></body></html>");
+        // The article in main, then the site footer: the document ends there (ADR 0010, "Article chrome").
+        expect(result.html).toMatch(/<\/article><\/main><footer class="site-footer">.*<\/footer><\/body><\/html>$/s);
         expect(result.hasIslands).toBe(ISLANDS.has(name));
         if (!ISLANDS.has(name)) expect(result.html).not.toContain("<script");
         // Nothing is requested from YouTube in the server HTML.

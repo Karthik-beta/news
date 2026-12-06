@@ -22,7 +22,7 @@ import {
   type TableModel,
   tooltipSource,
 } from "../ChartFigure/model";
-import { axisWidth, displayExponent, niceScale, tightLabels, xLabelPlan } from "../ChartFigure/scale";
+import { axisChars, axisWidth, displayExponent, niceScale, xLabelPlan } from "../ChartFigure/scale";
 import type { EventMarker, LineChartPlotProps, LineSeriesGeometry } from "./LineChartPlot.client";
 
 export interface LineChartData {
@@ -365,25 +365,12 @@ export function linePlot(
       }),
     })),
     series: geometry,
-    xLabels: yearLabels
-      ? (() => {
-          const tight = tightLabels(
-            yearLabels.map((y) => y.label),
-            yearLabels.map((y) => y.x),
-          );
-          return yearLabels.map((y, i) => ({
-            ...y,
-            phone: true,
-            wide: true,
-            tight: tight.has(i),
-            room: tight.get(i) ?? 0,
-          }));
-        })()
-      : xLabelPlan(
-          slots.map((s) => s.label),
-          xs,
-          room,
-        ),
+    // Years sit where their 1 January falls, so the plan checks them where they sit, as it does periods (FP-18).
+    xLabels: xLabelPlan(
+      yearLabels ? yearLabels.map((y) => y.label) : slots.map((s) => s.label),
+      yearLabels ? yearLabels.map((y) => y.x) : xs,
+      { axis: axisChars(scale.ticks), ...(ended.length ? { end: room } : {}) },
+    ),
     curve: opts.curve,
     events,
     endRoom,

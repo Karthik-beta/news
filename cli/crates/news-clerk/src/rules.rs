@@ -95,25 +95,35 @@ pub fn classify(source_id: &str, rule_key: &str) -> Option<&'static Rule> {
         .find(|r| r.source_id == source_id && r.rule_key == rule_key)
 }
 
-/// The taxonomy seed the rules use: `(parent slug, slug, name)`.
+/// The taxonomy seed the rules use: `(parent slug, slug, name)`, in display order (`sort_order`).
+///
+/// The top level is the PRD's five launch sections, in the masthead's order: the site's `SECTIONS`
+/// (site/src/components/Masthead/Masthead.tsx), which the renderer writes into every stored article
+/// (ADR 0010, "Article chrome"), so a stored article's section links all answer and match the SSR
+/// pages' masthead, which lists these top-level nodes. Change both together (a site unit test reads
+/// this list). Tech and Business have no rules yet, so their hubs stay empty until a source opens them.
 pub const TAXONOMY: &[(Option<&str>, &str, &str)] = &[
+    (None, "tech", "Tech"),
+    (None, "business", "Business"),
+    (None, "finance", "Finance"),
+    (Some("finance"), "earnings", "Earnings"),
     (None, "economy", "Economy"),
     (Some("economy"), "inflation", "Inflation"),
     (Some("economy"), "jobs", "Jobs"),
-    (None, "finance", "Finance"),
-    (Some("finance"), "earnings", "Earnings"),
     (Some("economy"), "growth", "Growth"),
     (Some("economy"), "monetary-policy", "Monetary policy"),
     (None, "science", "Science"),
 ];
 
-/// Insert the taxonomy seed. Idempotent (`unique nulls not distinct (parent_id, slug)`).
+/// Insert the taxonomy seed. Idempotent (`unique nulls not distinct (parent_id, slug)`); a node already
+/// there keeps its name and takes the seed's order, so a database seeded before Tech and Business lists
+/// the five sections in the masthead's order.
 pub async fn seed_taxonomy(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
     for (i, (parent, slug, name)) in TAXONOMY.iter().enumerate() {
         sqlx::query(
             "insert into taxonomy (parent_id, slug, name, sort_order)
              values ((select tax_id from taxonomy where parent_id is null and slug = $1), $2, $3, $4)
-             on conflict (parent_id, slug) do nothing",
+             on conflict (parent_id, slug) do update set sort_order = excluded.sort_order",
         )
         .bind(parent)
         .bind(slug)
@@ -151,6 +161,16 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_top_level_is_the_five_launch_sections_in_masthead_order() {
+        let top: Vec<&str> = TAXONOMY
+            .iter()
+            .filter(|(p, ..)| p.is_none())
+            .map(|(_, s, _)| *s)
+            .collect();
+        assert_eq!(top, ["tech", "business", "finance", "economy", "science"]);
     }
 
     #[test]

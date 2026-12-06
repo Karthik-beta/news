@@ -175,6 +175,7 @@ pub fn rederive(
         "year_on_year" => Comparison::YearOnYear,
         "sequential" => Comparison::Sequential,
         "same_period" => Comparison::SamePeriod,
+        "replaced" => Comparison::Replaced,
         _ => return None,
     };
     derive(formula, a, b, cmp, rounding).ok()

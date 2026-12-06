@@ -17,7 +17,21 @@
       "text": "Target for the overnight rate: first rise since 13 July 2023"
     }
   },
-  "derived": {},
+  "derived": {
+    "dv_qldflzkozmyxpnfv": {
+      "currency": null,
+      "formula": "pp_change",
+      "inputs": [
+        "dp_jaube55grwlqrie3",
+        "dp_qrdaeedxyxdzomqw"
+      ],
+      "label": "Target for the overnight rate, change from 30 October 2025",
+      "rounding": 2,
+      "scale": null,
+      "unit": "Percentage points",
+      "value": "0.25"
+    }
+  },
   "periods": {
     "pd_2023_06_08": {
       "end": "2023-06-08",

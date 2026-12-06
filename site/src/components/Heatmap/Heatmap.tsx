@@ -137,7 +137,7 @@ export function heatmapPlot(
     xLabels: xLabelPlan(
       slots.map((s) => s.label),
       slots.map((_, i) => ((i + 0.5) / n) * 100),
-      { phone: longestName + 2, wide: longestName + 2 },
+      { axis: longestName },
     ),
     fit,
   };

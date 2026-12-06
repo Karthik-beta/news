@@ -6,6 +6,7 @@ import {
   axisWidth,
   bareNumber,
   displayExponent,
+  labelEm,
   largestMagnitude,
   niceScale,
   seriesSubtitle,
@@ -98,7 +99,7 @@ describe("x labels", () => {
   it("always labels the first and last period and thins the rest on phones", () => {
     const labels = Array.from({ length: 60 }, (_, i) => `M${i}`);
     const xs = labels.map((_, i) => (i / 59) * 100);
-    const plan = xLabelPlan(labels, xs);
+    const plan = xLabelPlan(labels, xs, { axis: 2 });
     expect(plan[0]?.phone && plan[0]?.wide).toBe(true);
     expect(plan[59]?.phone && plan[59]?.wide).toBe(true);
     const phone = plan.filter((p) => p.phone).length;
@@ -108,14 +109,14 @@ describe("x labels", () => {
   });
 
   it("labels every period when they fit", () => {
-    const plan = xLabelPlan(["2020", "2021", "2022", "2023", "2024"], [0, 25, 50, 75, 100]);
+    const plan = xLabelPlan(["2020", "2021", "2022", "2023", "2024"], [0, 25, 50, 75, 100], { axis: 2 });
     expect(plan.every((p) => p.wide && p.phone)).toBe(true);
   });
 
   it("keeps fewer labels for a tight plot (large text on a phone), each with room that never meets a neighbour's", () => {
     const labels = ["fiscal 2020", "fiscal 2021", "fiscal 2022", "fiscal 2023", "fiscal 2024"];
     const xs = [10, 30, 50, 70, 90];
-    const plan = xLabelPlan(labels, xs);
+    const plan = xLabelPlan(labels, xs, { axis: 2 });
     const tight = plan.filter((p) => p.tight);
     expect(tight.map((p) => p.label)).toEqual(["fiscal 2020", "fiscal 2024"]);
     // First and last are pinned and run towards each other: each may take at most half the gap between them.
@@ -141,6 +142,124 @@ describe("x labels", () => {
 
   it("measures the axis labels in ch", () => {
     expect(axisWidth([{ label: "400" }, { label: "−1,000" }])).toBe("6ch");
+  });
+});
+
+// FP-18: the plan chose labels by count, as if stops were evenly spaced and the axis had a phone's whole width, so at
+// the narrowest plots labels ran into each other ("2022024"). These tests lay the labels out as ChartFigure.css does
+// and check every pair, whatever way the plan chose them.
+describe("x labels never overlap at the narrowest plots (FP-18)", () => {
+  type Plan = ReturnType<typeof xLabelPlan>;
+  type End = { phone: number; wide: number } | null;
+  /**
+   * Overlapping neighbours among the labels shown on the narrowest plot of a kind (ChartFigure.css): label text
+   * 13.5px at 100% text, 1ch a figure (0.56em); phone labels from a 20em plot (narrower is tight), wide labels from
+   * 40em. The x axis gives up the value axis (its ch and 8px) and a line chart's end labels (their ch and 12px):
+   * the phone column under 600px, the wide one from 600px, where a plot is phone-sized only at large text. The
+   * first label may be pinned to run right from its stop and the last to run left from its; the rest are centred.
+   */
+  function overlaps(plan: Plan, kind: "phone" | "wide", text: number, axis: number, end: number | null): string[] {
+    const font = 13.5 * (text / 100);
+    const ch = 0.56 * font;
+    const plotEm = kind === "phone" ? 20 : 40;
+    const width = plotEm * font - (axis * ch + 8) - (end === null ? 0 : end * ch + 12);
+    const shown = plan.filter((p) => p[kind]);
+    const boxes = shown.map((p, k) => {
+      const w = labelEm(p.label) * font;
+      const x = (p.x / 100) * width;
+      if (k === 0) return [x, x + w] as const;
+      if (k === shown.length - 1) return [x - w, x] as const;
+      return [x - w / 2, x + w / 2] as const;
+    });
+    return boxes
+      .slice(1)
+      .flatMap((b, k) =>
+        b[0] < (boxes[k] as readonly [number, number])[1]
+          ? [`${shown[k]?.label} and ${shown[k + 1]?.label} (${kind}, ${text}% text)`]
+          : [],
+      );
+  }
+  /** A phone at 100% and 200% text, a 600px screen at 200% text, and wide plots at 100% and 200% text. */
+  const everyOverlap = (plan: Plan, axis: number, end: End) => [
+    ...overlaps(plan, "phone", 100, axis, end?.phone ?? null),
+    ...overlaps(plan, "phone", 200, axis, end?.phone ?? null),
+    ...overlaps(plan, "phone", 200, axis, end?.wide ?? null),
+    ...overlaps(plan, "wide", 100, axis, end?.wide ?? null),
+    ...overlaps(plan, "wide", 200, axis, end?.wide ?? null),
+  ];
+
+  /** A step chart's year labels: the first year at the start, then each 1 January, by date (LineChart/geometry). */
+  function yearAxis(from: string, to: string): { labels: string[]; xs: number[] } {
+    const t0 = Date.parse(from);
+    const t1 = Date.parse(to);
+    const first = new Date(t0).getUTCFullYear();
+    const labels = [String(first)];
+    const xs = [0];
+    for (let y = first + 1; Date.UTC(y, 0, 1) <= t1; y++) {
+      labels.push(String(y));
+      xs.push(((Date.UTC(y, 0, 1) - t0) / (t1 - t0)) * 100);
+    }
+    return { labels, xs };
+  }
+
+  it("estimates label widths from the label face's own (figures 0.56em, as measured on the fixture pages)", () => {
+    expect(labelEm("2024")).toBeCloseTo(2.24);
+    // Measured in Chromium on the explainer page: "January 2024" 0.50em a character, "October 2026" 0.51em.
+    expect(Math.abs(labelEm("January 2024") - 12 * 0.5)).toBeLessThan(0.1);
+    expect(Math.abs(labelEm("October 2026") - 12 * 0.51)).toBeLessThan(0.1);
+  });
+
+  it("the policy-decision step chart: its first two years never meet on a phone or at 200% text", () => {
+    // The fixture's decisions run from 8 June 2023 to 29 October 2026; its value axis is 2ch, its end labels 6ch.
+    const { labels, xs } = yearAxis("2023-06-08", "2026-10-29");
+    const end = { phone: 6, wide: 6 };
+    const plan = xLabelPlan(labels, xs, { axis: 2, end });
+    expect(everyOverlap(plan, 2, end)).toEqual([]);
+    expect(plan[0]?.phone && plan[0]?.wide).toBe(true);
+    expect(plan.at(-1)?.phone && plan.at(-1)?.wide).toBe(true);
+    // A wide plot has room for every year.
+    expect(plan.every((p) => p.wide)).toBe(true);
+  });
+
+  it("no labels overlap on any chart the plan serves, evenly spaced or by date, at 100% and 200% text", () => {
+    const sets: Record<string, (i: number) => string> = {
+      years: (i) => String(2000 + i),
+      quarters: (i) => `Q${(i % 4) + 1} ${2000 + Math.floor(i / 4)}`,
+      months: (i) => ["Jan", "May", "Jul", "Mar", "Oct", "Nov", "Dec"][i % 7] as string,
+      long: (i) => `${["January", "September", "May"][i % 3]} ${2000 + i}`,
+      fiscal: (i) => `FY${2000 + i}`,
+      wide: (i) => `MW${i}%`,
+    };
+    const ends: End[] = [
+      null,
+      { phone: 0, wide: 0 },
+      { phone: 6, wide: 6 },
+      { phone: 0, wide: 17 },
+      { phone: 12, wide: 17 },
+    ];
+    const failures: string[] = [];
+    for (const [name, label] of Object.entries(sets)) {
+      for (const count of [1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 13, 16, 20, 24, 30, 40, 60]) {
+        const labels = Array.from({ length: count }, (_, i) => label(i));
+        const layouts: Record<string, number[]> = {
+          line: labels.map((_, i) => (count === 1 ? 50 : (i / (count - 1)) * 100)),
+          column: labels.map((_, i) => ((i + 0.5) / count) * 100),
+          // A partial first period, as a step chart's first year: the second stop close to the first.
+          uneven: labels.map((_, i) => (i === 0 ? 0 : 100 - ((count - i) / count) * 97)),
+        };
+        for (const [layout, xs] of Object.entries(layouts)) {
+          for (const axis of [2, 4, 7]) {
+            for (const end of ends) {
+              const plan = xLabelPlan(labels, xs, end === null ? { axis } : { axis, end });
+              const at = `${name} × ${count}, ${layout}, axis ${axis}, end ${JSON.stringify(end)}`;
+              for (const o of everyOverlap(plan, axis, end)) failures.push(`${at}: ${o}`);
+              if (!plan[0]?.phone || !plan[0]?.wide) failures.push(`${at}: no first label`);
+            }
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
 

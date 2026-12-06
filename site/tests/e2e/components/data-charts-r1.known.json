@@ -16,6 +16,7 @@
     "sales-title: outside: chart-plot__x-label \"fiscal 2024\"",
     "services-title: outside: chart-plot__x-label \"fiscal 2024\""
   ],
+  "390 100%": ["equal-title: outside: line-chart__end-label \"Change in the index0.4%\""],
   "430 100%": ["equal-title: outside: line-chart__end-label \"Change in the index0.4%\""],
   "600 100%": [
     "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
@@ -44,6 +45,15 @@
     "large-title: overlap: column-chart__value \"132,500.0\" x column-chart__value \"141,000.0\"",
     "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
   ],
+  "844 100%": [
+    "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
+    "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
+  ],
+  "844 200%": [
+    "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
+    "large-title: overlap: column-chart__value \"132,500.0\" x column-chart__value \"141,000.0\"",
+    "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
+  ],
   "980 100%": [
     "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
     "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
@@ -67,6 +77,15 @@
     "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
   ],
   "1440 200%": [
+    "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
+    "large-title: overlap: column-chart__value \"132,500.0\" x column-chart__value \"141,000.0\"",
+    "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
+  ],
+  "1920 100%": [
+    "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
+    "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""
+  ],
+  "1920 200%": [
     "fell-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\"",
     "large-title: overlap: column-chart__value \"132,500.0\" x column-chart__value \"141,000.0\"",
     "negative-title: overlap: column-chart__value \"−5.7\" x chart-plot__x-label \"2019\""

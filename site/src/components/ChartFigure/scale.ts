@@ -227,39 +227,159 @@ export function bareNumber(value: string, measure: Measure, exponent: number): s
 }
 
 /**
- * Roughly how many characters of x labels fit across the plot: a phone (about 290px), a plot of 40em or more of its
- * own text (a tablet or wider at 100% text; ChartFigure.css), and a
- * "tight" plot narrower than 20em of its own text (a phone at 150-200% text size), where labels may also wrap.
+ * A tight plot (narrower than 20em of its own text, ChartFigure.css) is laid out for 16 characters, its labels
+ * wrapping to their room.
  */
-const X_CAPACITY = { phone: 40, wide: 72, tight: 16 } as const;
+const TIGHT_CHARS = 16;
+/**
+ * The narrowest plot that shows each label set, in em of its label text: phone labels from 20em (narrower is
+ * tight), wide labels from 40em. In em, so the same at any text size; only the px gaps beside the axis are not.
+ */
+const PLOT_EM = { phone: 20, wide: 40 } as const;
+/** 1ch of the label text: a Fira Sans figure, in em. Value-axis and end-label widths are given in ch. */
+const CH_EM = 0.56;
+/** The label text in px at 100% text (--font-size-label) and the px gaps beside the x axis (ChartFigure.css). */
+const LABEL_PX = 13.5;
+const AXIS_GAP_PX = 8; // --space-3, after the value axis's labels (--chart-axis-inset)
+const END_GAP_PX = 12; // --space-4, before a line chart's end labels (--chart-end-room)
+/** The least room between two x labels, in em (under 3px at 100% text). */
+const LABEL_GAP_EM = 0.2;
 
-/** Which of `count` stops to label for a given room: first, last and every step between, never crowding the last. */
-function labelledStops(count: number, maxLabels: number): Set<number> {
+/** Fira Sans regular advance widths in em (measured, tabular figures), by character; anything else counts 1em. */
+const GLYPH_EM: Record<string, number> = Object.fromEntries(
+  (
+    [
+      ["0123456789−$€£CV", 0.56],
+      [" ", 0.27],
+      ["A", 0.57],
+      ["BR", 0.61],
+      ["D", 0.64],
+      ["EXa", 0.54],
+      ["Fvxy", 0.49],
+      ["G", 0.63],
+      ["HN", 0.68],
+      ["I", 0.3],
+      ["J", 0.31],
+      ["Kbhnp", 0.59],
+      ["L", 0.5],
+      ["M", 0.78],
+      ["OQ", 0.69],
+      ["Pou", 0.58],
+      ["SYe", 0.55],
+      ["TZg–/", 0.52],
+      ["U", 0.66],
+      ["W", 0.83],
+      ["c", 0.48],
+      ["dq", 0.6],
+      ["f", 0.34],
+      ["ij", 0.28],
+      ["k", 0.51],
+      ["l", 0.29],
+      ["m", 0.86],
+      ["r", 0.39],
+      ["s", 0.47],
+      ["t", 0.36],
+      ["w", 0.72],
+      ["z", 0.44],
+      [".,:;", 0.24],
+      ["'’", 0.23],
+      ["-", 0.4],
+      ["%", 0.9],
+      ["()", 0.32],
+      ["&", 0.73],
+    ] as const
+  ).flatMap(([chars, em]) => [...chars].map((c) => [c, em])),
+);
+
+/** How wide an x label is, in em of its text. */
+export function labelEm(label: string): number {
+  return [...label].reduce((sum, c) => sum + (GLYPH_EM[c] ?? 1), 0);
+}
+
+/** Room the plot gives up beside its x axis, in ch: its value axis (or a heatmap's row names) and end labels. */
+export interface XAxisRoom {
+  /** The value axis's labels, as `axisChars` measures them (a heatmap: its longest row name). */
+  axis: number;
+  /** A line chart's end-label column on screens under 600px and from 600px (LineChart.css), when it has one. */
+  end?: { phone: number; wide: number };
+}
+
+/**
+ * The narrowest x axis that shows each label set, in em. Phone labels: a 20em plot at 100% text on a phone, with
+ * the phone end column; or, from a 600px screen, at about 200% text (a plot that narrow needs it), with the wide
+ * column but px gaps half as wide in em. Wide labels: a 40em plot at 100% text with the wide column.
+ */
+export function narrowestAxisEm(room: XAxisRoom): { phone: number; wide: number } {
+  const axis = (end: number, text: number) =>
+    (room.axis + end) * CH_EM + (AXIS_GAP_PX + (room.end ? END_GAP_PX : 0)) / (LABEL_PX * text);
+  const phone = room.end
+    ? Math.min(PLOT_EM.phone - axis(room.end.phone, 1), PLOT_EM.phone - axis(room.end.wide, 2))
+    : PLOT_EM.phone - axis(0, 1);
+  return { phone, wide: PLOT_EM.wide - axis(room.end?.wide ?? 0, 1) };
+}
+
+/** Stops 0, step, 2·step … and the last, dropping one less than a full step before the last (pinned to the edge). */
+function strideStops(count: number, step: number): Set<number> {
   const shown = new Set<number>();
   if (count === 0) return shown;
-  const step = Math.max(1, Math.ceil((count - 1) / Math.max(1, maxLabels - 1)));
   for (let i = 0; i < count; i += step) shown.add(i);
   const last = count - 1;
-  // The last label is pinned to the plot's right edge, so a label less than a full step before it would touch it.
   for (const i of [...shown]) if (i !== 0 && i !== last && last - i < step) shown.delete(i);
   shown.add(last);
   return shown;
 }
 
+/** Which of `count` stops to label for a given room: first, last and every step between, never crowding the last. */
+function labelledStops(count: number, maxLabels: number): Set<number> {
+  return strideStops(count, Math.max(1, Math.ceil((count - 1) / Math.max(1, maxLabels - 1))));
+}
+
+/**
+ * Whether the labels at `shown` clear each other on an axis `width` em wide, where they really sit: the first may
+ * be pinned to run right from its stop and the last left from its (plot.tsx), the rest are centred on theirs.
+ */
+function labelsClear(labels: readonly string[], xs: readonly number[], shown: Set<number>, width: number): boolean {
+  const order = [...shown].sort((a, b) => a - b);
+  let end = Number.NEGATIVE_INFINITY;
+  return order.every((i, k) => {
+    const w = labelEm(labels[i] ?? "");
+    const x = ((xs[i] ?? 0) / 100) * width;
+    const [from, to] = k === 0 ? [x, x + w] : k === order.length - 1 ? [x - w, x] : [x - w / 2, x + w / 2];
+    const clear = k === 0 || from >= end + LABEL_GAP_EM;
+    end = to;
+    return clear;
+  });
+}
+
+/**
+ * The stops to label on an axis `width` em wide: evenly thinned (first, last and every step between), as many as
+ * fit with 2ch around each, then fewer until they clear each other where they sit; just the first when not even
+ * the last fits beside it.
+ */
+function fittingStops(labels: readonly string[], xs: readonly number[], width: number): Set<number> {
+  const count = labels.length;
+  const longest = Math.max(CH_EM, ...labels.map(labelEm));
+  const fits = Math.max(2, Math.floor(width / (longest + 2 * CH_EM)));
+  for (let step = Math.max(1, Math.ceil((count - 1) / (fits - 1))); step < Math.max(2, count); step++) {
+    const shown = strideStops(count, step);
+    if (labelsClear(labels, xs, shown, width)) return shown;
+  }
+  return new Set(count ? [0] : []);
+}
+
 /**
  * X labels for a plot: every label that fits, thinned evenly on phones rather than rotated (design/charts.md,
- * "Axes and scales"). `xs` are the stops' positions, 0-100. `taken` is room the plot gives up, in characters, on
- * phones and wider (a line chart's end labels).
+ * "Axes and scales"), checked where each label sits on the narrowest axis that shows it, so no two ever meet
+ * (FP-18). `xs` are the stops' positions, 0-100; `room` is what the plot gives up beside the axis.
  */
 export function xLabelPlan(
   labels: readonly string[],
   xs: readonly number[],
-  taken: { phone: number; wide: number } = { phone: 0, wide: 0 },
+  room: XAxisRoom,
 ): { x: number; label: string; phone: boolean; wide: boolean; tight: boolean; room: number }[] {
-  const longest = Math.max(1, ...labels.map((l) => l.length));
-  const labelsFor = (room: number) => Math.max(2, Math.floor(room / (longest + 2)));
-  const phone = labelledStops(labels.length, labelsFor(X_CAPACITY.phone - taken.phone));
-  const wide = labelledStops(labels.length, labelsFor(X_CAPACITY.wide - taken.wide));
+  const width = narrowestAxisEm(room);
+  const phone = fittingStops(labels, xs, width.phone);
+  const wide = fittingStops(labels, xs, width.wide);
   const tight = tightLabels(labels, xs);
   return labels.map((label, i) => ({
     x: xs[i] ?? 0,
@@ -272,13 +392,13 @@ export function xLabelPlan(
 }
 
 /**
- * The labels a tight plot keeps (first, last and evenly between, for X_CAPACITY.tight characters), each with the
+ * The labels a tight plot keeps (first, last and evenly between, for TIGHT_CHARS characters), each with the
  * widest it may wrap to, as a % of the x axis: half the way to its neighbours, so no two ever touch. A tight plot
  * moves its end labels below, so it gives up no room to them.
  */
 export function tightLabels(labels: readonly string[], xs: readonly number[]): Map<number, number> {
   const longest = Math.max(1, ...labels.map((l) => l.length));
-  const shown = [...labelledStops(labels.length, Math.max(2, Math.floor(X_CAPACITY.tight / (longest + 2))))].sort(
+  const shown = [...labelledStops(labels.length, Math.max(2, Math.floor(TIGHT_CHARS / (longest + 2))))].sort(
     (a, b) => a - b,
   );
   const rooms = new Map<number, number>();
@@ -299,7 +419,12 @@ export function tightLabels(labels: readonly string[], xs: readonly number[]): M
   return rooms;
 }
 
+/** The width of the axis labels, in ch. */
+export function axisChars(ticks: readonly { label: string }[]): number {
+  return Math.max(2, ...ticks.map((t) => t.label.length));
+}
+
 /** The width of the axis labels, in ch, so marks start after them. */
 export function axisWidth(ticks: readonly { label: string }[]): string {
-  return `${Math.max(2, ...ticks.map((t) => t.label.length))}ch`;
+  return `${axisChars(ticks)}ch`;
 }
