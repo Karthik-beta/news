@@ -36,8 +36,14 @@ test("loading: from the moment a list goes busy, its results sit at 50% and no s
   });
   expect(samples.length, "sampled every frame").toBeGreaterThan(5);
   expect(samples.at(-1)?.t ?? 0, "watched for 400 ms").toBeGreaterThanOrEqual(400);
-  expect(samples.filter((s) => s.opacity !== "0.5"), "50% from the first frame").toEqual([]);
-  expect(samples.filter((s) => s.moving > 0 || s.spinners > 0), "no spinner, nothing moving").toEqual([]);
+  expect(
+    samples.filter((s) => s.opacity !== "0.5"),
+    "50% from the first frame",
+  ).toEqual([]);
+  expect(
+    samples.filter((s) => s.moving > 0 || s.spinners > 0),
+    "no spinner, nothing moving",
+  ).toEqual([]);
 });
 
 const FORMS = ["TextField", "TextArea", "Select", "Checkbox", "SearchField", "Button", "ReportForm"];
