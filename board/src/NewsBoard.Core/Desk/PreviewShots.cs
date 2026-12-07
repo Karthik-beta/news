@@ -72,7 +72,7 @@ internal sealed record PreviewOutcome(PreviewState State, string Message, IReadO
 
     internal static PreviewOutcome Refuse(string words) => new(PreviewState.Refused, words + Stays, []);
 
-    internal static PreviewOutcome Failed(string why) => Refuse("Board could not take the screenshots: " + (why.EndsWith(".", StringComparison.Ordinal) ? why : why + "."));
+    internal static PreviewOutcome Failed(string why) => Refuse("Board could not take the screenshots: " + (why is [.., '.'] ? why : why + "."));
 }
 
 /// <summary>
