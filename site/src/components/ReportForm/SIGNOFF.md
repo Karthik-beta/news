@@ -97,3 +97,22 @@ landmarks are asserted instead, and axe runs in both themes on every screen run.
 
 ☑ Every area and every screen above is passed or has an accepted exception.
 Signed: Opus 5.5 component tester, 22 November 2026
+
+## Re-test for the #11 test boxes (7 December 2026)
+
+Tester: Opus 5.5 component tester, not the builder of this component · Branch `phase-3/components/issue-11-tests` from `main` at `97f3bb5` · Chromium, `chromium-{light,dark}-{360,1440}`, one worker, fixture build served by `wrangler dev`.
+
+Run: `controls*.spec.ts`, `controls-states.tester.spec.ts`, `page-lists*.spec.ts` and `extension-set.spec.ts` on the four projects: 848 runs, 728 passed, 120 skipped (touch-only or keyboard-only tests on the other screens), 0 failed after the two stale-test fixes below.
+
+- ☑ Touch emulation (`controls-states.tester.spec.ts`, "form galleries under touch emulation"): at 360 the project really reports a coarse pointer, and every target in the gallery, each input, select and text area included, is at least 24px. 360 light and dark pass; 1440 skips (no touch).
+- ☑ Inputs at 16px or more, required, optional and error states, axe in light and dark: the existing `controls.spec.ts` tests, re-run, pass.
+- ☑ A tap on each field's label (what, where, email) focuses the field, at 360 light and dark.
+- ☑ Error summary: each link lands on and focuses its field (existing `controls.tester.spec.ts`), keyboard order through the form (existing `controls.spec.ts`; WebKit skipped, it does not tab to links).
+
+Two existing tests had gone stale when #64 added the honeypot (`website`), with no change in the component's behaviour as designed; fixed in the tests, not the component:
+- "sending posts the form with the page" now expects `website: ""` in the posted body (the honeypot goes empty with every report).
+- The gallery's 200%-text reflow check flagged the honeypot's label and input as outside the viewport at 360 (`label [15, 668]`). They sit in a `.visually-hidden` wrapper clipped to 1px and are never seen; `expectInsideViewport` (`tests/e2e/components/primitives.ts`) now skips anything inside `.visually-hidden`. No sideways scroll at any point.
+
+Defects found: none.
+
+Signed: Opus 5.5 component tester, 7 December 2026 (re-test scope above only)

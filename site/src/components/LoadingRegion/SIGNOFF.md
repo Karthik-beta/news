@@ -93,3 +93,15 @@ landmarks are asserted instead, and axe runs in both themes on every screen run.
 
 ☑ Every area and every screen above is passed or has an accepted exception.
 Signed: Opus 5.5 component tester, 22 November 2026
+
+## Re-test for the #11 test boxes (7 December 2026)
+
+Tester: Opus 5.5 component tester, not the builder of this component · Branch `phase-3/components/issue-11-tests` from `main` at `97f3bb5` · Chromium, `chromium-{light,dark}-{360,1440}`, one worker, fixture build served by `wrangler dev`.
+
+Run: `controls*.spec.ts`, `controls-states.tester.spec.ts`, `page-lists*.spec.ts` and `extension-set.spec.ts` on the four projects: 848 runs, 728 passed, 120 skipped (touch-only or keyboard-only tests on the other screens), 0 failed after the two stale-test fixes below.
+
+- ☑ Loading watched frame by frame (`controls-states.tester.spec.ts`, "loading: from the moment a list goes busy …"): the busy attributes are set as React renders them, then every animation frame for 400 ms the results read 50% opacity, nothing runs an animation, and no progress bar, spinner, skeleton or SVG animation exists. Passes on all four projects. With `controls.spec.ts` (50% and no animation at 0 and 300 ms) this proves "no spinner for more than 300 ms".
+
+Defects found: none.
+
+Signed: Opus 5.5 component tester, 7 December 2026 (re-test scope above only)

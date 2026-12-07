@@ -621,6 +621,8 @@ test("report form: sending posts the form with the page; the sent state links ba
     what: "The services figure is wrong.",
     where: "The services chart",
     email: "reader@example",
+    // The honeypot (added in #64) goes with every report, empty when a person sends it.
+    website: "",
   });
 });
 

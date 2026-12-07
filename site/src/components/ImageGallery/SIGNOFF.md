@@ -214,3 +214,8 @@ Signed: Opus 5.5 component tester (not the builder), 20 November 2026
 
 6 December 2026: ☑ **Signed for Chromium** (pass), after the fix round 0305f66..395236c: nothing known fails on any Chromium screen. A loaded image, transparent pixels included, shows no fallback text; a loading image shows the plain wash; a failed image shows its alt text and credit centred on the wash, once, and is read once by its alt text. Open for the laptop: Firefox and WebKit on every screen; in Safari a failed image shows the plain frame with its broken-image mark and the caption carries the credit (the documented exception); see "IMG-1b re-test", open items.
 Signed: Opus 5.5 component tester (not the builder of the component or of either fix), 6 December 2026
+
+## WX-3 re-test (7 December 2026, WebKit at 360 and 1440)
+
+The looping tests that stalled in WebKit on Windows now open each stop in a fresh page (`visitEach`, `site/tests/e2e/fixtures.ts`; record in `pipeline/fixtures/SIGNOFF.md`, "WX-3 re-test"). On `webkit-{light,dark}-{360,1440}`, one worker: the IMG-1b tests pass, four states included (24 passed, 8 skipped: forced colours, or no `::after` on a broken image in WebKit). Defects found: none. WX-3 is closed for this component; the other WebKit widths stay open for the laptop.
+Signed: Opus 5.5 component tester (not the builder), 7 December 2026

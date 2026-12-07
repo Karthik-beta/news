@@ -12,6 +12,7 @@ import {
   gotoPage,
   setTheme,
   test,
+  visitEach,
 } from "../fixtures";
 
 const PAGES = ["Waterfall", "Sankey", "StackedBar", "SegmentedBar", "DotPlot", "Slope"].flatMap((n) => [
@@ -93,13 +94,8 @@ test("a Sankey that cannot flow shows its waterfall at every width", { tag: "@sm
 test("the plots are one tab stop each, and the arrow keys move the tooltip", { tag: ["@smoke", "@a11y"] }, async ({
   page,
 }) => {
-  for (const p of [
-    "Waterfall/default",
-    "StackedBar/default",
-    "SegmentedBar/default",
-    "DotPlot/default",
-    "Slope/default",
-  ]) {
+  const stops = ["Waterfall/default", "StackedBar/default", "SegmentedBar/default", "DotPlot/default", "Slope/default"];
+  await visitEach(page, stops, async (page, p) => {
     await gotoPage(page, url(p));
     await hydrateVisible(page);
     const plot = page.locator("[data-island] [role='img'][tabindex='0']").first();
@@ -108,5 +104,5 @@ test("the plots are one tab stop each, and the arrow keys move the tooltip", { t
     await expect(page.locator(".chart-tooltip").first(), p).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.locator(".chart-tooltip"), p).toHaveCount(0);
-  }
+  });
 });
