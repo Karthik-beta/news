@@ -25,7 +25,15 @@ import {
   tooltipSource,
   valueFell,
 } from "../ChartFigure/model";
-import { axisWidth, bareNumber, displayExponent, niceScale, seriesSubtitle, xLabelPlan } from "../ChartFigure/scale";
+import {
+  axisChars,
+  axisWidth,
+  bareNumber,
+  displayExponent,
+  niceScale,
+  seriesSubtitle,
+  xLabelPlan,
+} from "../ChartFigure/scale";
 import ColumnChartPlot, { type ColumnBand, type ColumnChartPlotProps } from "./ColumnChartPlot.client";
 
 export interface ColumnChartProps {
@@ -159,6 +167,7 @@ export function columnPlot(
     xLabels: xLabelPlan(
       slots.map((s) => s.label),
       slots.map((_, i) => ((i + 0.5) / n) * 100),
+      { axis: axisChars(scale.ticks) },
     ),
     density,
   };

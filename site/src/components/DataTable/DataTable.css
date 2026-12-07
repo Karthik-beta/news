@@ -39,6 +39,11 @@
 }
 .data-table .is-number {
   text-align: end;
+}
+/* Only the figures stay on one line. A column head wraps like any text: on one line, a long series name and period
+   widened a two-column table past its 720px column and pushed every figure out of view on phones (fixture sign-off
+   FP-13). A wide table still scrolls, with the first column fixed. */
+.data-table .data-table__cell.is-number {
   white-space: nowrap;
 }
 .data-table .data-table__label,

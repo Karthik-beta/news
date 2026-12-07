@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { repoRoot } from "../../tests/support/tokens";
 import { MINUS } from "../format";
+import { SHELL_ASSETS } from "./assets";
 import { fixtureBundles } from "./fixtures/bundles/vite";
 import { fixtureLibrary } from "./fixtures/library";
-import { type PageBundleInput, RenderError, renderPage } from "./render";
+import { ARTICLE_SECTIONS, currentSection, type PageBundleInput, RenderError, renderPage } from "./render";
 import { RENDERER_VERSION } from "./version";
 
 // The renderer turns fixture bundles into HTML, Markdown and chart CSV/JSON. Edge cases: an unknown reference,
@@ -168,6 +172,62 @@ describe("renderer: HTML", () => {
       const c = renderPage(fixtureBundles[name], { library, engine: "walker" }).html;
       expect(c, name).toBe(b);
     }
+  });
+});
+
+// ADR 0010, "Article chrome" (fixture sign-off FP-11, FP-12): R2 serves index.html as it is, so the renderer writes
+// the skip link, masthead and footer around the article, and the font preloads every site page carries.
+describe("renderer: the site chrome around the article", () => {
+  const page = renderPage(
+    { ...fixtureBundles["apple-fy2024"], categories: ["finance/earnings"] },
+    { library, assets: SHELL_ASSETS },
+  );
+  const doc = dom(page.html);
+
+  it("puts the skip link first, then the masthead, main and the footer, in that order", () => {
+    const top = [...doc.body.children].map((e) => e.tagName.toLowerCase() + (e.className ? `.${e.className}` : ""));
+    expect(top).toEqual(["a.skip-link", "header.masthead", "main.article-page", "footer.site-footer"]);
+    expect(doc.querySelector("a[href]")?.textContent).toBe("Skip to content");
+    expect(doc.querySelector(".skip-link")?.getAttribute("href")).toBe("#main");
+    expect(doc.querySelector("main")?.id).toBe("main");
+    expect(doc.querySelectorAll("main article")).toHaveLength(1);
+  });
+
+  it("links the sections at their hub paths and marks the page's own section", () => {
+    const links = [...doc.querySelectorAll(".masthead__link")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(ARTICLE_SECTIONS.map((s) => s.href));
+    expect(links).toEqual(["/tech", "/business", "/finance", "/economy", "/science"]);
+    expect(doc.querySelector('.masthead__link[aria-current="page"]')?.getAttribute("href")).toBe("/finance");
+    expect(doc.querySelector(".masthead__search")?.getAttribute("href")).toBe("/search");
+    expect(currentSection(["science"])).toBe("/science");
+    expect(currentSection(["sport/cricket"])).toBeNull();
+    expect(currentSection([])).toBeNull();
+  });
+
+  it("lists the taxonomy seed's top-level nodes, in its order, so the SSR masthead matches (FP-15)", () => {
+    // The Clerk seed (cli/crates/news-clerk/src/rules.rs) is what production's category hubs and SSR masthead read.
+    const src = readFileSync(join(repoRoot, "cli/crates/news-clerk/src/rules.rs"), "utf8");
+    const start = src.indexOf("pub const TAXONOMY");
+    const block = src.slice(start, src.indexOf("];", start));
+    const seeded = [...block.matchAll(/\(None,\s*"([^"]+)",\s*"([^"]+)"\)/g)].map((m) => ({
+      href: `/${m[1]}`,
+      label: m[2],
+    }));
+    expect(ARTICLE_SECTIONS.map(({ href, label }) => ({ href, label }))).toEqual(seeded);
+  });
+
+  it("preloads the web fonts and links the favicon, before the stylesheet", () => {
+    const preloads = [...doc.querySelectorAll('link[rel="preload"][as="font"]')];
+    expect(preloads.map((l) => l.getAttribute("href"))).toEqual(SHELL_ASSETS.preloadFonts);
+    for (const l of preloads) expect(l.hasAttribute("crossorigin")).toBe(true);
+    expect(doc.querySelector('link[rel="icon"]')?.getAttribute("href")).toBe("/favicon.svg");
+    expect(page.html.indexOf('rel="preload"')).toBeLessThan(page.html.indexOf('rel="stylesheet"'));
+  });
+
+  it("keeps the chrome out of the article and the Markdown", () => {
+    expect(page.article).not.toContain("masthead");
+    expect(page.article).not.toContain("site-footer");
+    expect(page.markdown).not.toContain("Skip to content");
   });
 });
 

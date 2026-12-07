@@ -2,7 +2,7 @@
 title: "LineChart: notes"
 fly_title: "Component fixture"
 summary: "The LineChart component's \"notes\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.2.3"
+generator: "news-renderer 1.3.2"
 ---
 
 Component fixture

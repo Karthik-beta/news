@@ -2,7 +2,7 @@
 title: "Apple kept $93.7bn of its $391.0bn of net sales as net income"
 fly_title: "Apple's annual results"
 summary: "Operating income was $123.2bn in fiscal 2024, after the cost of sales and operating expenses, as Apple reported to the SEC."
-generator: "news-renderer 1.2.3"
+generator: "news-renderer 1.3.2"
 ---
 
 Apple's annual results

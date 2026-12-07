@@ -615,3 +615,78 @@ fn a_brief_within_budget_needs_no_a5() {
         assert!(built.condense.is_none(), "{}", i.page_type);
     }
 }
+
+/// The Bank of Canada's target for the overnight rate (Valet B114039): one observation per date a new rate
+/// took effect, the newest 29 October 2026 (the decision of the 28th), as a policy-decision story keyed by
+/// `decision`.
+fn boc_decision(decision: &str) -> Inputs {
+    let p = stat(
+        "boc-valet",
+        "B114039",
+        "boc-valet/B114039-probe.json",
+        "boc-valet/B114039-history.json",
+    );
+    let mut i = from_parsed(81410, "policy-decision", &p);
+    i.event_key = Some(format!("policy:boc:{decision}"));
+    i.categories = vec!["economy".into(), "monetary-policy".into()];
+    i
+}
+
+fn comparisons(b: &Built) -> Vec<String> {
+    b.refs
+        .derived
+        .values()
+        .map(|d| {
+            d.guard["comparison"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn a_decision_reads_the_rate_it_replaced_only_on_its_own_date() {
+    // The decision of 28 October 2026: the new rate took effect the next day, so the change is the rate it
+    // replaced, by the Ledger's `Replaced` guard.
+    let moved = news_fixer::brief(&boc_decision("2026-10-28")).unwrap();
+    assert_eq!(comparisons(&moved), ["replaced"]);
+    let d = moved.refs.derived.values().next().unwrap();
+    let rate = &moved.brief.facts[0];
+    assert_eq!(
+        d.inputs[0], rate.reference,
+        "the change is the decision's own rate against the one before"
+    );
+
+    // A hold on 9 December 2026: the sparse series has no row for it, so its newest observation is still the
+    // October move. Nothing may read as this decision's change: no derived change at all (neither the rate
+    // it replaced nor a year earlier, which here is the same October move) and no "first rise since" line. The
+    // window's edges too: a rate dated two days after the decision, or the day before it, is not its move.
+    for held in ["2026-12-09", "2026-10-27", "2026-10-31"] {
+        let b = news_fixer::brief(&boc_decision(held)).unwrap();
+        assert!(b.refs.derived.is_empty(), "{held}: {:?}", b.refs.derived);
+        assert!(b.brief.facts.iter().all(|f| f.derived.is_none()), "{held}");
+        assert!(
+            b.refs
+                .context
+                .values()
+                .all(|c| c.rule != context::FIRST_HIKE_SINCE && c.rule != context::FIRST_CUT_SINCE),
+            "{held}"
+        );
+        // The rate itself is still there.
+        assert_eq!(b.brief.facts[0].reference, rate.reference);
+    }
+}
+
+#[test]
+fn a_monthly_series_on_a_policy_page_keeps_its_previous_period_change() {
+    // A decision with a rate series (the Bank of Canada's), but the story's series is monthly CPI: not the
+    // decision's rate, so its previous point is the month before (`Sequential`), not a replaced rate.
+    let mut i = macro_release();
+    i.page_type = "policy-decision".into();
+    i.event_key = Some("policy:boc:2026-10-28".into());
+    let b = news_fixer::brief(&i).unwrap();
+    let cmp = comparisons(&b);
+    assert!(cmp.iter().any(|c| c == "sequential"), "{cmp:?}");
+    assert!(!cmp.iter().any(|c| c == "replaced"), "{cmp:?}");
+}
