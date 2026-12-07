@@ -26,7 +26,7 @@ news-contacts = { workspace = true }
 news-wire = { workspace = true }
 # `trust-board`'s GitHub upload (ADR 0019 §5): the secret values as base64, sealed for the
 # environment's key (a libsodium sealed box), sent through `keyed_client` (§9.5).
-base64 = "0.22"
+base64 = "0.23"
 chrono = { workspace = true }
 crypto_box = { version = "0.9", features = ["seal"] }
 reqwest = { workspace = true }
