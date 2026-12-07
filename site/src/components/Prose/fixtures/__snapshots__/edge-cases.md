@@ -2,7 +2,7 @@
 title: "Prose: edge-cases"
 fly_title: "Component fixture"
 summary: "The Prose component's \"edge-cases\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.2"
+generator: "news-renderer 1.3.3"
 ---
 
 Component fixture

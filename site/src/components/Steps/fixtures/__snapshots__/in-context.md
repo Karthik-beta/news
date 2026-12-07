@@ -2,7 +2,7 @@
 title: "Steps: in-context"
 fly_title: "Component fixture"
 summary: "The Steps component's \"in-context\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.2"
+generator: "news-renderer 1.3.3"
 ---
 
 Component fixture
