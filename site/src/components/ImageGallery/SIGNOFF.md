@@ -2,10 +2,50 @@
 
 Status: **signed off for Chromium** (6 December 2026, IMG-1b re-test brought up to date after the fix round 0305f66..395236c); Firefox and WebKit open for the laptop run (see the re-test section)
 
+Cross-browser (7 December 2026, 360 and 1440 only): Firefox 158 passed, 0 failed; WebKit 139 passed, 5 failed, all harness (repeated same-tab navigation), none in the component. The other screens were not run in either engine. See "Cross-browser run".
+
 Tester: Opus 5.5 component tester (not the builder) · Builder: Opus 5.5 component builder (issue #7) · Date: 18 November 2026
 Branch / commit: `phase-3/components/chrome-text`, components at bfa6181, tests and fixes in the sign-off commit
 
 Fixture: `/fixtures/components/ImageGallery/default/` and `/edge-cases/`.
+
+## Cross-browser run (7 December 2026, Firefox and WebKit at 360 and 1440)
+
+Tester: Opus 5.5 component tester, not the builder of these components or of any fix · `main` at `d3698c6` (#198
+merged), branch `test/xbrowser-signoff` · Fixture build served by `wrangler dev`, Windows laptop, Playwright 1.65.1
+(Firefox 159, WebKit 27.2), 1 worker, one run at a time.
+
+**Scope, as run:** `tests/e2e/components/chrome-text-media*.spec.ts -g "ImageFigure|ImageGallery|IMG-1"` on
+`<engine>-light-360`, `<engine>-dark-360`, `<engine>-light-1440`, `<engine>-dark-1440` only. Not run: the other
+widths, landscape, print and motion in both engines (the full matrix was narrowed to save the laptop's CPU). Counts
+are for ImageFigure and ImageGallery together.
+
+| Engine | Runs | Passed | Skipped | Failed |
+|---|---|---|---|---|
+| Firefox | 172 | 158 | 14 | 0 |
+| WebKit | 172 | 139 | 28 | 5 |
+
+WebKit's 5 failures are in the harness, not the components:
+- "IMG-1b re-test: the four states (loaded opaque, loaded transparent, loading, blocked), attached" (4 of 4
+  projects, again on a re-run): the test loads the page four times in one tab, and WebKit on Windows stalls on a
+  repeated same-tab navigation (`locator.screenshot: Element is not attached`, then the 60 s timeout). The same
+  stall breaks the Charts II and renderer gallery tests that loop over pages (WX-3 in `pipeline/fixtures/SIGNOFF.md`;
+  a probe opening each stop in a fresh page passed). Open; fix in the test: one fresh page per state.
+- "a blocked image's name is its alt text, once, in both components …" at `webkit-dark-360` (1 run): the console
+  guard counted island scripts cancelled by the test's own second navigation ("Load request cancelled", "Importing
+  a module script failed"). It passed on the re-run: flaky, same harness cause.
+
+**Hand checks** (attached screenshots of `ImageFigure/default`, review only, not committed):
+- Firefox (`firefox-light-360`, `firefox-dark-1440`): while the image loads the frame is the plain wash, no alt text,
+  icon or credit; blocked, the alt text and "NASA/JPL-Caltech. Public domain." are drawn once, centred in Fira on the
+  wash. The "fallback is read once" tests pass in Firefox (the `::after` empty alternative is supported): the image's
+  name is its alt text, once. ☑
+- WebKit (`webkit-light-360`, `webkit-dark-1440`): blocked, the plain frame at the image's ratio with WebKit's
+  broken-image mark and no text in it; the caption under the frame carries the credit ("every blocked image keeps its
+  frame size and its credit stays readable under it" passes on all four WebKit projects). As the IMG-1b decision
+  documents. ☑
+
+Defects found: none. Open: the four-states test in WebKit (harness), the other screens in both engines.
 
 ## IMG-1b re-test (6 December 2026, brought up to date after the fix round)
 

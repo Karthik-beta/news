@@ -1,5 +1,11 @@
 # Fixture pages — test sign-off
 
+Status after the cross-browser round (7 December 2026, `main` at `d3698c6`, narrowed scope): **Firefox: 0 failed in a
+partial run** (3,066 passed, 848 skipped, stopped at 3,914 of 8,310 runs); **WebKit at 360 and 1440, light and dark:
+1,166 passed, 334 skipped, 4 failed** after two test fixes, the 4 a harness stall (WX-3, open). No defect in the pages.
+The Clerk seed's `sort_order` passes on Postgres 17. The rest of both engines' matrices and the Docker baselines
+were not run. See "Cross-browser round" below.
+
 Status after the seventh round (6 December 2026, commit `11c69f1`): **signed for Chromium.** FP-18 is closed: no two
 x labels of any chart on the seven pages meet at any width from 300 to 1920px or at up to 200% text, and policy-decision's
 phone axis reads 2023 and 2026. Every touched chart spec and all three fixture specs pass on every Chromium screen. Two new
@@ -46,6 +52,60 @@ Tester: Opus 5.5 component tester (did not build the pages, the renderer or the 
 builder and component builder (#17) · Date: 29 November 2026
 Branch / commit: `phase-4/site/fixture-signoff` from `main` at 5170161 (after #107 merged); tests and this sign-off in
 the commits after it.
+
+## Cross-browser round (7 December 2026, Firefox and WebKit, narrowed scope)
+
+Tester: Opus 5.5 component tester, not the builder of the pages, the renderer, the components or any fix, and the
+writer of none of the earlier rounds' tests · Date: 7 December 2026 · Commit tested: `d3698c6` on `main` (#197 and
+#198 merged), branch `test/xbrowser-signoff` · Fixture build (`NEWS_FIXTURES=1`) served by `wrangler dev`, Windows
+laptop, Playwright 1.65.1 (Firefox 159, WebKit 27.2).
+
+**Scope, as run.** The full Firefox matrix was started and stopped part way because it held the laptop's CPU too
+long; the rest was narrowed to the smoke viewports with one worker. Nothing below 360 or between 360 and 1440, no
+landscape, print or motion project, ran in WebKit; in Firefox the run covered part of the projects only.
+
+| Engine | Projects | Specs | Runs | Passed | Skipped | Failed |
+|---|---|---|---|---|---|---|
+| Firefox | every `firefox-*` project (24), 2 workers, **stopped at 3,914 of 8,310 runs** | `fixture-pages*.spec.ts` (all four tester specs, sixth and seventh included) and `renderer/fixture-pages.spec.ts` | 3,914 | 3,066 | 848 | 0 |
+| WebKit | `webkit-light-360`, `webkit-dark-360`, `webkit-light-1440`, `webkit-dark-1440`, 1 worker | the same five specs | 1,504 | 1,134 (1,166 after the test fixes below) | 306 (334) | 64 (4) |
+
+Not run: the remaining 4,396 Firefox runs (which projects were left is not recorded: the dot reporter was stopped
+before its summary); WebKit at 320, 390, 430, 600, 768, 980, 1120 and 1920, landscape, print and motion;
+`bun run test:visual` (baselines, Docker image); screen readers.
+
+**WebKit failures, all in the tests, none in the pages.** No defect in a page, the renderer or a component was found
+in either engine.
+
+| # | Tests (WebKit, all four projects) | Cause | Done |
+|---|---|---|---|
+| WX-1 | Reader spec "skip link, landmarks, masthead and footer …" (28), "every chrome link takes focus in order …" (28) | Playwright's WebKit never tabs to links, as Safari by default ("Press Tab to highlight each item" off); Tab and Alt+Tab both skip them (probed). The repo's other specs already allow for it | Fixed in the tests, as the other specs do: the skip link is focused directly in WebKit and the "next Tab lands in main" step runs in the other engines only; the focus-order test skips WebKit. The 28 skip-link runs then passed 28 of 28 |
+| WX-2 | Renderer "a citation popover opens from the cited figure … Escape closes it" (4) | WebKit takes focus off a button on click (Safari's behaviour), so Escape has no focus to return. Opened from the keyboard, focus returns (probed) | Fixed in the test: WebKit opens it from the keyboard. 4 of 4 passed |
+| WX-3 | Renderer "primitive gallery pages › all galleries pass axe" (4) | **Open, harness.** Navigating one page through several galleries stalls in WebKit on Windows: `page.goto` to the Rule gallery never sees `load` (4 min timeout), while the page itself loads complete when opened on its own (probed: `readyState` complete, no request pending). Same cause as the WebKit failures in the image and Charts II specs | Open. Fix in the test: open each stop in a fresh page (a probe of the Charts II stops passed that way and stalled on the fourth stop in one page). Re-check in the Linux Playwright image |
+
+Firefox: nothing failed in the part that ran.
+
+**Clerk seed `sort_order` on Postgres.** The `news` Compose stack was already up and healthy (Postgres 17 with
+pgvector 0.8.1, in use by the local stack), so `bun run infra:up` and `infra:down` were not run, to leave it as it
+was. `bun run test:integration` with the main checkout's `.env`: workspaces all passed (site 684, worker-api 75,
+worker-search 21, worker-mcp 9); the CLI's Postgres tests 205 passed, 3 failed, all from this laptop's environment
+and none touching Clerk: `hotline_contract::every_contracted_command_has_a_handler…` and
+`home::home_rollback_is_accepted_only_from_board` refuse or reach the local API because `.env` sets
+`NEWS_API_ORIGIN`; `chief::the_hotline_gates_h_commands…` expects `news run status` to say the service is down, and
+the Bureau service is running here. Re-run with `NEWS_API_ORIGIN` unset: 207 passed, 1 failed (the same `chief`
+test). None of the known Postgres 16 / pgvector 0.6 embedding failures appeared (this Postgres is 17). A new check in
+`wire::sources_snapshots_and_the_ledger_end_to_end` (`cli/crates/news/tests/postgres/wire.rs`) now measures the
+change itself: top-level nodes given a stale order and changed names, re-seeded, come back in the masthead's order
+(Tech, Business, Finance, Economy, Science) with their names kept. It passed.
+
+**Hand checks** (attached screenshots, review only, not committed): see ImageFigure's SIGNOFF.md.
+
+### Cross-browser sign-off
+
+◐ Firefox: no failure in the 3,914 runs made (about 47% of its matrix); the rest not run. ◐ WebKit at 360 and 1440,
+light and dark: pass apart from WX-3, a harness stall in one renderer gallery test, open with its fix written above.
+No defect in the seven pages. Still open before Karthik's side-by-side approval: the rest of the Firefox and WebKit
+matrix, WX-3, `bun run test:visual` baselines in the Playwright image.
+Opus 5.5 component tester (cross-browser round), 7 December 2026
 
 ## Seventh round (re-test after the fix commit 11c69f1)
 

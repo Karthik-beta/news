@@ -173,6 +173,29 @@ async fn sources_snapshots_and_the_ledger_end_to_end() {
         scalar_i64(&f, "select count(*) from taxonomy").await,
         i64::try_from(rules::TAXONOMY.len()).unwrap()
     );
+    // A database seeded in another order takes the seed's order on the next seed and keeps its names (#197).
+    sqlx::query(
+        "update taxonomy set sort_order = 99, name = name || ' (old)' where parent_id is null",
+    )
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    rules::seed_taxonomy(&f.pool).await.unwrap();
+    let top: Vec<(String, String)> = sqlx::query_as(
+        "select slug, name from taxonomy where parent_id is null order by sort_order",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        top.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>(),
+        ["tech", "business", "finance", "economy", "science"]
+    );
+    assert!(top.iter().all(|(_, n)| n.ends_with(" (old)")), "{top:?}");
+    sqlx::query("update taxonomy set name = left(name, length(name) - 6) where parent_id is null")
+        .execute(&f.pool)
+        .await
+        .unwrap();
 
     let work = std::env::temp_dir().join(format!("news-it-morgue-{}", f.schema));
     let morgue = Morgue::new(&work);

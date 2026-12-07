@@ -2,8 +2,37 @@
 
 Status: **pass, signed off at full scope in Chromium** (6 December 2026; rule question O-2 still open); Firefox and WebKit still at 360 and 1440 only, open for the laptop. Earlier: light test scope, 21 November 2026
 
+Cross-browser (7 December 2026, 360 and 1440 only): Firefox 436 passed, 0 failed; WebKit 432 passed, 4 failed, all harness (repeated same-tab navigation), none in the component. The other screens were not run in either engine. See "Cross-browser run".
+
 Tester: Opus 5.5 component tester (not the builder) · Builder: Opus 5.5 component builder (issue #13, Charts II part 1) · Date: 21 November 2026
 Branch / commit: `phase-3/charts/charts-2`, components at 6d17e2a; tests, fixes and this sign-off in the tester commit after it
+
+## Cross-browser run (7 December 2026, Firefox and WebKit at 360 and 1440)
+
+Tester: Opus 5.5 component tester, not the builder · `main` at `d3698c6`, branch `test/xbrowser-signoff` · Fixture
+build served by `wrangler dev`, Windows laptop, Playwright 1.65.1 (Firefox 159, WebKit 27.2), 1 worker, one run at a
+time.
+
+**Scope, as run:** `tests/e2e/components/charts-2*.spec.ts -g '^(?!.*Slope).*$'` on `<engine>-light-360`,
+`<engine>-dark-360`, `<engine>-light-1440`, `<engine>-dark-1440` only. Not run: the other widths, landscape, print
+and motion in both engines (narrowed to save the laptop's CPU). Counts are for DotPlot, Sankey, SegmentedBar,
+StackedBar and Waterfall together.
+
+| Engine | Runs | Passed | Skipped | Failed |
+|---|---|---|---|---|
+| Firefox | 460 | 436 | 24 | 0 |
+| WebKit | 460 | 432 | 24 | 4 |
+
+WebKit's 4 failures are in the harness, not the components. "the plots are one tab stop each, and the arrow keys
+move the tooltip" (`charts-2.spec.ts`, at 1440; on a re-run at 360 too) and "a tap on a mark opens its tooltip and a
+tap outside closes it" (`charts-2.tester.spec.ts`, at 360) visit several galleries in one tab, and WebKit on Windows
+stalls on a repeated same-tab navigation: `page.goto` never sees `load`, with the page's own subresources left
+unanswered from cache in the trace. A probe of the same stops (Waterfall, StackedBar, SegmentedBar, DotPlot) passed
+with a fresh page per stop and stalled on the fourth stop in one page. Every per-gallery test of these components
+(one page each) passes in WebKit. Open (WX-3 in `pipeline/fixtures/SIGNOFF.md`); fix in the test: one fresh page per
+stop.
+
+Defects found: none. Open: the two looping tests in WebKit (harness), the other screens in both engines.
 
 ## Full-scope re-test (6 December 2026)
 

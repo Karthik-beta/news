@@ -467,6 +467,7 @@ for (const name of Object.keys(PAGES)) {
     test("skip link, landmarks, masthead and footer as the spec draws them at this screen size", async ({
       page,
       theme,
+      browserName,
     }) => {
       await gotoPage(page, articlePath(name));
       await hydrateAll(page);
@@ -483,6 +484,8 @@ for (const name of Object.keys(PAGES)) {
       const hidden = await skip.boundingBox();
       expect(hidden && hidden.y + hidden.height <= 0.5, "off screen until focused").toBe(true);
       await page.keyboard.press("Tab");
+      // Playwright's WebKit never tabs to links (Safari's default), as in this repo's other specs: focus it directly.
+      if (browserName === "webkit") await skip.focus();
       await expect(page.locator(":focus")).toHaveText("Skip to content");
       const shown = await skip.boundingBox();
       expect(shown && shown.x <= 0.5 && shown.y <= 0.5 && shown.height >= 24, "top left, 24px target").toBe(true);
@@ -492,8 +495,11 @@ for (const name of Object.keys(PAGES)) {
       // Following it moves the reading position into main: the next Tab lands inside the article, not the masthead.
       await page.keyboard.press("Enter");
       expect(new URL(page.url()).hash).toBe("#main");
-      await page.keyboard.press("Tab");
-      expect(await page.evaluate(() => !!document.activeElement?.closest("main"))).toBe(true);
+      // In WebKit the next Tab skips links, so on a page with no button in the article it leaves main.
+      if (browserName !== "webkit") {
+        await page.keyboard.press("Tab");
+        expect(await page.evaluate(() => !!document.activeElement?.closest("main"))).toBe(true);
+      }
 
       // components.md "Masthead": wordmark, the five sections, Search; the page's section marked with a 2px crimson
       // underline, the others none; a hairline underneath.
@@ -556,7 +562,8 @@ for (const name of Object.keys(PAGES)) {
       await expectTargetSize(page);
     });
 
-    test("every chrome link takes focus in order with the 2px focus ring", async ({ page, theme }) => {
+    test("every chrome link takes focus in order with the 2px focus ring", async ({ page, theme, browserName }) => {
+      test.skip(browserName === "webkit", "WebKit does not tab to links by default");
       await gotoPage(page, articlePath(name));
       const want = ["Skip to content", "News", ...SECTION_LABELS, "Search"];
       const got: string[] = [];
