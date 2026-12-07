@@ -35,7 +35,7 @@ async fn point(
     .unwrap();
 }
 
-async fn page(pool: &PgPool, id: &str, status: &str, refs: &[&str]) {
+pub(super) async fn page(pool: &PgPool, id: &str, status: &str, refs: &[&str]) {
     sqlx::query(
         "insert into pages (page_id, slug, version, status, published_at) values ($1, $1, 1, $2, now())",
     )
