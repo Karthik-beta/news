@@ -447,10 +447,15 @@ public sealed class DeskTests
     {
         var hotline = new Scripted();
         hotline.Reply("status", PreviewCase);
-        var desk = Desk(hotline, Always(), new Shooter { Header = new string('a', 64) });
+        var shooter = new Shooter { Header = new string('a', 64) };
+        var desk = Desk(hotline, Always(), shooter);
         await desk.RefreshAsync(TestContext.Current.CancellationToken);
         await Settled(desk);
 
+        // Another draft is not a load failure: it is not tried again by itself.
+        Assert.Equal(1, shooter.Calls);
+        Assert.True(desk.PreviewCanRetry);
+        Assert.Contains("Run `news home preview 23`", desk.PreviewMessage, StringComparison.Ordinal);
         Assert.True(desk.HasPreview);
         Assert.False(desk.PreviewReady);
         Assert.True(desk.PreviewIsProblem);
@@ -484,13 +489,19 @@ public sealed class DeskTests
     {
         var hotline = new Scripted();
         hotline.Reply("status", PreviewCase);
-        var desk = Desk(hotline, Always(), new Shooter { Throws = new IOException("Microsoft Edge is not installed.") });
+        var shooter = new Shooter { Throws = new IOException("Microsoft Edge is not installed.") };
+        var desk = Desk(hotline, Always(), shooter);
         await desk.RefreshAsync(TestContext.Current.CancellationToken);
         await Settled(desk);
 
-        Assert.Equal("Board could not take the screenshots: Microsoft Edge is not installed. Approve stays off.", desk.PreviewMessage);
+        Assert.Equal(
+            "Board could not take the screenshots: Microsoft Edge is not installed. Run `news home preview 23` to put this draft back on the preview server, then press Try again. Approve stays off.",
+            desk.PreviewMessage);
         Assert.True(desk.PreviewIsProblem);
+        Assert.True(desk.PreviewCanRetry);
         Assert.False(desk.CanApprove);
+        // A load failure is tried once more by itself.
+        Assert.Equal(2, shooter.Calls);
     }
 
     [Fact]
@@ -555,9 +566,51 @@ public sealed class DeskTests
 
             Assert.Equal(0, shooter.Calls);
             Assert.True(desk.PreviewIsProblem);
+            Assert.False(desk.PreviewCanRetry);
             Assert.False(desk.CanApprove);
             Assert.EndsWith(" Approve stays off.", desk.PreviewMessage, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task TryAgainTakesThemAgainOnceTheDraftIsBackOnTheServer()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var shooter = new Shooter { Header = new string('a', 64) };
+        var desk = Desk(hotline, Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+        Assert.False(desk.CanApprove);
+
+        // `news home preview 23` put the draft back: the server now says the gate's hash.
+        shooter.Header = PreviewSha;
+        desk.TryPreviewAgain();
+        await Settled(desk);
+
+        Assert.Equal(2, shooter.Calls);
+        Assert.True(desk.PreviewReady);
+        Assert.False(desk.PreviewCanRetry);
+        Assert.True(desk.CanApprove);
+
+        // Nothing to try again once they show.
+        desk.TryPreviewAgain();
+        Assert.Equal(2, shooter.Calls);
+    }
+
+    [Fact]
+    public async Task ALoadThatFailsOnceIsTriedAgainByItself()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var shooter = new Shooter { Header = PreviewSha, Throws = new IOException("the preview server did not answer."), ThrowFor = 1 };
+        var desk = Desk(hotline, Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+
+        Assert.Equal(2, shooter.Calls);
+        Assert.True(desk.PreviewReady);
+        Assert.True(desk.CanApprove);
     }
 
     [Fact]
@@ -686,6 +739,9 @@ public sealed class DeskTests
 
         public Exception? Throws { get; set; }
 
+        /// <summary>How many calls <see cref="Throws"/> fails (the first ones).</summary>
+        public int ThrowFor { get; set; } = int.MaxValue;
+
         public TaskCompletionSource? Hold { get; set; }
 
         public CancellationToken Token { get; private set; }
@@ -699,7 +755,7 @@ public sealed class DeskTests
                 await hold.Task.WaitAsync(cancellationToken);
             }
 
-            if (Throws is { } failure)
+            if (Throws is { } failure && Calls <= ThrowFor)
             {
                 throw failure;
             }

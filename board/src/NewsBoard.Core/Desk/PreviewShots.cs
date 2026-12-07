@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace NewsBoard.Core.Desk;
@@ -61,7 +62,7 @@ internal enum PreviewState
     Refused,
 }
 
-internal sealed record PreviewOutcome(PreviewState State, string Message, IReadOnlyList<PreviewShot> Shots)
+internal sealed record PreviewOutcome(PreviewState State, string Message, IReadOnlyList<PreviewShot> Shots, bool CanRetry = false)
 {
     internal const string Stays = " Approve stays off.";
 
@@ -70,9 +71,8 @@ internal sealed record PreviewOutcome(PreviewState State, string Message, IReadO
     internal static PreviewOutcome Loading { get; } = new(
         PreviewState.Loading, "Taking four screenshots of the home page with this draft. Approve stays off until they load.", []);
 
-    internal static PreviewOutcome Refuse(string words) => new(PreviewState.Refused, words + Stays, []);
-
-    internal static PreviewOutcome Failed(string why) => Refuse("Board could not take the screenshots: " + (why is [.., '.'] ? why : why + "."));
+    /// <summary>No screenshots, and why. <paramref name="retry"/>: pressing Try again can help (the server may get the draft back).</summary>
+    internal static PreviewOutcome Refuse(string words, bool retry = false) => new(PreviewState.Refused, words + Stays, [], retry);
 }
 
 /// <summary>
@@ -80,7 +80,7 @@ internal sealed record PreviewOutcome(PreviewState State, string Message, IReadO
 /// <c>news home preview</c> output; the hash covers it with the rest of the gate). Board shows the screenshots only
 /// when the server's <c>X-News-Preview</c> equals <c>sha256</c>, the hash of the draft the gate asks about.
 /// </summary>
-internal sealed record HomePreviewPlan(string Sha, IReadOnlyList<PreviewView> Views, PreviewOutcome? Refusal)
+internal sealed record HomePreviewPlan(string Sha, IReadOnlyList<PreviewView> Views, PreviewOutcome? Refusal, string DraftId = "")
 {
     private const int MinSide = 200;
     private const int MaxSide = 4000;
@@ -125,8 +125,21 @@ internal sealed record HomePreviewPlan(string Sha, IReadOnlyList<PreviewView> Vi
             return Refused("", PreviewOutcome.Refuse("The preview does not name four views of the home page that Board can photograph, so Board shows no screenshots."));
         }
 
-        return new HomePreviewPlan(sha.GetString()!, views, null);
+        var draft = root.TryGetProperty("draft_id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var number)
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : "";
+        return new HomePreviewPlan(sha.GetString()!, views, null, draft);
     }
+
+    /// <summary>Board could not take the screenshots (the page did not answer, Edge failed): they can be tried again.</summary>
+    internal PreviewOutcome Failed(string why) =>
+        Retryable("Board could not take the screenshots: " + (why is [.., '.'] ? why : why + "."));
+
+    // The way back from a refusal: put the draft on the preview server again (the same bytes, so the same hash), then try.
+    private PreviewOutcome Retryable(string words) =>
+        PreviewOutcome.Refuse(
+            words + " Run `news home preview" + (DraftId.Length > 0 ? " " + DraftId : "") + "` to put this draft back on the preview server, then press Try again.",
+            retry: true);
 
     /// <summary>
     /// What the captures say: all four with the gate's hash show; a missing header, another hash or a short answer do not.
@@ -135,17 +148,17 @@ internal sealed record HomePreviewPlan(string Sha, IReadOnlyList<PreviewView> Vi
     {
         if (captures.Count != Views.Count || captures.Any(c => c.Png.IsEmpty))
         {
-            return PreviewOutcome.Failed("the browser did not return a screenshot of each view.");
+            return Failed("the browser did not return a screenshot of each view.");
         }
 
         if (captures.Any(c => string.IsNullOrEmpty(c.Header)))
         {
-            return PreviewOutcome.Refuse("The preview server did not say which draft it holds (it sent no X-News-Preview), so Board shows no screenshots.");
+            return Retryable("The preview server did not say which draft it holds (it sent no X-News-Preview), so Board shows no screenshots.");
         }
 
         if (captures.Any(c => !string.Equals(c.Header, Sha, StringComparison.Ordinal)))
         {
-            return PreviewOutcome.Refuse("The preview server holds a different draft from the one this gate asks about, so Board shows no screenshots.");
+            return Retryable("The preview server holds a different draft from the one this gate asks about, so Board shows no screenshots.");
         }
 
         return new PreviewOutcome(PreviewState.Ready, "", [.. Views.Select((v, i) => new PreviewShot(v, captures[i].Png))]);
@@ -193,6 +206,9 @@ internal sealed record HomePreviewPlan(string Sha, IReadOnlyList<PreviewView> Vi
 /// </summary>
 internal sealed class PreviewLoader(IPreviewShooter shooter, Action<PreviewOutcome> show)
 {
+    // A load failure gets one more go after this; a hash that does not match does not.
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromMilliseconds(500);
+
     private GateSnapshot? _for;
     private Action? _cancel;
     private int _generation;
@@ -226,7 +242,21 @@ internal sealed class PreviewLoader(IPreviewShooter shooter, Action<PreviewOutco
         _ = TakeAsync(plan, _generation);
     }
 
-    private void Stop()
+    /// <summary>"Try again": takes the shown gate's screenshots again, after a failure or a refusal that can change.</summary>
+    internal void Retry()
+    {
+        if (_for is null || HomePreviewPlan.Read(_for.Preview) is not { Refusal: null } plan)
+        {
+            return;
+        }
+
+        Stop();
+        show(PreviewOutcome.Loading);
+        _ = TakeAsync(plan, _generation);
+    }
+
+    /// <summary>Stops the taking (the browser is closed). The window calls it as it closes.</summary>
+    internal void Stop()
     {
         _generation++;
         var cancel = _cancel;
@@ -245,21 +275,32 @@ internal sealed class PreviewLoader(IPreviewShooter shooter, Action<PreviewOutco
     {
         using var source = new CancellationTokenSource();
         _cancel = source.Cancel;
-        PreviewOutcome outcome;
-        try
+        PreviewOutcome? outcome = null;
+        string? failure = null;
+        for (var attempt = 0; attempt < 2 && outcome is null; attempt++)
         {
-            outcome = plan.Judge(await shooter.ShootAsync(plan.Views, source.Token));
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
+            try
+            {
+                if (attempt > 0)
+                {
+                    await Task.Delay(RetryAfter, source.Token);
+                }
+
+                outcome = plan.Judge(await shooter.ShootAsync(plan.Views, source.Token));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
 #pragma warning disable CA1031 // However the browser fails, the Desk says why and keeps Approve off; it never crashes or waits for ever.
-        catch (Exception e)
-        {
-            outcome = PreviewOutcome.Failed(e.Message);
-        }
+            catch (Exception e)
+            {
+                failure = e.Message;
+            }
 #pragma warning restore CA1031
+        }
+
+        outcome ??= plan.Failed(failure ?? "no reason was given.");
 
         if (generation == _generation)
         {

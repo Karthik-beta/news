@@ -223,6 +223,8 @@ public sealed partial class DeskPage
         return image;
     }
 
+    private void OnTryPreviewAgain(object sender, RoutedEventArgs e) => ViewModel.TryPreviewAgain();
+
     private void OnApprove(object sender, RoutedEventArgs e) => _ = ViewModel.ApproveAsync();
 
     private void OnRequestChanges(object sender, RoutedEventArgs e) => _ = RequestChangesAsync();
@@ -570,6 +572,18 @@ public sealed partial class DeskPage
         }
 
         return count;
+    }
+
+    /// <summary>The Approve button is wholly inside the window (the harness checks it on a gate with screenshots at 1280 x 800).</summary>
+    internal bool ApproveInView(FrameworkElement root)
+    {
+        if (ApproveButton.Visibility != Visibility.Visible || ApproveButton.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        var box = ApproveButton.TransformToVisual(root).TransformBounds(new Rect(0, 0, ApproveButton.ActualWidth, ApproveButton.ActualHeight));
+        return box.Top >= -0.5 && box.Bottom <= root.ActualHeight + 0.5;
     }
 
     /// <summary>

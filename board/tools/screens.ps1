@@ -201,6 +201,8 @@ foreach ($scenario in $Plan.Keys) {
           if ($fakeScenario -eq 'home-preview') {
             $want = if ($scenario -like '*-stale') { 'preview refused approve off' } else { 'preview ready approve on' }
             if (-not (Select-String -Path $log -Pattern "^$want" -Quiet)) { $problems += "$name did not end as '$want'" }
+            # design/board.md: Approve is in view without scrolling at the common laptop size, whatever the preview shows.
+            if ($size -ne $MinimumSize -and -not (Select-String -Path $log -Pattern '^approve-in-view yes' -Quiet)) { $problems += "$name does not keep Approve in view" }
           }
           $match = Select-String -Path $log -Pattern 'switch-ms \S+ ([\d.]+)' | Select-Object -First 1
           if ($match) {

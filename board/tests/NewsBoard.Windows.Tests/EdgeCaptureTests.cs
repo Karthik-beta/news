@@ -60,6 +60,37 @@ public sealed class EdgeCaptureTests
         Assert.Contains("did not answer", failure.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task ACancelledCaptureClosesEdgeAndDeletesItsProfileFolder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var before = ProfileFolders();
+        using var server = new Server(null, hang: true);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+
+        var capture = EdgeCapture.TakeAsync([new EdgeView("light", 390, 844, server.Url)], cancel.Token);
+        string? folder = null;
+        for (var i = 0; i < 200 && folder is null; i++)
+        {
+            folder = ProfileFolders().Except(before).FirstOrDefault();
+            await Task.Delay(50, ct);
+        }
+
+        Assert.NotNull(folder);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture);
+
+        // Edge was killed (it holds its profile open) and the folder removed.
+        for (var i = 0; i < 100 && Directory.Exists(folder); i++)
+        {
+            await Task.Delay(100, ct);
+        }
+
+        Assert.False(Directory.Exists(folder));
+    }
+
+    private static string[] ProfileFolders() => Directory.GetDirectories(Path.GetTempPath(), "news-board-preview-*");
+
     // A socket listening on a free loopback port.
     private static Socket Listen()
     {
@@ -81,8 +112,11 @@ public sealed class EdgeCaptureTests
         private readonly CancellationTokenSource _stop = new();
         private readonly byte[] _response;
 
-        public Server(string? header)
+        private readonly bool _hang;
+
+        public Server(string? header, bool hang = false)
         {
+            _hang = hang;
             _response = Encoding.UTF8.GetBytes(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n" + (header is null ? "" : header + "\r\n")
                 + "Content-Length: " + Encoding.UTF8.GetByteCount(Page).ToString(CultureInfo.InvariantCulture) + "\r\nConnection: close\r\n\r\n" + Page);
@@ -134,6 +168,12 @@ public sealed class EdgeCaptureTests
                         }
 
                         request.Append(Encoding.ASCII.GetString(buffer, 0, read));
+                    }
+
+                    if (_hang)
+                    {
+                        // Edge waits for an answer that never comes.
+                        await Task.Delay(Timeout.Infinite, _stop.Token);
                     }
 
                     await stream.WriteAsync(_response, _stop.Token);

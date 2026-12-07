@@ -279,12 +279,28 @@ public sealed partial class DeskViewModel : ObservableObject
     [ObservableProperty]
     public partial bool PreviewIsProblem { get; private set; }
 
+    /// <summary>"Try again" shows: the screenshots failed or the server held another draft, and the draft can be put back.</summary>
+    [ObservableProperty]
+    public partial bool PreviewCanRetry { get; private set; }
+
     /// <summary>The four screenshots, once <see cref="PreviewReady"/>; the view draws them.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<PreviewShot> PreviewShots { get; private set; }
 
     /// <summary>Not being taken now: the screenshots show, or the reason they do not is in <see cref="PreviewMessage"/>.</summary>
     public bool PreviewSettled => _previewState != PreviewState.Loading;
+
+    /// <summary>Stops taking a gate's screenshots, closing the browser: the window calls it as it closes.</summary>
+    public void StopPreview() => _preview.Stop();
+
+    /// <summary>"Try again": takes the screenshots again (after <c>news home preview</c> put the draft back on the server).</summary>
+    public void TryPreviewAgain()
+    {
+        if (PreviewCanRetry)
+        {
+            _preview.Retry();
+        }
+    }
 
     /// <summary>The dialog's question for Reject.</summary>
     public string RejectQuestion => Selected?.Source is GateSnapshot g ? "Reject " + Preset(g.Preset).Name + " " + g.Run + " at gate " + g.Gate + "?" : "";
@@ -675,6 +691,7 @@ public sealed partial class DeskViewModel : ObservableObject
         HasPreview = outcome.State != PreviewState.None;
         PreviewReady = outcome.State == PreviewState.Ready;
         PreviewIsProblem = outcome.State == PreviewState.Refused;
+        PreviewCanRetry = outcome.CanRetry;
         PreviewMessage = outcome.Message;
         PreviewShots = outcome.Shots;
         OnPropertyChanged(nameof(PreviewSettled));

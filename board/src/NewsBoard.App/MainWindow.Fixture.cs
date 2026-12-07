@@ -93,6 +93,7 @@ public sealed partial class MainWindow
             if (ContentFrame.Content is DeskPage desk)
             {
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
+                await Console.Out.WriteLineAsync("approve-in-view " + (desk.ApproveInView(Root) ? "yes" : "no"));
             }
             else
             {

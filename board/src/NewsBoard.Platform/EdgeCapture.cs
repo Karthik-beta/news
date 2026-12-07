@@ -3,7 +3,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.Win32.SafeHandles;
 
 namespace NewsBoard.Platform;
 
@@ -47,6 +49,9 @@ public static class EdgeCapture
         try
         {
             edge = Start(FindEdge(), profile);
+            // Edge dies with Board: a job object that kills what is in it when its last handle closes, which Windows does
+            // when Board exits or crashes. (Edge's own children are born after this, a moment after it starts.)
+            using var job = KillWithBoard(edge);
             var (port, path) = await WaitForPortAsync(edge, Path.Combine(profile, "DevToolsActivePort"), limit.Token);
             using var socket = new ClientWebSocket();
             await socket.ConnectAsync(new Uri("ws://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + path), limit.Token);
@@ -62,6 +67,11 @@ public static class EdgeCapture
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException("Microsoft Edge took longer than " + ((int)budget.TotalSeconds).ToString(CultureInfo.InvariantCulture) + " seconds.");
+        }
+        catch (Exception e) when (cancellationToken.IsCancellationRequested && e is WebSocketException or IOException or ObjectDisposedException)
+        {
+            // The socket reports its own end when the caller cancels; to the caller that is the cancel it asked for.
+            throw new OperationCanceledException(cancellationToken);
         }
         catch (Exception e) when (e is Win32Exception or WebSocketException or JsonException or KeyNotFoundException
             or InvalidOperationException or FormatException or ObjectDisposedException)
@@ -99,6 +109,29 @@ public static class EdgeCapture
         }
 
         return Process.Start(start) ?? throw new IOException("Microsoft Edge did not start.");
+    }
+
+    private static SafeFileHandle KillWithBoard(Process edge)
+    {
+        var job = NativeMethods.CreateJobObject(0, 0);
+        try
+        {
+            var limits = new JobObjectExtendedLimitInformation();
+            limits.BasicLimitInformation.LimitFlags = NativeMethods.JobObjectLimitKillOnJobClose;
+            if (job.IsInvalid
+                || !NativeMethods.SetInformationJobObject(job, NativeMethods.JobObjectExtendedLimitInformationClass, in limits, (uint)Marshal.SizeOf<JobObjectExtendedLimitInformation>())
+                || !NativeMethods.AssignProcessToJobObject(job, edge.SafeHandle))
+            {
+                throw new IOException("Board could not tie Microsoft Edge to itself (Windows error " + Marshal.GetLastWin32Error().ToString(CultureInfo.InvariantCulture) + ").");
+            }
+
+            return job;
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
     }
 
     // Edge writes the port and the browser's WebSocket path to <profile>/DevToolsActivePort once it listens.
