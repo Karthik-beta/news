@@ -61,6 +61,8 @@ mod overview;
 mod pages;
 #[path = "postgres/presets.rs"]
 mod presets;
+#[path = "postgres/presets_miniflare.rs"]
+mod presets_miniflare;
 #[path = "postgres/press.rs"]
 mod press;
 #[path = "postgres/press_miniflare.rs"]
