@@ -18,6 +18,10 @@ public sealed class DeskTests
     // gate.approve.json: the fixture gate's subject_sha, which Board must recompute from summary and preview.
     private const string FixtureSha = "de786c5e9f49c26edac9ad697c11dc0e9965a58aa4619974c7cf6f74d6d7b941";
 
+    // status.json, a_frontpage_gate_with_the_four_views: the gate's preview names the draft's hash and four views.
+    private const string PreviewCase = "a_frontpage_gate_with_the_four_views";
+    private const string PreviewSha = "5d2a9f0c7e41b8a63c1f0e9d4b7a2c85f3e6d1a09b8c7e4f2a5d3c6b1e0f9a74";
+
     [Fact]
     public async Task TheInboxIsInAttentionOrder()
     {
@@ -418,14 +422,198 @@ public sealed class DeskTests
         Assert.StartsWith("The Desk could not read the status board. The Bureau service is starting", desk.InboxNote, StringComparison.Ordinal);
     }
 
-    private static DeskViewModel Desk(IHotline hotline, TimeProvider time)
+    [Fact]
+    public async Task TheFourScreenshotsShowWhenTheServersHeaderIsTheDraftsHash()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var shooter = new Shooter { Header = PreviewSha };
+        var desk = Desk(hotline, Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+
+        Assert.True(desk.HasPreview);
+        Assert.True(desk.PreviewReady);
+        Assert.False(desk.PreviewIsProblem);
+        Assert.Equal("", desk.PreviewMessage);
+        string[] expected = ["Light, phone, 390 by 844", "Light, desktop, 1,440 by 900", "Dark, phone, 390 by 844", "Dark, desktop, 1,440 by 900"];
+        Assert.Equal(expected, desk.PreviewShots.Select(s => s.Label));
+        Assert.Equal(1, shooter.Calls);
+        Assert.True(desk.CanApprove);
+    }
+
+    [Fact]
+    public async Task AnotherDraftOnTheServerShowsNoScreenshotsAndApproveStaysOff()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var desk = Desk(hotline, Always(), new Shooter { Header = new string('a', 64) });
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+
+        Assert.True(desk.HasPreview);
+        Assert.False(desk.PreviewReady);
+        Assert.True(desk.PreviewIsProblem);
+        Assert.Empty(desk.PreviewShots);
+        Assert.StartsWith("The preview server holds a different draft from the one this gate asks about", desk.PreviewMessage, StringComparison.Ordinal);
+        Assert.EndsWith(" Approve stays off.", desk.PreviewMessage, StringComparison.Ordinal);
+
+        // Request changes and Reject stay available; Approve does not, by button or by key, and nothing is sent.
+        Assert.True(desk.CanDecide);
+        Assert.False(desk.CanApprove);
+        await desk.ApproveAsync();
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "gate.approve");
+    }
+
+    [Fact]
+    public async Task NoHeaderFromTheServerShowsNoScreenshots()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var desk = Desk(hotline, Always(), new Shooter { Header = null });
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+
+        Assert.False(desk.PreviewReady);
+        Assert.StartsWith("The preview server did not say which draft it holds (it sent no X-News-Preview)", desk.PreviewMessage, StringComparison.Ordinal);
+        Assert.False(desk.CanApprove);
+    }
+
+    [Fact]
+    public async Task AFailureToTakeThemIsSaidInWordsAndApproveStaysOff()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var desk = Desk(hotline, Always(), new Shooter { Throws = new IOException("Microsoft Edge is not installed.") });
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await Settled(desk);
+
+        Assert.Equal("Board could not take the screenshots: Microsoft Edge is not installed. Approve stays off.", desk.PreviewMessage);
+        Assert.True(desk.PreviewIsProblem);
+        Assert.False(desk.CanApprove);
+    }
+
+    [Fact]
+    public async Task ApproveWaitsForTheScreenshotsToLoad()
+    {
+        var hotline = new Scripted();
+        hotline.Reply("status", PreviewCase);
+        var hold = new TaskCompletionSource();
+        var shooter = new Shooter { Header = PreviewSha, Hold = hold };
+        var desk = Desk(hotline, Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(desk.HasPreview);
+        Assert.False(desk.PreviewSettled);
+        Assert.StartsWith("Taking four screenshots of the home page with this draft.", desk.PreviewMessage, StringComparison.Ordinal);
+        Assert.False(desk.PreviewIsProblem);
+        Assert.True(desk.CanDecide);
+        Assert.False(desk.CanApprove);
+        await desk.ApproveAsync();
+        Assert.DoesNotContain(hotline.Sent, s => s.Command == "gate.approve");
+
+        hold.SetResult();
+        await Settled(desk);
+        Assert.True(desk.CanApprove);
+        await desk.ApproveAsync();
+        Assert.Contains(hotline.Sent, s => s.Command == "gate.approve");
+    }
+
+    [Fact]
+    public async Task ARefreshThatBringsTheSameGateDoesNotTakeThemAgainAndAnotherRowStopsTheTaking()
+    {
+        var hotline = new Scripted();
+        hotline.Change("status", data => GateOf(data)["preview"] = PreviewNode());
+        var hold = new TaskCompletionSource();
+        var shooter = new Shooter { Header = PreviewSha, Hold = hold };
+        var desk = Desk(hotline, Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(1, shooter.Calls);
+        Assert.False(shooter.Token.IsCancellationRequested);
+
+        // Another row: the browser is told to stop and the section goes.
+        desk.SelectNext();
+        Assert.True(shooter.Token.IsCancellationRequested);
+        Assert.False(desk.HasPreview);
+        Assert.Empty(desk.PreviewShots);
+        hold.SetResult();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.False(desk.HasPreview);
+    }
+
+    [Fact]
+    public async Task APreviewThatIsNotThePageOnThisComputerOrHasNoHashIsNeverPhotographed()
+    {
+        foreach (var preview in new[] { PreviewNode(url: "http://example.com/"), PreviewNode(url: "https://127.0.0.1:4390/"), PreviewNode(sha: null), PreviewNode(sha: "ABC") })
+        {
+            var hotline = new Scripted();
+            hotline.Change("status", data => GateOf(data)["preview"] = preview.DeepClone());
+            var shooter = new Shooter { Header = PreviewSha };
+            var desk = Desk(hotline, Always(), shooter);
+            await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+            Assert.Equal(0, shooter.Calls);
+            Assert.True(desk.PreviewIsProblem);
+            Assert.False(desk.CanApprove);
+            Assert.EndsWith(" Approve stays off.", desk.PreviewMessage, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task AGateWithoutViewsIsNotHeldBack()
+    {
+        var shooter = new Shooter();
+        var desk = Desk(new Scripted(), Always(), shooter);
+        await desk.RefreshAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(desk.IsGateDetail);
+        Assert.False(desk.HasPreview);
+        Assert.True(desk.PreviewSettled);
+        Assert.True(desk.CanApprove);
+        Assert.Equal(0, shooter.Calls);
+    }
+
+    private static async Task Settled(DeskViewModel desk)
+    {
+        for (var i = 0; i < 500 && !desk.PreviewSettled; i++)
+        {
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(desk.PreviewSettled);
+    }
+
+    // The first gate in the status reply (the fixture afternoon's Frontpage gate).
+    private static JsonNode GateOf(JsonNode status) =>
+        status["waiting"]!.AsArray().First(w => w!["kind"]!.GetValue<string>() == "gate")!["gate"]!;
+
+    // A preview as the CLI's `news home preview` gives it, in the gate: {draft_id, url, sha256, views}.
+    private static JsonObject PreviewNode(string? sha = PreviewSha, string url = "http://127.0.0.1:4390/")
+    {
+        var views = new JsonArray();
+        foreach (var (theme, size, width, height) in new[] { ("light", "phone", 390, 844), ("light", "desktop", 1440, 900), ("dark", "phone", 390, 844), ("dark", "desktop", 1440, 900) })
+        {
+            views.Add(new JsonObject { ["theme"] = theme, ["size"] = size, ["width"] = width, ["height"] = height, ["url"] = url });
+        }
+
+        var node = new JsonObject { ["draft_id"] = 23, ["url"] = url, ["views"] = views };
+        if (sha is not null)
+        {
+            node["sha256"] = sha;
+        }
+
+        return node;
+    }
+
+    private static DeskViewModel Desk(IHotline hotline, TimeProvider time, IPreviewShooter? shooter = null)
     {
         // Without a UI context the guard arms on its timer's own call.
         var context = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(null);
         var guard = new HTierGuard(time);
         SynchronizationContext.SetSynchronizationContext(context);
-        return new DeskViewModel(hotline, guard);
+        return new DeskViewModel(hotline, guard, shooter);
     }
 
     private static CountingTime Always() => new(fire: true);
@@ -455,12 +643,9 @@ public sealed class DeskTests
             {
                 await hold.Task;
             }
-            if (_cases.TryGetValue(command, out var name) || command.StartsWith("gate.", StringComparison.Ordinal))
-            {
-                return FromFile(command, name);
-            }
-
-            var reply = await _fixture.RequestAsync(command, args, cancellationToken);
+            var reply = _cases.TryGetValue(command, out var name) || command.StartsWith("gate.", StringComparison.Ordinal)
+                ? FromFile(command, name)
+                : await _fixture.RequestAsync(command, args, cancellationToken);
             if (!_changes.TryGetValue(command, out var change))
             {
                 return reply;
@@ -487,6 +672,39 @@ public sealed class DeskTests
                 : cases.Single(c => c.GetProperty("name").GetString() == name);
             var reply = chosen.GetProperty("reply");
             return HotlineReply.Parse(Encoding.UTF8.GetBytes(reply.GetRawText()), reply.GetProperty("id").GetString()!);
+        }
+    }
+
+    /// <summary>A browser that is not one: every capture says <see cref="Header"/>; it can be held, made to fail, and counts its calls.</summary>
+    private sealed class Shooter : IPreviewShooter
+    {
+        private static readonly byte[] Png = [1, 2, 3];
+
+        public int Calls { get; private set; }
+
+        public string? Header { get; set; }
+
+        public Exception? Throws { get; set; }
+
+        public TaskCompletionSource? Hold { get; set; }
+
+        public CancellationToken Token { get; private set; }
+
+        public async Task<IReadOnlyList<PreviewCapture>> ShootAsync(IReadOnlyList<PreviewView> views, CancellationToken cancellationToken)
+        {
+            Calls++;
+            Token = cancellationToken;
+            if (Hold is { } hold)
+            {
+                await hold.Task.WaitAsync(cancellationToken);
+            }
+
+            if (Throws is { } failure)
+            {
+                throw failure;
+            }
+
+            return [.. views.Select(_ => new PreviewCapture(Header, Png))];
         }
     }
 

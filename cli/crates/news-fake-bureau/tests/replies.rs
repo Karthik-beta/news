@@ -109,6 +109,12 @@ async fn scenarios_pick_their_cases() {
         (&json!(0), &json!(null)),
         "{r}"
     );
+    let home = FixtureService::new(Scenario::HomePreview).unwrap();
+    let r = ask(&home, "status", json!({})).await;
+    assert_eq!(waiting(&r), 1);
+    let preview = &r["envelope"]["data"]["waiting"][0]["gate"]["preview"];
+    assert_eq!(preview["views"].as_array().map(Vec::len), Some(4), "{r}");
+    assert_eq!(preview["sha256"].as_str().map(str::len), Some(64), "{r}");
 
     // A read with args no fixture has still renders (Board picks its own page size).
     let r = ask(&needs, "run.list", json!({"limit": 50})).await;

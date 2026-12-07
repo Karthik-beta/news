@@ -40,7 +40,7 @@ const RUN_SHOW: &str = "run.show";
 /// The pause before each replayed event, so the subscriber is listening.
 const EVENT_GAP: Duration = Duration::from_millis(200);
 
-pub const USAGE: &str = "usage: news-fake-bureau [--pipe news-hotline-test-<letters, digits, ->] [--scenario needs-you|quiet|failures|service-down|empty-plan] [--exit-with-stdin]";
+pub const USAGE: &str = "usage: news-fake-bureau [--pipe news-hotline-test-<letters, digits, ->] [--scenario needs-you|quiet|failures|service-down|empty-plan|home-preview] [--exit-with-stdin]";
 
 /// The full pipe path for `--pipe`, or why the name is refused. Board's rule: the prefix, then at least one
 /// ASCII letter, digit or `-`, so the name cannot climb out of the test namespace.
@@ -75,14 +75,18 @@ pub enum Scenario {
     /// A Catchup waits at its plan gate with nothing to write: no pages, no chunks, no token estimate, and
     /// the stories it skipped, with why. Nothing else is running or waiting; no events.
     EmptyPlan,
+    /// A Frontpage gate whose preview names the four views, the page's URL and the draft's SHA-256: Board
+    /// takes the screenshots and checks `X-News-Preview` against that hash. Nothing else waits; no events.
+    HomePreview,
 }
 
-pub const SCENARIOS: [(&str, Scenario); 5] = [
+pub const SCENARIOS: [(&str, Scenario); 6] = [
     ("needs-you", Scenario::NeedsYou),
     ("quiet", Scenario::Quiet),
     ("failures", Scenario::Failures),
     ("service-down", Scenario::ServiceDown),
     ("empty-plan", Scenario::EmptyPlan),
+    ("home-preview", Scenario::HomePreview),
 ];
 
 /// (scenario, command, case) chosen ahead of the first success case.
@@ -104,6 +108,11 @@ pub const NAMED: &[(Scenario, &str, &str)] = &[
         Scenario::EmptyPlan,
         "status",
         "a_catchup_plan_with_nothing_to_write",
+    ),
+    (
+        Scenario::HomePreview,
+        "status",
+        "a_frontpage_gate_with_the_four_views",
     ),
     (Scenario::Failures, "run.list", "recent_with_a_failure"),
     (Scenario::Failures, "run.show", "failed_flash"),

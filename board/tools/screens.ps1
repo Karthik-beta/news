@@ -17,7 +17,10 @@
 # theme's ink, ink-2, wash and rule on a transparent background. Those two also get <name>-window.png: the window
 # copied off the screen, with the caption buttons and the backdrop that the in-app PNG cannot hold. Settings, Updates
 # is shot in each canned update state (--updates available, current, failed), and the Desk with its update line, which
-# must keep three inbox rows.
+# must keep three inbox rows. The Frontpage gate's four screenshots (ADR 0010, section 6) are shot twice: scenario
+# home-preview serves a stand-in page on the gate's loopback URL with X-News-Preview equal to the gate's draft hash (the
+# screenshots show and Approve is on), and home-preview-stale serves the same page with another hash (no screenshots, a
+# plain message, Approve off). Both run the fake Bureau's home-preview scenario; Board's own headless Edge takes the shots.
 #
 #   pwsh board/tools/screens.ps1 -Board <NewsBoard.exe> -Fake <news-fake-bureau.exe> -Out <folder>
 param(
@@ -30,6 +33,8 @@ param(
     'failures'     = @('desk', 'runs')
     'service-down' = @('desk')
     'empty-plan'   = @('desk')
+    'home-preview' = @('desk')
+    'home-preview-stale' = @('desk')
   },
   [string[]]$Themes = @('light', 'dark'),
   # design/board.md: a common laptop window and the 720 x 480 minimum.
@@ -128,10 +133,54 @@ function Invoke-Shot([string]$Name, [string[]]$ShotArgs, [switch]$Window) {
   return $log
 }
 
+# The home-preview scenarios' stand-in for the preview server: a page on the gate's own loopback URL that answers
+# X-News-Preview with the header it is given, one request at a time. A browser may open a connection and send nothing, so
+# a read gives up after 1.5 s. It runs as its own process (a job cannot be stopped while it waits for a connection).
+$previewGate = ((Get-Content (Join-Path $PSScriptRoot '../../contracts/hotline/fixtures/status.json') -Raw | ConvertFrom-Json).cases |
+    Where-Object { $_.name -eq 'a_frontpage_gate_with_the_four_views' }).reply.envelope.data.waiting[0].gate.preview
+$servePreview = {
+  param([int]$Port, [string]$Header)
+  $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $Port)
+  $listener.Start()
+  $page = '<!doctype html><meta charset="utf-8"><title>Home page preview</title><style>body{margin:0;padding:24px;font:20px sans-serif;background:#fbfaf5;color:#1a1a1a}@media (prefers-color-scheme:dark){body{background:#16161a;color:#eeeae0}}h1{font-size:40px;margin:0 0 12px}</style><h1>The home page with this draft</h1><p>A stand-in for the preview server, with the colour scheme and the width the browser was given.</p><p id="size"></p><script>size.textContent=innerWidth+" by "+innerHeight+(matchMedia("(prefers-color-scheme:dark)").matches?", dark":", light")</script>'
+  $body = [Text.Encoding]::UTF8.GetBytes($page)
+  $head = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 200 OK`r`nContent-Type: text/html; charset=utf-8`r`nCache-Control: no-store`r`nX-News-Preview: $Header`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n")
+  while ($true) {
+    $client = $listener.AcceptTcpClient()
+    try {
+      $stream = $client.GetStream()
+      $stream.ReadTimeout = 1500
+      $buffer = [byte[]]::new(4096)
+      $seen = ''
+      while (-not $seen.Contains("`r`n`r`n")) {
+        $n = $stream.Read($buffer, 0, $buffer.Length)
+        if ($n -eq 0) { break }
+        $seen += [Text.Encoding]::ASCII.GetString($buffer, 0, $n)
+      }
+      if ($seen.Contains("`r`n`r`n")) { $stream.Write($head, 0, $head.Length); $stream.Write($body, 0, $body.Length) }
+    }
+    catch { }
+    finally { $client.Close() }
+  }
+}
+
 foreach ($scenario in $Plan.Keys) {
   $pipe = 'news-hotline-test-' + [guid]::NewGuid().ToString('N')
+  $fakeScenario = $scenario -replace '-stale$', ''
+  $previewJob = $null
+  if ($fakeScenario -eq 'home-preview') {
+    $header = if ($scenario -like '*-stale') { 'a' * 64 } else { $previewGate.sha256 }
+    $port = ([Uri]$previewGate.url).Port
+    $serverScript = Join-Path $Out 'preview-server.ps1'
+    Set-Content $serverScript $servePreview.ToString()
+    $previewJob = Start-Process (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-File', $serverScript, '-Port', $port, '-Header', $header) -PassThru -WindowStyle Hidden
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline) {
+      try { [Net.Sockets.TcpClient]::new('127.0.0.1', $port).Close(); break } catch { Start-Sleep -Milliseconds 200 }
+    }
+  }
   $start = [Diagnostics.ProcessStartInfo]::new($Fake)
-  foreach ($arg in '--pipe', $pipe, '--scenario', $scenario, '--exit-with-stdin') { $start.ArgumentList.Add($arg) }
+  foreach ($arg in '--pipe', $pipe, '--scenario', $fakeScenario, '--exit-with-stdin') { $start.ArgumentList.Add($arg) }
   $start.UseShellExecute = $false
   $start.RedirectStandardInput = $true
   $start.RedirectStandardOutput = $true
@@ -149,6 +198,10 @@ foreach ($scenario in $Plan.Keys) {
           $name = "$screen$(if ($form) { '-form' })-$scenario-$theme-$size"
           $log = Invoke-Shot $name (@('--screen', $screen, '--theme', $theme, '--size', $size) + @(if ($form) { '--open-form' }))
           if ($form -and -not (Select-String -Path $log -Pattern '^form-in-view yes' -Quiet)) { $problems += "$name does not show the form's questions" }
+          if ($fakeScenario -eq 'home-preview') {
+            $want = if ($scenario -like '*-stale') { 'preview refused approve off' } else { 'preview ready approve on' }
+            if (-not (Select-String -Path $log -Pattern "^$want" -Quiet)) { $problems += "$name did not end as '$want'" }
+          }
           $match = Select-String -Path $log -Pattern 'switch-ms \S+ ([\d.]+)' | Select-Object -First 1
           if ($match) {
             $switches += [pscustomobject]@{ shot = $name; screen = $screen; switch_ms = [double]$match.Matches[0].Groups[1].Value }
@@ -228,6 +281,7 @@ foreach ($scenario in $Plan.Keys) {
   finally {
     $fakeProcess.StandardInput.Close()
     if (-not $fakeProcess.WaitForExit(10000)) { $fakeProcess.Kill() }
+    if ($previewJob) { Stop-Process -Id $previewJob.Id -Force -ErrorAction Ignore }
   }
 }
 

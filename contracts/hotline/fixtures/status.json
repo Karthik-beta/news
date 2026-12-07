@@ -483,6 +483,144 @@
           "truncated": false
         }
       }
+    },
+    {
+      "name": "a_frontpage_gate_with_the_four_views",
+      "request": {
+        "v": 1,
+        "id": "b-2005",
+        "cmd": "status",
+        "args": {}
+      },
+      "reply": {
+        "v": 1,
+        "id": "b-2005",
+        "envelope": {
+          "ok": true,
+          "data": {
+            "as_of": "2026-12-01T09:12:44.381204Z",
+            "time_zone": "Pacific/Auckland",
+            "service": {
+              "state": "up",
+              "settings_version": 7
+            },
+            "heavy_slot": null,
+            "running": [],
+            "waiting": [
+              {
+                "kind": "gate",
+                "run_id": "3b9c6e1a-7d24-4f58-a1e0-5c8d2f7b9a64",
+                "short_id": "r_f4v8",
+                "preset": "frontpage",
+                "since": "2026-12-01T08:52:30.000000Z",
+                "summary": {
+                  "text": "Curation draft 23: 6 pages, lead 2026/12/us-payrolls-november-2026"
+                },
+                "gate": {
+                  "run_id": "3b9c6e1a-7d24-4f58-a1e0-5c8d2f7b9a64",
+                  "short_id": "r_f4v8",
+                  "preset": "frontpage",
+                  "gate": "publish",
+                  "round": 1,
+                  "step": "review",
+                  "since": "2026-12-01T08:52:30.000000Z",
+                  "subject_sha": "17d5073d40c297b42a1d2cf821105d36f603438417e1a2fc1b7a2a454a66df05",
+                  "summary": {
+                    "text": "Curation draft 23: 6 pages, lead 2026/12/us-payrolls-november-2026",
+                    "draft_id": 23,
+                    "rationale": "Payrolls lead the page; the ECB decision moves down one place.",
+                    "subject_hash": "b1f4c8e27a5d09364c2e8f1a7b3d5069e4a2c7f81d6b3095a8e4c1f7d2b60a93",
+                    "subject_items": ["curation-draft-23"],
+                    "whole_subject": true
+                  },
+                  "preview": {
+                    "draft_id": 23,
+                    "url": "http://127.0.0.1:4390/",
+                    "sha256": "5d2a9f0c7e41b8a63c1f0e9d4b7a2c85f3e6d1a09b8c7e4f2a5d3c6b1e0f9a74",
+                    "views": [
+                      {
+                        "theme": "light",
+                        "size": "phone",
+                        "width": 390,
+                        "height": 844,
+                        "url": "http://127.0.0.1:4390/"
+                      },
+                      {
+                        "theme": "light",
+                        "size": "desktop",
+                        "width": 1440,
+                        "height": 900,
+                        "url": "http://127.0.0.1:4390/"
+                      },
+                      {
+                        "theme": "dark",
+                        "size": "phone",
+                        "width": 390,
+                        "height": 844,
+                        "url": "http://127.0.0.1:4390/"
+                      },
+                      {
+                        "theme": "dark",
+                        "size": "desktop",
+                        "width": 1440,
+                        "height": 900,
+                        "url": "http://127.0.0.1:4390/"
+                      }
+                    ]
+                  },
+                  "actions": ["gate.approve", "gate.changes", "gate.reject"]
+                },
+                "paused_reason": null,
+                "resume_at": null,
+                "actions": ["gate.approve", "gate.changes", "gate.reject"]
+              }
+            ],
+            "queued": [],
+            "due": {
+              "schedules": [],
+              "diary": [],
+              "stories_waiting": null,
+              "frontpage": null,
+              "huddle": null,
+              "rollcall": null
+            },
+            "problems": {
+              "sources": [],
+              "dead_jobs": {
+                "total": 0,
+                "by_class": {},
+                "since_salvage": null
+              },
+              "failed_runs": [],
+              "refused_control": [],
+              "usage": {
+                "known": false,
+                "bureau_today": null,
+                "bureau_week": null,
+                "total_today": null,
+                "total_week": null,
+                "cap_today": null,
+                "cap_week": null,
+                "reserve_today": null,
+                "reserve_week": null
+              }
+            },
+            "next": {
+              "action": "none",
+              "preset": null,
+              "run_id": null,
+              "short_id": null,
+              "args": null,
+              "rule": "nothing_due",
+              "reason": "Nothing is due."
+            },
+            "text": "Nothing is running. Frontpage r_f4v8 waits at its publish gate."
+          },
+          "warnings": [],
+          "truncated": false
+        }
+      },
+      "note": "The Frontpage gate as the service opens it: preview is {draft_id, url, sha256, views}. Board takes the four screenshots from url and shows them only when X-News-Preview equals sha256. url is a port the screenshot harness (board/tools/screens.ps1) serves a stand-in page on."
     }
   ]
 }

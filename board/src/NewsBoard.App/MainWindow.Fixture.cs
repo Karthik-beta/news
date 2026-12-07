@@ -68,8 +68,20 @@ public sealed partial class MainWindow
                 await FramesAsync(3);
             }
 
+            // A Frontpage gate's screenshots are taken by a browser: wait for them (30 s at most), so the shot shows how the gate
+            // ends up, and say what it ended as, for screens.ps1 to check.
+            for (var i = 0; i < 300 && !Shell.Desk.PreviewSettled; i++)
+            {
+                await Task.Delay(100);
+            }
+
+            await FramesAsync(6);
+
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
+            var gates = Shell.Desk;
+            var preview = !gates.HasPreview ? "none" : gates.PreviewReady ? "ready" : gates.PreviewIsProblem ? "refused" : "loading";
+            await Console.Out.WriteLineAsync($"preview {preview} approve {(gates.CanApprove ? "on" : "off")}");
             // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback, which is the paper
             // (read from the window, so it is the colour of the theme the window is in now).
             Root.Background = Paper.Background;

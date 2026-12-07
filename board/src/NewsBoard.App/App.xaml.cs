@@ -54,7 +54,7 @@ public partial class App : Application
             IHotline hotline = _options.SelfTest ? new BuiltInFixture() : new HotlineClient(connect);
             // The self-test and the fake Bureau never reach GitHub: canned channel files, every action refused.
             IUpdateHost updates = _options.SelfTest || _options.IsFixture ? new CannedUpdateHost(_options.Updates ?? "current") : new WindowsUpdateHost();
-            _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System, updates), _options);
+            _window = new MainWindow(new ShellViewModel(hotline, TimeProvider.System, updates, new EdgePreviewShooter()), _options);
             _window.Activate();
             if (!_options.Automated && !_options.IsFixture && AppPackage.IsPackaged)
             {

@@ -34,6 +34,7 @@ public sealed partial class DeskViewModel : ObservableObject
 
     private readonly IHotline _hotline;
     private readonly HTierGuard _guard;
+    private readonly PreviewLoader _preview;
     private Dictionary<string, PresetInfo> _presets = new(StringComparer.Ordinal);
     private StatusBoard? _status;
     private TimeZoneInfo _zone = TimeZoneInfo.Local;
@@ -41,17 +42,22 @@ public sealed partial class DeskViewModel : ObservableObject
     private string? _problem;
     private Task? _refresh;
     private bool _busy;
+    private PreviewState _previewState = PreviewState.None;
 
-    /// <summary>A Desk that reads through <paramref name="hotline"/>; its gate controls obey <paramref name="guard"/>.</summary>
-    public DeskViewModel(IHotline hotline, HTierGuard guard)
+    /// <summary>
+    /// A Desk that reads through <paramref name="hotline"/>; its gate controls obey <paramref name="guard"/>; a Frontpage
+    /// gate's four screenshots are taken by <paramref name="shooter"/> (none: a build with no browser).
+    /// </summary>
+    public DeskViewModel(IHotline hotline, HTierGuard guard, IPreviewShooter? shooter = null)
     {
         _hotline = hotline;
         _guard = guard;
+        _preview = new PreviewLoader(shooter ?? new NoPreviewShooter(), ShowPreview);
         _guard.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(HTierGuard.IsArmed))
             {
-                OnPropertyChanged(nameof(CanDecide));
+                NotifyDecide();
             }
         };
         Rows = new InboxRows();
@@ -78,6 +84,8 @@ public sealed partial class DeskViewModel : ObservableObject
         Note = "";
         DecisionAnswer = "";
         AnswerLine = "";
+        PreviewMessage = "";
+        PreviewShots = [];
     }
 
     /// <summary>The inbox: group headings and rows, in attention order.</summary>
@@ -169,6 +177,7 @@ public sealed partial class DeskViewModel : ObservableObject
     /// <summary>The detail is a gate: the decision block shows.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDecide))]
+    [NotifyPropertyChangedFor(nameof(CanApprove))]
     [NotifyPropertyChangedFor(nameof(ShowRawSubject))]
     public partial bool IsGateDetail { get; private set; }
 
@@ -247,6 +256,35 @@ public sealed partial class DeskViewModel : ObservableObject
 
     /// <summary>Approve, Request changes and Reject may act: a gate is shown, its subject hashed, the guard armed, nothing in flight.</summary>
     public bool CanDecide => IsGateDetail && _guard.IsArmed && !_busy && Selected?.Source is GateSnapshot { Refusal: null };
+
+    /// <summary>
+    /// Approve may act: <see cref="CanDecide"/>, and, on a gate whose preview names screenshots, all four have loaded
+    /// with the server's <c>X-News-Preview</c> equal to the gate's draft hash. Request changes and Reject do not wait for them.
+    /// </summary>
+    public bool CanApprove => CanDecide && _previewState is PreviewState.None or PreviewState.Ready;
+
+    /// <summary>The selected gate's preview names screenshots: the "home page with this draft" section shows.</summary>
+    [ObservableProperty]
+    public partial bool HasPreview { get; private set; }
+
+    /// <summary>The four screenshots loaded and match the draft: <see cref="PreviewShots"/> show.</summary>
+    [ObservableProperty]
+    public partial bool PreviewReady { get; private set; }
+
+    /// <summary>Why the screenshots are not shown, or that they are being taken, in words.</summary>
+    [ObservableProperty]
+    public partial string PreviewMessage { get; private set; }
+
+    /// <summary>The message is a refusal (bold ink), not "taking the screenshots".</summary>
+    [ObservableProperty]
+    public partial bool PreviewIsProblem { get; private set; }
+
+    /// <summary>The four screenshots, once <see cref="PreviewReady"/>; the view draws them.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<PreviewShot> PreviewShots { get; private set; }
+
+    /// <summary>Not being taken now: the screenshots show, or the reason they do not is in <see cref="PreviewMessage"/>.</summary>
+    public bool PreviewSettled => _previewState != PreviewState.Loading;
 
     /// <summary>The dialog's question for Reject.</summary>
     public string RejectQuestion => Selected?.Source is GateSnapshot g ? "Reject " + Preset(g.Preset).Name + " " + g.Run + " at gate " + g.Gate + "?" : "";
@@ -624,6 +662,31 @@ public sealed partial class DeskViewModel : ObservableObject
         }
     }
 
+    private void NotifyDecide()
+    {
+        OnPropertyChanged(nameof(CanDecide));
+        OnPropertyChanged(nameof(CanApprove));
+    }
+
+    private void ShowPreview(PreviewOutcome outcome)
+    {
+        var arrived = outcome.State == PreviewState.Ready && _previewState != PreviewState.Ready;
+        _previewState = outcome.State;
+        HasPreview = outcome.State != PreviewState.None;
+        PreviewReady = outcome.State == PreviewState.Ready;
+        PreviewIsProblem = outcome.State == PreviewState.Refused;
+        PreviewMessage = outcome.Message;
+        PreviewShots = outcome.Shots;
+        OnPropertyChanged(nameof(PreviewSettled));
+        if (arrived)
+        {
+            // The pictures have just appeared: hold Approve for the usual second, so a key aimed at the old screen cannot land.
+            _guard.Disarm();
+        }
+
+        NotifyDecide();
+    }
+
     private void Move(int by)
     {
         var index = Selected is null ? -1 : Rows.IndexOf(Selected);
@@ -668,8 +731,9 @@ public sealed partial class DeskViewModel : ObservableObject
         HashLine = gate is { Refusal: null } ? "Answer bound to " + gate.Sha + ", recomputed from the fields it covers." : "";
         var gates = Rows.Count(r => r.Kind == InboxKind.Gate);
         GateCountLine = gate is null ? "" : NewsFormat.Whole(gates) + (gates == 1 ? " gate open." : " gates open. Approving moves to the next one.");
-        OnPropertyChanged(nameof(CanDecide));
+        NotifyDecide();
         OnPropertyChanged(nameof(RejectQuestion));
+        _preview.Apply(gate);
     }
 
     private DetailText WaitingDetail(WaitingRun w, DateTimeOffset asOf)
@@ -707,7 +771,7 @@ public sealed partial class DeskViewModel : ObservableObject
     // the controls stay busy and the guard held, so a key pressed meanwhile cannot answer the decided gate again.
     private async Task DecideAsync(string command, GateTarget? target = null)
     {
-        if (!CanDecide || Selected?.Source is not GateSnapshot gate)
+        if (!CanDecide || (command == ApproveCommand && !CanApprove) || Selected?.Source is not GateSnapshot gate)
         {
             return;
         }
@@ -721,7 +785,7 @@ public sealed partial class DeskViewModel : ObservableObject
         }
 
         _busy = true;
-        OnPropertyChanged(nameof(CanDecide));
+        NotifyDecide();
         try
         {
             var reply = await _hotline.RequestAsync(command, AnswerArgs(gate, Note));
@@ -757,7 +821,7 @@ public sealed partial class DeskViewModel : ObservableObject
         {
             _busy = false;
             _guard.Disarm();
-            OnPropertyChanged(nameof(CanDecide));
+            NotifyDecide();
         }
     }
 

@@ -330,7 +330,10 @@ async fn review(cx: &StepCx) -> Result<StepOutcome, StepError> {
         subject,
         summary: json!({"text": format!("Curation draft {id}: {n} pages, lead {}", st.draft.slots.lead.page_id),
                         "draft_id": id, "rationale": st.draft.rationale}),
-        preview: Some(json!({"draft_id": id, "url": preview["url"], "views": preview["views"]})),
+        // `sha256` is what `X-News-Preview` must say when Board takes the screenshots (ADR 0010, section 6).
+        preview: Some(
+            json!({"draft_id": id, "url": preview["url"], "sha256": preview["sha256"], "views": preview["views"]}),
+        ),
         // Home publish acts on the whole draft, never on one item.
         whole_subject: true,
     }]))
