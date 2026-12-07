@@ -33,3 +33,8 @@ other ops. The drain stops on a row with no answer (order matters) and carries o
 
 Tests: `cargo test -p news-press` (client, pacing, budget, bundle; no network, virtual clock) and the
 Postgres tests in `cli/crates/news/tests/postgres/press.rs` (`bun run test:integration`).
+`press_miniflare.rs` there runs the live client (`HttpPress`, `ReqwestApi`) in a child process against the real
+`workers/api` handlers on Miniflare (`workers/api/test/press/`), kills that process with SIGKILL after the API
+accepted a page and before its row was marked sent, and checks that nothing is half-published and that the resend
+carries the same `Idempotency-Key` and bytes (the API replays it). It needs Node 22 and `bun install` as well as
+Postgres; CI's PostgreSQL job sets up both.
