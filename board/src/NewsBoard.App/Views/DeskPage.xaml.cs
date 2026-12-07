@@ -110,9 +110,9 @@ public sealed partial class DeskPage
         }
     }
 
-    // A live region is announced only when told (WinUI does not watch the text).
+    // A live region is announced only when told (WinUI does not watch the text). A section not on screen yet has no peer.
     private static void Announce(UIElement element) =>
-        FrameworkElementAutomationPeer.CreatePeerForElement(element).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        FrameworkElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     // Single keys act only outside text fields and without Ctrl or Alt (design/board.md, "Keyboard map").
     private void OnDeskKeyDown(object sender, KeyRoutedEventArgs e)
