@@ -2,7 +2,7 @@
 title: "The Bank of Canada raised its target for the overnight rate to 2.50%"
 fly_title: "Canadian interest rates"
 summary: "The target replaced 2.25%, which had applied since 30 October 2025. The figures come from the Bank of Canada's Valet service."
-generator: "news-renderer 1.3.2"
+generator: "news-renderer 1.3.3"
 ---
 
 Canadian interest rates

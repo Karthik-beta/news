@@ -2,7 +2,7 @@
 title: "Steps: default"
 fly_title: "Component fixture"
 summary: "The Steps component's \"default\" fixture, rendered by the page renderer."
-generator: "news-renderer 1.3.2"
+generator: "news-renderer 1.3.3"
 ---
 
 Component fixture
