@@ -111,8 +111,10 @@ public sealed partial class DeskPage
     }
 
     // A live region is announced only when told (WinUI does not watch the text). A section not on screen yet has no peer.
+#pragma warning disable CA1508 // The annotation says never null; WinUI answers null for an element that is not on screen yet.
     private static void Announce(UIElement element) =>
         FrameworkElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+#pragma warning restore CA1508
 
     // Single keys act only outside text fields and without Ctrl or Alt (design/board.md, "Keyboard map").
     private void OnDeskKeyDown(object sender, KeyRoutedEventArgs e)
