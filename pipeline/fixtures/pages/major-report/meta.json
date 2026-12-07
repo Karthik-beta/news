@@ -34,7 +34,7 @@
   "path": "/2026/11/macro-us-gdp-wb-2025",
   "published_at": "2026-11-11T12:00:00Z",
   "region": "north-america",
-  "renderer_version": "1.3.2",
+  "renderer_version": "1.3.3",
   "schema": "meta.v1",
   "summary": "GDP in current US dollars rose by {dv_kzlk4w44czg7dxrt} from {pd_2024}, when it was {dp_2kkf6eorryn4eygg}, according to the World Bank's World Development Indicators.",
   "tags": [

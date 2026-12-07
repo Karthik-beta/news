@@ -194,6 +194,53 @@
     display: none;
   }
 }
+/* FP-19: a phone set of just the first label still shows the last from the plot width (em, scale.ts LAST_FROM_EM)
+   where the two clear each other; the set is picked for a 20em plot, but most phones draw a wider one. */
+@container chart-x (min-width: 22em) {
+  .chart-plot__x-label.is-last-from-22 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 24em) {
+  .chart-plot__x-label.is-last-from-24 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 26em) {
+  .chart-plot__x-label.is-last-from-26 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 28em) {
+  .chart-plot__x-label.is-last-from-28 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 30em) {
+  .chart-plot__x-label.is-last-from-30 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 32em) {
+  .chart-plot__x-label.is-last-from-32 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 34em) {
+  .chart-plot__x-label.is-last-from-34 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 36em) {
+  .chart-plot__x-label.is-last-from-36 {
+    display: block;
+  }
+}
+@container chart-x (min-width: 38em) {
+  .chart-plot__x-label.is-last-from-38 {
+    display: block;
+  }
+}
 
 /* A tight plot (narrower than 20em of its text): fewer x labels, chosen on the server for the room, each allowed to
    wrap to half the way to its neighbours; the first and last pinned inside the plot. The labels share one grid cell,
@@ -220,7 +267,8 @@
     translate: -50% 0;
     text-align: center;
     white-space: normal;
-    overflow-wrap: anywhere;
+    /* The plan thins tight labels until their words fit a 10em plot (scale.ts), so they wrap between words (FP-20). */
+    overflow-wrap: break-word;
   }
   .chart-plot__x .chart-plot__x-label.is-tight-first {
     translate: 0 0;
@@ -229,6 +277,25 @@
   .chart-plot__x .chart-plot__x-label.is-tight-last {
     translate: -100% 0;
     text-align: end;
+  } /* Just the first and last (FP-20): side by side when they fit whole, else the last takes a row of its own below,
+     each label wrapping between words to the axis's width from its stop. A word breaks only when it is wider than
+     the whole axis. */
+  .chart-plot__x.is-tight-ends {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    column-gap: var(--space-2);
+  }
+  .chart-plot__x.is-tight-ends .chart-plot__x-label.is-tight {
+    position: static;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    translate: none;
+    margin-inline-start: var(--x-label-at);
+  }
+  .chart-plot__x.is-tight-ends .chart-plot__x-label.is-tight-last {
+    margin-inline: auto calc(100% - var(--x-label-at));
   }
 }
 
