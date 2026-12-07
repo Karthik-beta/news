@@ -140,6 +140,34 @@ describe("x labels", () => {
     expect(rooms.get(mid)).toBeLessThanOrEqual(gap);
   });
 
+  it("thins tight labels until every word fits its room on a 10em plot, keeping first and last (FP-20)", () => {
+    const labels = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6", "Q7", "Q8"];
+    const xs = labels.map((_, i) => (i / 7) * 100);
+    // A 2ch value axis leaves about 8.6em of axis on a 10em plot: "Q1" (1.25em) fits a 19% room, so a middle stays.
+    expect(
+      xLabelPlan(labels, xs, { axis: 2 })
+        .filter((p) => p.tight)
+        .map((p) => p.label),
+    ).toEqual(["Q1", "Q4", "Q8"]);
+    // 8ch of row names leave about 5.2em: the first's room is too small for "Q1", so only the ends stay.
+    expect(
+      xLabelPlan(labels, xs, { axis: 8 })
+        .filter((p) => p.tight)
+        .map((p) => p.label),
+    ).toEqual(["Q1", "Q8"]);
+  });
+
+  it("shows the last of a two-label phone set from the plot width where it clears the first (FP-19)", () => {
+    const end = { phone: 6, wide: 6 };
+    const plan = xLabelPlan(["26 January 2022", "15 June 2022"], [0, 100], { axis: 4, end });
+    expect(plan.map((p) => p.phone)).toEqual([true, false]);
+    expect(plan[1]?.lastFrom).toBe(22);
+    expect(plan[0]?.lastFrom).toBeNull();
+    expect(xLabelPlan(["2020", "2024"], [0, 100], { axis: 4, end }).every((p) => p.phone && p.lastFrom === null)).toBe(
+      true,
+    );
+  });
+
   it("measures the axis labels in ch", () => {
     expect(axisWidth([{ label: "400" }, { label: "−1,000" }])).toBe("6ch");
   });
