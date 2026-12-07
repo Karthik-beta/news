@@ -324,6 +324,47 @@ mod tests {
         assert_eq!(pairs_of(&cases), vec![p(0.9, true, true)]);
     }
 
+    /// The gate on the repository's G3 (issue #71): once Karthik has labelled the target number of pairs,
+    /// the live join threshold in `data/seeds/taster-v1.toml` is precise enough and sits within a
+    /// hundredth above the threshold the labels imply, so it gives away no recall it need not.
+    #[test]
+    fn the_live_join_threshold_matches_the_labelled_pairs() {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let set = crate::golden::load(&root, "g3").unwrap_or_else(|e| panic!("g3: {e}"));
+        let pairs = pairs_of(&set.cases);
+        if pairs.len() < TARGET {
+            eprintln!(
+                "G3 has {} of {TARGET} labelled pairs; the gate waits for the rest",
+                pairs.len()
+            );
+            return;
+        }
+        let target = set
+            .manifest
+            .targets
+            .get("join_precision")
+            .and_then(|b| b.min)
+            .unwrap_or(DEFAULT_PRECISION);
+        let live = news_taster::config::v1()
+            .unwrap_or_else(|e| panic!("taster-v1: {e}"))
+            .join;
+        let Some(implied) = join_threshold(&pairs, target) else {
+            panic!("no join threshold reaches precision {target} on the labelled pairs");
+        };
+        let (precision, recall) = precision_recall(&pairs, live);
+        eprintln!(
+            "G3 at join {live}: precision {precision:?}, recall {recall:?}; labels imply {implied}"
+        );
+        assert!(
+            precision.is_some_and(|p| p >= target),
+            "join {live}: precision {precision:?} < {target}"
+        );
+        assert!(
+            live >= implied && live - implied < 0.01,
+            "taster-v1.toml join {live} does not match the labelled threshold {implied}"
+        );
+    }
+
     #[test]
     fn only_an_id_taster_writes_becomes_a_file_name() {
         assert_eq!(parse_pair_id("g3-c7-s12"), Some((7, 12)));

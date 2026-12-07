@@ -44,5 +44,5 @@ The Audit preset (Bureau §8.11, `cli/crates/news-critic/src/audit.rs`) runs on 
 
 - G1 has 16 of 35 briefs: the recorded fixtures give one brief per page type and none for explainer. No restatement or negative-value case yet, because no recorded fact has one.
 - G2 has 106 of 200 items, which is every distinct recorded item. More need recorded sources (and earnings items, which it has none of).
-- G3 has no cases until Karthik labels pairs: `news eval draft` drafts them, Board's Labelling screen takes his labels, `news eval export` writes `g3/`. G7 (entities) is still to label.
+- G3 has no cases until Karthik labels pairs: `news eval draft` drafts them, Board's Labelling screen takes his labels, `news eval export` writes `g3/`. Once 200 labelled pairs are exported, the CI test `the_live_join_threshold_matches_the_labelled_pairs` (`news-critic`, `g3.rs`) fails until `join` in `data/seeds/taster-v1.toml` reaches join precision ≥ 0.97 and sits within 0.01 above the threshold the labels imply; it prints the recall. G7 (entities) is still to label.
 - The A12 judges have no rates yet: `judges.md` has Karthik's label counts (Board's Labelling screen, then `news eval export`), and gets rates once he has labelled items Audit's `judges` step has judged. Fresh candidate calls for the classify, curator and spotcheck suites are not built either.
