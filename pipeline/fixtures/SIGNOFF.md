@@ -84,7 +84,7 @@ in either engine.
 |---|---|---|---|
 | WX-1 | Reader spec "skip link, landmarks, masthead and footer …" (28), "every chrome link takes focus in order …" (28) | Playwright's WebKit never tabs to links, as Safari by default ("Press Tab to highlight each item" off); Tab and Alt+Tab both skip them (probed). The repo's other specs already allow for it | Fixed in the tests, as the other specs do: the skip link is focused directly in WebKit and the "next Tab lands in main" step runs in the other engines only; the focus-order test skips WebKit. The 28 skip-link runs then passed 28 of 28 |
 | WX-2 | Renderer "a citation popover opens from the cited figure … Escape closes it" (4) | WebKit takes focus off a button on click (Safari's behaviour), so Escape has no focus to return. Opened from the keyboard, focus returns (probed) | Fixed in the test: WebKit opens it from the keyboard. 4 of 4 passed |
-| WX-3 | Renderer "primitive gallery pages › all galleries pass axe" (4) | **Open, harness.** Navigating one page through several galleries stalls in WebKit on Windows: `page.goto` to the Rule gallery never sees `load` (4 min timeout), while the page itself loads complete when opened on its own (probed: `readyState` complete, no request pending). Same cause as the WebKit failures in the image and Charts II specs | Open. Fix in the test: open each stop in a fresh page (a probe of the Charts II stops passed that way and stalled on the fourth stop in one page). Re-check in the Linux Playwright image |
+| WX-3 | Renderer "primitive gallery pages › all galleries pass axe" (4) | **Open, harness.** Navigating one page through several galleries stalls in WebKit on Windows: `page.goto` to the Rule gallery never sees `load` (4 min timeout), while the page itself loads complete when opened on its own (probed: `readyState` complete, no request pending). Same cause as the WebKit failures in the image and Charts II specs | **Closed 7 Dec 2026** (`phase-3/components/issue-11-tests`): `visitEach` in `site/tests/e2e/fixtures.ts` opens each stop after the first in a fresh page of the same context and closes it after the stop; the console guard listens on the context and ignores what a closed stop page cancels. Applied to the renderer gallery axe test, the Charts II tab-stop and tap tests and the image four-states and fallback-read-once tests. WebKit 360 and 1440, light and dark: all pass (see "WX-3 re-test" below) |
 
 Firefox: nothing failed in the part that ran.
 
@@ -110,6 +110,21 @@ light and dark: pass apart from WX-3, a harness stall in one renderer gallery te
 No defect in the seven pages. Still open before Karthik's side-by-side approval: the rest of the Firefox and WebKit
 matrix, WX-3, `bun run test:visual` baselines in the Playwright image.
 Opus 5.5 component tester (cross-browser round), 7 December 2026
+
+## WX-3 re-test (7 December 2026, WebKit at 360 and 1440)
+
+Tester: Opus 5.5 component tester, not the builder of the pages or components · Branch `phase-3/components/issue-11-tests` from `main` at `97f3bb5` · fixture build served by `wrangler dev`, one worker, `webkit-{light,dark}-{360,1440}`.
+
+The fix, as the cross-browser round wrote it: one fresh page per stop (`visitEach`, `site/tests/e2e/fixtures.ts`). A first pass that left the stop pages open no longer stalled (every stop loaded), but the open pages slowed WebKit until the 5-stop tab test and the 7-gallery axe test hit the 60 s timeout. So each stop page is now closed after its stop, the console guard ignores what that close cancels, and the gallery axe test is `test.slow()` in WebKit (axe takes about 15 s a page there).
+
+| Run | Runs | Passed | Skipped | Failed |
+|---|---|---|---|---|
+| `renderer/fixture-pages.spec.ts`, `charts-2.spec.ts`, `charts-2.tester.spec.ts`, whole specs | 660 | 607 | 46 | 7, all three looping tests on the first version of the fix (open pages) |
+| The three looping tests again, on the final fix | 12 | 10 | 2 (tap test, no touch at 1440) | 0 |
+| `chrome-text-media.tester.spec.ts`, the image IMG-1b tests (four states included) | 32 | 24 | 8 (forced colours, or no `::after` in WebKit) | 0 |
+
+**WX-3: closed.** Nothing in the components or pages changed. Still open from the cross-browser round: the other WebKit widths, landscape, print and motion; the rest of the Firefox matrix; `bun run test:visual` baselines in the Playwright image.
+Opus 5.5 component tester, 7 December 2026
 
 ## Eighth round (FP-19 and FP-20, PR #206)
 
