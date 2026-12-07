@@ -397,6 +397,67 @@ pub(super) fn c3(cx: &Ctx) -> Vec<Finding> {
             }
         }
     }
+    out.extend(decision_wording(cx));
+    out
+}
+
+/// Words that say a policy rate was not changed.
+const HOLD_WORDS: [&str; 5] = ["unchanged", "held", "holds", "kept", "keeps"];
+
+/// A hold on a policy-decision page (ADR 0018): the words "unchanged", "held" or "kept", and a Decision whose
+/// change is zero (it shows "Unchanged"), need the derived zero the Fixer writes only from a hold signal in the
+/// data (`hold_signal`); with that zero, the Decision may show no change line.
+fn decision_wording(cx: &Ctx) -> Vec<Finding> {
+    let mut out = Vec::new();
+    if cx.b.meta_str("page_type") != "policy" {
+        return out;
+    }
+    let is_zero = |v: &Value| dec(&v["value"]).is_some_and(|d| d.m == 0);
+    let hold =
+        cx.b.data_map("derived")
+            .into_iter()
+            .flatten()
+            .find(|(_, d)| d["hold_signal"].is_string() && is_zero(d))
+            .map(|(id, _)| id.as_str());
+    if hold.is_none() {
+        for t in cx.copy.iter().filter(|t| t.is_prose()) {
+            let prose = copy::split(&t.text).prose.to_lowercase();
+            if let Some(w) = prose
+                .split(|c: char| !c.is_alphabetic())
+                .find(|w| HOLD_WORDS.contains(w))
+            {
+                out.push(Finding::block(
+                    "C3",
+                    &t.at,
+                    format!("{w:?} says the rate did not change, but no derived zero from a hold signal backs it"),
+                ));
+            }
+        }
+    }
+    for (line, args) in copy::call_args(&cx.b.oui, "PolicyDecision") {
+        let Some(r) = args
+            .get(2)
+            .and_then(|a| a.strip_prefix('"')?.strip_suffix('"'))
+        else {
+            continue;
+        };
+        // An unknown reference is C2's.
+        let Some(v) = lookup(cx, r) else { continue };
+        let at = format!("page.oui:{line}");
+        match hold {
+            Some(h) if !is_zero(v) => out.push(Finding::block(
+                "C3",
+                at,
+                format!("the decision shows a change line from `{r}`, but `{h}` records a hold"),
+            )),
+            _ if is_zero(v) && hold != Some(r) => out.push(Finding::block(
+                "C3",
+                at,
+                format!("the decision shows `{r}` as \"Unchanged\", but it is no derived zero from a hold signal"),
+            )),
+            _ => {}
+        }
+    }
     out
 }
 

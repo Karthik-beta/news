@@ -57,6 +57,61 @@ pub fn mark_media(src: &str, texts: &mut [Text]) {
     }
 }
 
+/// The top-level arguments, as written, of every `name = <component>(…)` statement in `src`, with the
+/// statement's line: `PolicyDecision("Rate", "dp_a", "dv_b", […])` gives `"Rate"`, `"dp_a"`, `"dv_b"`, `[…]`.
+pub fn call_args(src: &str, component: &str) -> Vec<(usize, Vec<String>)> {
+    let lines: Vec<&str> = src.lines().collect();
+    let open = format!("{component}(");
+    let mut out = Vec::new();
+    for (line, _) in statements(src) {
+        let Some(call) = lines[line - 1]
+            .split_once('=')
+            .map(|(_, r)| r.trim_start())
+            .filter(|r| r.starts_with(&open))
+        else {
+            continue;
+        };
+        // The call may run over the following lines.
+        let rest = std::iter::once(&call[open.len()..])
+            .chain(lines[line..].iter().copied())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (mut args, mut cur, mut depth, mut in_str, mut esc) =
+            (Vec::new(), String::new(), 0, false, false);
+        for c in rest.chars() {
+            if in_str {
+                cur.push(c);
+                if esc {
+                    esc = false;
+                } else if c == '\\' {
+                    esc = true;
+                } else if c == '"' {
+                    in_str = false;
+                }
+                continue;
+            }
+            match c {
+                '"' => in_str = true,
+                '(' | '[' | '{' => depth += 1,
+                ')' if depth == 0 => break,
+                ')' | ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    args.push(cur.trim().to_owned());
+                    cur.clear();
+                    continue;
+                }
+                _ => {}
+            }
+            cur.push(c);
+        }
+        if !cur.trim().is_empty() {
+            args.push(cur.trim().to_owned());
+        }
+        out.push((line, args));
+    }
+    out
+}
+
 /// Every double-quoted string literal in `src`, with its line. `Err` for an unterminated string.
 pub fn string_literals(src: &str) -> Result<Vec<Text>, String> {
     let mut out = Vec::new();

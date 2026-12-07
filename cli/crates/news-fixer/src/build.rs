@@ -28,7 +28,7 @@ use news_ledger::PeriodType;
 use news_ledger::guard::{Comparison, Formula, derive};
 use news_ledger::point::base32;
 use news_ledger::units::{UnitClass, classify};
-use news_taster::input::RATE_SERIES;
+use news_taster::input::{RATE_SERIES, RateSeries};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -505,7 +505,7 @@ pub fn slug(event_key: &str) -> Option<String> {
 /// A policy decision's day and its bank's rate series (Taster's [`RATE_SERIES`]), from the story's
 /// `policy:<bank>:<decision_date>` key. `None` on any other page, or when the key has no date or the bank
 /// has no rate series.
-fn decision(inputs: &Inputs) -> Option<(NaiveDate, &'static [&'static str])> {
+fn decision(inputs: &Inputs) -> Option<(NaiveDate, &'static RateSeries)> {
     if inputs.page_type != "policy-decision" {
         return None;
     }
@@ -518,7 +518,15 @@ fn decision(inputs: &Inputs) -> Option<(NaiveDate, &'static [&'static str])> {
     let rate = RATE_SERIES
         .iter()
         .find(|s| s.bank == bank || s.bank.strip_prefix("cb-") == Some(bank))?;
-    Some((day, rate.keys))
+    Some((day, rate))
+}
+
+/// A derived value of zero ("0", "0.00", "-0.0").
+fn is_zero(value: &str) -> bool {
+    value
+        .trim_start_matches('-')
+        .chars()
+        .all(|c| c == '0' || c == '.')
 }
 
 /// The day a point's value is dated: an instant, or a duration of one day (the Ledger's `Replaced` reading).
@@ -588,17 +596,34 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
         let mut n = 0;
         // On the decision's own rate series, a single-day observation's previous point is the rate it
         // replaced (the series is dated by the day each value took effect, at irregular intervals), so the
-        // Ledger's `Replaced` guard applies, and only when the newest observation took effect on the decision
-        // day or the day after. Otherwise the decision was a hold (or its rate has not arrived) and no change
-        // is derived for that series at all, so a sparse series' last move never reads as this decision's.
+        // Ledger's `Replaced` guard applies, and only when the newest observation is dated within the bank's
+        // effective days (`RateSeries::effective`: the decision day or the next; for the ECB exactly the first
+        // Wednesday after). Otherwise the decision was a hold (or its rate has not arrived) and no change is
+        // derived for that series at all, so a sparse series' last move never reads as this decision's.
         // Any other series keeps `Sequential` (components.md, "Decision"; fixture sign-off FP-14).
         // `Some(on the decision's date)` for single-day observations of the decision's rate series, else `None`.
-        let rate = match (decision, single_day(a), prev.and_then(single_day)) {
-            (Some((day, keys)), Some(d), Some(_)) if keys.contains(&a.series_key.as_str()) => {
-                Some((day..=day + Days::new(1)).contains(&d))
-            }
-            _ => None,
-        };
+        let mut rate = None;
+        // Where a hold shows in the data: a daily series' row for the last effective day (the first a new rate
+        // would show) against the row of the day before. A change-dated series has no row for a hold.
+        let mut hold_row = false;
+        if let (Some((day, series)), Some(d), Some(pd)) =
+            (decision, single_day(a), prev.and_then(single_day))
+            && series.keys.contains(&a.series_key.as_str())
+        {
+            let (start, end) = series.effective(day);
+            rate = Some((start..=end).contains(&d));
+            hold_row = series.daily && d == end && pd + Days::new(1) == d;
+        }
+        // A zero against the rate replaced is a hold only with that signal (ADR 0018); without it the zero
+        // could be a row before the new rate shows, so nothing is derived, as for a hold with no signal.
+        let mut held = false;
+        if rate == Some(true)
+            && let Some(p) = prev
+            && change(a, p, Comparison::Replaced).is_some_and(|(_, d)| is_zero(&d.value))
+        {
+            held = hold_row;
+            rate = Some(hold_row);
+        }
         let before = if rate == Some(true) {
             Comparison::Replaced
         } else {
@@ -607,9 +632,12 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
         for (b, cmp) in [(prev, before), (year_ago, Comparison::YearOnYear)] {
             let Some(b) = b else { continue };
             if rate != Some(false)
-                && let Some((fact, d)) = change(a, b, cmp)
+                && let Some((fact, mut d)) = change(a, b, cmp)
                 && !derived.contains_key(&fact.reference)
             {
+                if held && cmp == Comparison::Replaced {
+                    d.guard["hold_signal"] = Value::from("series_row");
+                }
                 derived.insert(fact.reference.clone(), d);
                 add(
                     &mut ranked,
@@ -667,8 +695,9 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
                 false,
             );
         }
-        // The cut and hike lines read the last move as the decision's: only on its rate series, on its date.
-        for found in context::lines(&grp.history, policy && rate != Some(false)) {
+        // The cut and hike lines read the last move as the decision's: only on its rate series, on its date,
+        // and never on a hold.
+        for found in context::lines(&grp.history, policy && rate != Some(false) && !held) {
             context.push((g, found));
         }
     }

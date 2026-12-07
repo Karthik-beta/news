@@ -23,6 +23,15 @@ pub const SERIES: &[StatSeries] = &[
         spec: "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
         entity: EA,
     },
+    // The deposit facility rate, the rate the ECB steers policy with: like `FM.MRR`, one observation per date
+    // a new rate took effect ("date of changes"), despite the `B` frequency code. Taster's `RATE_SERIES`.
+    StatSeries {
+        id: "FM.DFR",
+        country: "ea",
+        family: "policy_rate",
+        spec: "FM/B.U2.EUR.4F.KR.DFR.LEV",
+        entity: EA,
+    },
     StatSeries {
         id: "EXR.USD",
         country: "ea",

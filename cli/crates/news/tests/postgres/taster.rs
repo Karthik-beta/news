@@ -932,7 +932,7 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     let f = Fixture::migrated().await;
     let p = &f.pool;
     source(p, "cb-boc", 1).await;
-    source(p, "cb-ecb", 1).await;
+    source(p, "cb-rba", 1).await;
     // The target for the overnight rate, one point per date a new target took effect.
     let rate = ("boc-valet:B114039", "B114039", "Percent");
     for (i, (day, v)) in [
@@ -962,8 +962,8 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     ] {
         cand_points(p, "cb-boc", key, "policy", &[]).await;
     }
-    // The ECB has no rate series source: its decision stays unscored.
-    cand_points(p, "cb-ecb", "policy:ecb:2026-06-17", "policy", &[]).await;
+    // The Reserve Bank of Australia has no rate series source: its decision stays unscored.
+    cand_points(p, "cb-rba", "policy:rba:2026-06-17", "policy", &[]).await;
 
     let r = detect(p, &NoEmbedder, &config::v1().unwrap())
         .await
@@ -983,7 +983,7 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     );
     let hold = scored_input(p, "policy:boc:2026-04-15").await;
     assert_eq!(hold["page"]["change_bp"], 0);
-    for key in ["policy:boc:2025-10-29", "policy:ecb:2026-06-17"] {
+    for key in ["policy:boc:2025-10-29", "policy:rba:2026-06-17"] {
         let stored: Option<Value> =
             sqlx::query_scalar("select score_input from stories where event_key = $1")
                 .bind(key)
@@ -998,8 +998,8 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
         skipped,
         [
             json!({"reason": "no data points yet", "count": 1, "example": "policy:boc:2025-10-29"}),
-            json!({"reason": "no data points yet (cb-ecb has no rate series source yet)", "count": 1,
-                   "example": "policy:ecb:2026-06-17"}),
+            json!({"reason": "no data points yet (cb-rba has no rate series source yet)", "count": 1,
+                   "example": "policy:rba:2026-06-17"}),
         ]
     );
 

@@ -277,15 +277,15 @@ mod tests {
             skip_reason(Some("policy"), Some("cb-fed"), |_: &str| true),
             "no data points yet"
         );
-        for bank in ["cb-boc", "cb-boe"] {
+        for bank in ["cb-boc", "cb-boe", "cb-ecb"] {
             assert_eq!(
                 skip_reason(Some("policy"), Some(bank), none),
                 "no data points yet"
             );
         }
         assert_eq!(
-            skip_reason(Some("policy"), Some("cb-ecb"), none),
-            "no data points yet (cb-ecb has no rate series source yet)"
+            skip_reason(Some("policy"), Some("cb-rba"), none),
+            "no data points yet (cb-rba has no rate series source yet)"
         );
         assert_eq!(
             skip_reason(Some("news"), Some("wire"), none),

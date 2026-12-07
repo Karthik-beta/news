@@ -200,14 +200,17 @@ fn earnings() -> Inputs {
     i
 }
 
+/// The ECB's decision of 10 September 2026 on its deposit facility rate (FM.DFR), which took effect on
+/// Wednesday the 16th: the change is the rate it replaced (ADR 0018, the ECB's effective day).
 fn policy_decision() -> Inputs {
     let p = stat(
         "ecb",
-        "FM.MRR",
-        "ecb/FM.MRR-probe.json",
-        "ecb/FM.MRR-history.json",
+        "FM.DFR",
+        "ecb/FM.DFR-probe.json",
+        "ecb/FM.DFR-history.json",
     );
     let mut i = from_parsed(81400, "policy-decision", &p);
+    i.event_key = Some("policy:ecb:2026-09-10".into());
     i.categories = vec!["economy".into(), "monetary-policy".into()];
     i.entities = vec![entity("ent_4", "European Central Bank", "central_bank")];
     i
@@ -505,6 +508,10 @@ fn briefs_carry_what_each_page_type_needs() {
 
     let policy = news_fixer::brief(&policy_decision()).unwrap().brief;
     assert_eq!(policy.components.suggested[0], "PolicyDecision");
+    assert!(
+        policy.facts.iter().any(|f| f.derived.is_some()),
+        "the ECB decision's change line"
+    );
     assert!(
         !policy.context.is_empty(),
         "the rate path has a context line"
