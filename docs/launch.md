@@ -2,7 +2,7 @@
 
 What has to be true before News goes live on `news.karthik.nz`, and who does it. Built means the code exists
 and is tested without cloud accounts. Karthik means it needs his accounts, keys, `claude` login or his approval
-(see `infra/cloud/README.md`, "What only Karthik can do").
+(see `docs/deploy-runbook.md` for the exact steps, `infra/cloud/README.md` for what they create).
 
 ## Cloud and deploy
 
@@ -12,7 +12,7 @@ and is tested without cloud accounts. Karthik means it needs his accounts, keys,
 | Least-privilege keys, the write-API key, GitHub Actions deploy secrets, DNS | Karthik | same |
 | Provisioning runs twice with no change the second time | Built; Karthik runs it | `bun run cloud:provision --check`, then without `--check`, twice |
 | CD deploys the Workers from `main`; `workflow_dispatch` for Board's Deploy button | Built | `.github/workflows/cd.yml`, `deploy.yml` |
-| Zone routes as ADR 0010 (`infra/cloud/edge/routes.json`, `/2*` to no Worker) **and** a Cloudflare Redirect Rule: `/YYYY/MM/slug` (no trailing slash, no file extension) to a 301 at the same path with `/` added, query string kept. Articles go straight to R2, so the site Worker's own 301 for bare article paths never runs there, and their relative links (`index.md`, `data.json`, chart CSV) break without the slash (fixture sign-off O-4) | Karthik | Cloudflare dashboard, Rules > Redirect Rules; the smoke test below checks it |
+| Zone routes as ADR 0010 (`infra/cloud/edge/routes.json`, `/2*` to no Worker) **and** the Redirect Rule `/YYYY/MM/slug` (no trailing slash, no file extension) to a 301 at the same path with `/` added, query string kept (`infra/cloud/edge/redirect-rules.json`, applied by `cloud:provision`). Articles go straight to R2, so the site Worker's own 301 for bare article paths never runs there, and their relative links (`index.md`, `data.json`, chart CSV) break without the slash (fixture sign-off O-4) | Built; Karthik runs it | `bun run cloud:provision` (step 4 of `docs/deploy-runbook.md`); the smoke test below checks it |
 | Production smoke test: article from R2, home, a hub, search, MCP `tools/list`, `robots.txt`, a sitemap, a feed, the bare article path's 301 to the slash form, `/shell/site.css` and `/shell/islands.js` (served, not immutable), and **no response sets a cookie** | Built; runs after each deploy | `bun infra/cloud/smoke.ts https://news.karthik.nz` |
 | Web Analytics cookie check recorded | Karthik, after the first deploy with the beacon | The smoke test's no-cookie check passes, and the browser's storage panel shows no cookie after a page view; note the date here |
 

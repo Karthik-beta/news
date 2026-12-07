@@ -159,8 +159,8 @@ describe("check and apply", () => {
     const { code, out, cloud } = await runMain(["--check"], ENV);
     expect(code).toBe(0);
     expect(out).not.toContain("[ok]");
-    expect(out.match(/\[create\]/g)?.length).toBe(13);
-    expect(out).toContain("13 step(s) would change.");
+    expect(out.match(/\[create\]/g)?.length).toBe(14);
+    expect(out).toContain("14 step(s) would change.");
     expect(cloud.state.writes).toEqual([]);
   });
 
@@ -168,7 +168,7 @@ describe("check and apply", () => {
     const cloud = fakeCloud();
     const first = await runMain([], ENV, cloud);
     expect(first.code).toBe(0);
-    expect(first.out.match(/\[created\]/g)?.length).toBe(13);
+    expect(first.out.match(/\[created\]/g)?.length).toBe(14);
     expect(cloud.state.tables.get("news")).toMatchObject({ rcu: 25, wcu: 25, provisioned: true, ttl: true });
     expect(cloud.state.users.size).toBe(3);
     expect(cloud.state.routes.map((r) => r.pattern).sort()).toEqual([
@@ -185,7 +185,7 @@ describe("check and apply", () => {
     const writesAfterFirst = cloud.state.writes.length;
     const second = await runMain([], ENV, cloud);
     expect(second.out).not.toMatch(/\[created\]|\[updated\]/);
-    expect(second.out.match(/\[ok\]/g)?.length).toBe(13);
+    expect(second.out.match(/\[ok\]/g)?.length).toBe(14);
     expect(cloud.state.writes.length).toBe(writesAfterFirst);
 
     const check = await runMain(["--check"], ENV, cloud);

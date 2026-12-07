@@ -12,7 +12,7 @@ Code for the cloud half of issue #21. Nothing here has been run against a real a
 | `d1` | `news-search-<year>` for each year in `NEWS_SEARCH_YEARS`, and `news-reports` | Migrations from `workers/shared/migrations/search` and `workers/api/migrations/reports`, recorded in `d1_migrations` (Wrangler's own table, so `wrangler d1 migrations` agrees) |
 | `dynamodb` | Table `news` (keys `PK`, `SK`), provisioned 25 RCU / 25 WCU, TTL on `expires_at` | The free tier's whole allowance; no index. A table that exists with other keys is never touched |
 | `iam` | Users `news-api-publish`, `news-mcp-read`, `news-site-read`, each with one inline policy | Policies are `iam/*.json` (`${REGION}`, `${ACCOUNT_ID}`, `${TABLE}` filled in). **No access keys are created**: Karthik makes them (below) |
-| `edge` | Cache rule for article paths (`edge/cache-rules.json`), the one free-plan rate-limiting rule on `/mcp` (`edge/rate-limit-rules.json`), Worker routes (`edge/routes.json`) | Only rules whose `ref` starts with `news-` are managed; other rules in the zone are kept |
+| `edge` | Cache rule for article paths (`edge/cache-rules.json`), the one free-plan rate-limiting rule on `/mcp` (`edge/rate-limit-rules.json`), the Redirect Rule that adds the slash to a bare article path (`edge/redirect-rules.json`), Worker routes (`edge/routes.json`) | Only rules whose `ref` starts with `news-` are managed; other rules in the zone are kept |
 
 Worker routes (ADR 0010): `news.karthik.nz/*` to `news-site`, `/2*` to no Worker (so articles go to R2), `/mcp` and `/mcp/*` to `news-mcp`. The search API's hostname is not decided, so it has no route yet.
 
@@ -42,7 +42,7 @@ Set these in the shell for one run; none is stored in the repository. A missing 
 | `NEWS_DYNAMODB_TABLE` | dynamodb, iam | Default `news` |
 | `NEWS_SEARCH_YEARS` | d1 | Default `2026`. Add the next year in December (and its binding, then deploy: ADR 0010) |
 
-Cloudflare token permissions (an approximation of what the calls need; if a call answers 403, add the permission it names): Account: Workers R2 Storage Edit, D1 Edit. Zone (`karthik.nz` only): Workers Routes Edit, Cache Settings Edit, Zone WAF Edit, DNS Edit (the R2 custom domain adds a DNS record). Create it with the shortest expiry that fits, and delete it after the first run.
+Cloudflare token permissions (an approximation of what the calls need; if a call answers 403, add the permission it names): Account: Workers R2 Storage Edit, D1 Edit. Zone (`karthik.nz` only): Workers Routes Edit, Cache Settings Edit, Zone WAF Edit, Dynamic URL Redirects Edit, DNS Edit (the R2 custom domain adds a DNS record). Create it with the shortest expiry that fits, and delete it after the first run.
 
 ## Deployment (CD)
 
@@ -65,6 +65,8 @@ The Workers' own secrets (`NEWS_WRITE_API_KEY`, the DynamoDB keys, `CLOUDFLARE_P
 
 ## What only Karthik can do
 
+The exact commands, in order, are in `docs/deploy-runbook.md`.
+
 1. Create the Cloudflare and AWS accounts, the zone, the AWS budget alarm at $0.01, and the provisioning credentials above.
 2. Run `--check`, then the real run, with those credentials.
 3. In the AWS console, create one access key for each of the three users, and set them as Worker secrets with `wrangler secret put NEWS_DYNAMODB_ACCESS_KEY_ID` and `NEWS_DYNAMODB_SECRET_ACCESS_KEY` (publish key for `api`, read key for `mcp`, site key for `site`).
@@ -75,3 +77,5 @@ The Workers' own secrets (`NEWS_WRITE_API_KEY`, the DynamoDB keys, `CLOUDFLARE_P
 ## Tests
 
 `bun test scripts/tests/cloud-provision.test.ts scripts/tests/cloud-smoke.test.ts`: the plan against in-memory fakes of both APIs (dry run, a fresh account, a second run with no writes, drift) and the smoke test against a fake site. The real HTTP clients (`clients.ts`) are not exercised by any test.
+
+`bun run local:smoke` runs the real smoke test against the running local mock (docs/local-deployment.md), on a page it publishes and withdraws.

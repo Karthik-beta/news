@@ -3,9 +3,10 @@ import { describe, expect, test } from "bun:test";
 import { smoke } from "../../infra/cloud/smoke";
 
 const O = "https://news.example.test";
-const FEED = `<rss><channel><item><title>t</title><link>${O}/2026/11/a-page</link></item></channel></rss>`;
+const feedOf = (o: string) =>
+  `<rss><channel><item><title>t</title><link>${o}/2026/11/a-page</link></item></channel></rss>`;
 
-function site(overrides: Record<string, () => Response> = {}) {
+function site(overrides: Record<string, () => Response> = {}, O = "https://news.example.test") {
   const calls: string[] = [];
   const routes: Record<string, () => Response> = {
     "/robots.txt": () => new Response(`Sitemap: ${O}/sitemap.xml\n`),
@@ -14,9 +15,9 @@ function site(overrides: Record<string, () => Response> = {}) {
     "/search?q=inflation": () => new Response("<html>search"),
     "/sitemap.xml": () => new Response("<sitemapindex>"),
     "/mcp": () => Response.json({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "search_pages" }] } }),
-    "/rss.xml": () => new Response(FEED),
+    "/rss.xml": () => new Response(feedOf(O)),
     "/2026/11/a-page": () => new Response(null, { status: 301, headers: { location: "/2026/11/a-page/" } }),
-    "/2026/11/a-page/": () => new Response("<html>article"),
+    "/2026/11/a-page/": () => new Response("<title>article</title>"),
     "/shell/site.css": () =>
       new Response("a{}", { headers: { "cache-control": "public, max-age=300, must-revalidate" } }),
     "/shell/islands.js": () =>
@@ -92,6 +93,12 @@ describe("production smoke test", () => {
     const out: string[] = [];
     expect(await smoke(O, (l) => out.push(l), fetchFn, noWait, 1)).toBe(1);
     expect(out.join("\n")).toContain("FAIL home: / sets a cookie");
+  });
+
+  test("accepts the local mock's http origin, and no other plain http", async () => {
+    const local = "http://127.0.0.1:8787";
+    expect(await smoke(local, () => {}, site({}, local).fetchFn, noWait)).toBe(0);
+    await expect(smoke("http://127.0.0.1.example.test", () => {}, site().fetchFn, noWait)).rejects.toThrow("https");
   });
 
   test("refuses an origin that is not a bare https host", async () => {
