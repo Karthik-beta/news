@@ -49,7 +49,7 @@ Cloudflare token permissions (an approximation of what the calls need; if a call
 `.github/workflows/deploy.yml` deploys the Workers and the site. It runs three ways:
 
 - A push to `main`: `cd.yml` calls it when CI has completed successfully for that push (a `workflow_run` on the CI workflow, push events only); the plan stage deploys only if the commit is still the head of `main`.
-- Run workflow in the Actions tab, or Board's Deploy button (`workflow_dispatch`).
+- Run workflow in the Actions tab, or `gh workflow run deploy.yml` (`workflow_dispatch`).
 - Only on `main`: a run on another branch is refused at the plan stage (a dry run, which deploys nothing, is the one exception), and the `production` environment admits `main` only.
 
 A Worker or the site whose `wrangler.jsonc` still has a `TODO(` is not deployed (a notice on `all`, an error when picked by name). After the site deploys, a smoke test (`smoke.ts`) checks the live site: `robots.txt`, home, `/latest`, `/search`, `/sitemap.xml`, MCP `tools/list`, and the feed's first article from R2. It needs at least one published page; it tries each check three times, ten seconds apart.

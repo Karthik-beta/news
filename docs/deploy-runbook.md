@@ -1,18 +1,17 @@
 # Deploy runbook: going live on news.karthik.nz (issue #21)
 
-The exact steps Karthik runs, in order, once the accounts exist. Everything else is built: what the scripts create and why is in `infra/cloud/README.md`; the whole launch checklist is `docs/launch.md`. PowerShell 7, from the repository root. Nothing here puts a secret in a file or in shell history: values are typed at a hidden prompt, piped straight into the tool that stores them, or (the write key) copied to the clipboard.
+The exact steps Karthik runs, in order, once the accounts exist. Everything else is built: what the scripts create and why is in `infra/cloud/README.md`; the whole launch checklist is `docs/launch.md`. PowerShell 7, from the repository root. Nothing here puts a secret in a file or in shell history: values are typed at a hidden prompt, piped straight into the tool that stores them, or (the write key) copied to the clipboard for Board's Credentials screen.
 
 ## Where each secret goes
 
 | Secret | Created by | Stored in | Never in |
 | --- | --- | --- | --- |
 | Provisioning Cloudflare token (R2 and D1 edit, zone rules, DNS) | you, dashboard, shortest expiry | your shell for step 4 only; delete the token after | any file, GitHub |
-| Provisioning AWS credentials (admin) | you | your shell for step 4 only | any file, GitHub |
+| Provisioning AWS credentials (admin) | you | your shell, from step 4 until the end of step 6 (step 6 creates the Workers' access keys with it); then deleted | any file, GitHub |
 | `CLOUDFLARE_API_TOKEN` (deploy: Workers Scripts Edit, plus Workers Routes if `wrangler.jsonc` sets any) and `CLOUDFLARE_ACCOUNT_ID` | you, dashboard | GitHub environment `production` secrets (step 2) | repository secrets |
-| `NEWS_WRITE_API_KEY` (32+ random characters) | step 6 | the `news-api` Worker (`wrangler secret put`), and Board's Settings > Write API key | GitHub, any file |
+| `NEWS_WRITE_API_KEY` (32+ random characters) | step 6 | the `news-api` Worker (`wrangler secret put`), and Board's Credentials screen (Write API key), which keeps it in the service's vault | GitHub, any file |
 | `NEWS_DYNAMODB_ACCESS_KEY_ID` / `NEWS_DYNAMODB_SECRET_ACCESS_KEY` | step 6, one IAM key per user | `news-api` (publish key), `news-mcp` (read key), `news-site` (site key), each with `wrangler secret put` | GitHub, any file |
 | `CLOUDFLARE_PURGE_TOKEN` (Zone > Cache Purge only) | you, dashboard | the `news-api` Worker | GitHub |
-| Board tokens (Cloudflare analytics, AWS read-only, GitHub fine-grained with Actions read and write) | you | Board, Credential Manager | GitHub, any file |
 
 ## 1. Accounts and decisions (dashboards, no commands)
 
@@ -51,6 +50,8 @@ The dry run prints the 14 steps it would take and calls nothing.
 
 ## 4. Provision (run it twice: the second run changes nothing)
 
+Needs the AWS CLI (`aws`) installed, for step 6 as well.
+
 Set the settings for this shell only. The prompts are hidden; close the shell afterwards.
 
 ```powershell
@@ -69,7 +70,7 @@ bun run cloud:provision --check    # must end "Nothing to change."
 bun run cloud:provision            # second real run: every line [ok], no writes
 ```
 
-If a step answers 403 it names the missing token permission: add it and run again (every run is safe to repeat). It never creates access keys and never detaches IAM policies. When done, delete the provisioning Cloudflare token and AWS credentials, and run `Remove-Item env:CLOUDFLARE_API_TOKEN, env:AWS_ACCESS_KEY_ID, env:AWS_SECRET_ACCESS_KEY`.
+If a step answers 403 it names the missing token permission: add it and run again (every run is safe to repeat). It never creates access keys and never detaches IAM policies. Keep this shell open: step 6 still needs the AWS credentials. Delete the provisioning Cloudflare token in the dashboard now.
 
 ## 5. Put the printed ids into the Workers' configs and make them deployable
 
@@ -77,7 +78,7 @@ The four files `workers/api/wrangler.jsonc`, `workers/mcp/wrangler.jsonc`, `work
 
 ## 6. The Workers' own secrets
 
-Each Worker must exist first, so run these after the first deploy (step 7) has created them. The AWS keys are piped from the AWS CLI straight into Wrangler and never shown. Use the deploy token for Wrangler, in this shell only.
+Each Worker must exist first, so run these after the first deploy (started by the merge in step 5) has created them. The AWS keys are piped from the AWS CLI straight into Wrangler and never shown. Use the deploy token for Wrangler, in this shell only.
 
 ```powershell
 Read-Secret CLOUDFLARE_API_TOKEN          # the deploy token
@@ -102,10 +103,10 @@ Read-Secret CLOUDFLARE_PURGE_TOKEN
 $env:CLOUDFLARE_PURGE_TOKEN | bunx wrangler secret put CLOUDFLARE_PURGE_TOKEN
 Pop-Location
 Set-Clipboard $key; Remove-Variable key
-Remove-Item env:CLOUDFLARE_PURGE_TOKEN, env:CLOUDFLARE_API_TOKEN
+Remove-Item env:CLOUDFLARE_PURGE_TOKEN, env:CLOUDFLARE_API_TOKEN, env:AWS_ACCESS_KEY_ID, env:AWS_SECRET_ACCESS_KEY
 ```
 
-Then in Board: Settings > credentials > **Write API key**, paste (Ctrl+V), and set the origin of the live write API in `.env` and `news service install` as in step 5 and "go live" in `docs/local-deployment.md`. Clear the clipboard afterwards (`Set-Clipboard $null`). If `aws iam create-access-key` answers that the user already has two keys, delete the old one in IAM first.
+Delete the admin AWS credentials in IAM now (the shell copies are gone after the block above). Then in Board's Credentials screen select **Write API key** and paste (Ctrl+V); Board hands it to the service, which keeps it in its vault. Set the origin of the live write API in `.env` and run `news service install` as in "go live" in `docs/local-deployment.md`. Clear the clipboard afterwards (`Set-Clipboard $null`). If `aws iam create-access-key` answers that the user already has two keys, delete the old one in IAM first.
 
 ## 7. Deploy
 
@@ -114,7 +115,7 @@ gh workflow run deploy.yml --ref main -f target=all
 gh run watch
 ```
 
-The merge in step 5 already started a deploy through CD (approve it in the Actions tab as the `production` reviewer); that is the one that creates the Workers. This command is the same workflow by hand, and what Board's Deploy button runs: use it after step 6 so the Workers restart with their secrets. The first deploy's smoke test is red on the feed until a page is published (step 8); that is expected. To check a branch's bundles without deploying: `gh workflow run deploy.yml --ref <branch> -f dry_run=true` (needs no secrets).
+The merge in step 5 already started a deploy through CD (approve it in the Actions tab as the `production` reviewer); that is the one that creates the Workers. This command is the same workflow by hand: use it after step 6 so the Workers restart with their secrets. The first deploy's smoke test is red on the feed until a page is published (step 8); that is expected. To check a branch's bundles without deploying: `gh workflow run deploy.yml --ref <branch> -f dry_run=true` (needs no secrets).
 
 ## 8. Smoke test
 
