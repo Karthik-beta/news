@@ -1594,6 +1594,141 @@ async fn salvage_accepts_a_kept_output_without_a_call_and_retries_a_dead_code_jo
     w.finish().await;
 }
 
+/// `n` dead code jobs (detections that ran out of attempts on a busy database). Returns their ids.
+async fn dead_detections(w: &World, n: i64) -> Vec<i64> {
+    sqlx::query_scalar(
+        "insert into jobs (kind, pool, args, state, error_class, errors, finished_at)
+         select 'story.detect', 'cpu', jsonb_build_object('batch', g), 'discarded', 'transient',
+                '[{\"message\": \"db busy\"}]'::jsonb, now()
+           from generate_series(1, $1) g
+         returning job_id",
+    )
+    .bind(n)
+    .fetch_all(&w.f.pool)
+    .await
+    .unwrap()
+}
+
+async fn states_of(w: &World, ids: &[i64]) -> String {
+    sqlx::query_scalar(
+        "select string_agg(distinct state, ',' order by state) from jobs where job_id = any($1)",
+    )
+    .bind(ids)
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap()
+}
+
+/// Up to [`REQUEUE_LIMIT`] code retries the start covers; one more stops at the `requeue` gate, whose
+/// approval names exactly the jobs listed. A rejection re-runs none of them; an approval re-runs each
+/// one under Salvage's run (no copies), and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres"]
+async fn salvage_requeues_up_to_fifty_without_a_gate_and_more_only_after_the_requeue_approval() {
+    use news::steps::salvage::REQUEUE_LIMIT;
+    let w = world().await;
+    let limit = i64::try_from(REQUEUE_LIMIT).unwrap();
+    assert_eq!(limit, 50);
+
+    // Exactly at the limit: no gate, every job re-runs under this run.
+    let fifty = dead_detections(&w, limit).await;
+    let run = w.start("salvage", json!({})).await;
+    wait_status(&w.f, run.run_id, "succeeded").await;
+    assert_eq!(
+        w.n(&format!(
+            "select count(*) from gates where run_id = '{}'",
+            run.run_id
+        ))
+        .await,
+        0,
+        "{limit} jobs need no approval"
+    );
+    assert_eq!(
+        w.f.scalar_str(&format!(
+            "select status from run_steps where run_id = '{}' and step = 'requeue_review'",
+            run.run_id
+        ))
+        .await,
+        "skipped"
+    );
+    assert_eq!(states_of(&w, &fifty).await, "completed");
+    assert_eq!(
+        wrap_counts(&w, run.run_id).await["retry_succeeded"],
+        json!(50)
+    );
+
+    // One over the limit: the run stops at `requeue` before touching any job.
+    let more = dead_detections(&w, limit + 1).await;
+    let rejected = w.start("salvage", json!({"class": "transient"})).await;
+    wait_status(&w.f, rejected.run_id, "waiting_approval").await;
+    let g = open_gate(&w.f, rejected.run_id).await;
+    assert_eq!(g.0, "requeue");
+    let summary: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "select summary from gates where run_id = '{}'",
+        rejected.run_id
+    )))
+    .fetch_one(&w.f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        summary["subject_items"],
+        json!(more),
+        "the approval covers exactly these jobs"
+    );
+    assert_eq!(summary["jobs"], json!(51), "{summary}");
+    assert_eq!(
+        states_of(&w, &more).await,
+        "discarded",
+        "nothing moves before the answer"
+    );
+    answer(&w.ch, &rejected.short_id, &g, Decision::Rejected, None).await;
+    wait_status(&w.f, rejected.run_id, "succeeded").await;
+    assert_eq!(
+        states_of(&w, &more).await,
+        "discarded",
+        "a rejection re-runs nothing"
+    );
+    assert_eq!(
+        w.n(&format!(
+            "select count(*) from jobs where run_id = '{}'",
+            rejected.run_id
+        ))
+        .await,
+        0
+    );
+
+    // The next Salvage asks again; approved, the 51 re-run as themselves under its run.
+    let approved = w.start("salvage", json!({})).await;
+    wait_status(&w.f, approved.run_id, "waiting_approval").await;
+    let g = open_gate(&w.f, approved.run_id).await;
+    assert_eq!(g.0, "requeue");
+    answer(&w.ch, &approved.short_id, &g, Decision::Approved, None).await;
+    wait_status(&w.f, approved.run_id, "succeeded").await;
+    assert_eq!(states_of(&w, &more).await, "completed");
+    assert_eq!(
+        w.n(&format!(
+            "select count(*) from jobs where job_id = any(array{more:?}) and run_id = '{}'",
+            approved.run_id
+        ))
+        .await,
+        51,
+        "each job re-ran under the approving run"
+    );
+    assert_eq!(
+        w.n("select count(*) from jobs where kind = 'story.detect'")
+            .await,
+        101,
+        "re-run in place: no job was added"
+    );
+    let counts = wrap_counts(&w, approved.run_id).await;
+    assert_eq!(
+        (&counts["retried"], &counts["retry_succeeded"]),
+        (&json!(51), &json!(51)),
+        "{counts}"
+    );
+    w.finish().await;
+}
+
 /// The output of a run's step, once it is done.
 async fn step_output(w: &World, run: Uuid, step: &str) -> Value {
     for _ in 0..400 {

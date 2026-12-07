@@ -64,7 +64,11 @@ fn forbidden() -> Vec<String> {
 
 /// Tests that drive the live key-carrying clients against loopback listeners only (ADR 0019 §9.5,
 /// hostile proxy settings and redirects); a fake transport cannot show what reqwest itself does.
-const LOOPBACK_ONLY: &[&str] = &["news-wire/tests/keyed_client.rs"];
+/// `press_miniflare.rs` reads the local Miniflare api's test state over loopback and asserts so.
+const LOOPBACK_ONLY: &[&str] = &[
+    "news-wire/tests/keyed_client.rs",
+    "news/tests/postgres/press_miniflare.rs",
+];
 
 /// Every forbidden pattern a file's test code contains.
 fn offenders(path: &Path, text: &str) -> Vec<String> {
