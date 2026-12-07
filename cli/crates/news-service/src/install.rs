@@ -289,6 +289,19 @@ pub fn db_settings(dotenv: &str) -> Result<String, NewsError> {
                 .with_hint("run `bun run setup` in the repository, then install again"),
         );
     }
+    // ADR 0020: agents answer gates on `local`, so `local` must never sit beside a live write API.
+    let local = news_telemetry::deployment(&|k| dotenv_value(&out, k)) == "local";
+    let origin = dotenv_value(&out, news_press::api::ORIGIN_VAR);
+    if local && origin.is_some_and(|o| !news_press::api::is_loopback(&o)) {
+        return Err(NewsError::usage(
+            "NEWS_DEPLOYMENT is local in .env but NEWS_API_ORIGIN is not on this machine",
+        )
+        .with_hint(
+            "for the live write API set NEWS_DEPLOYMENT=live in .env (or remove it); for the local \
+             mock set NEWS_API_ORIGIN to its loopback origin (http://127.0.0.1:8788); then run \
+             `news service install` again",
+        ));
+    }
     Ok(out)
 }
 
@@ -766,6 +779,23 @@ mod tests {
         assert!(with_telemetry.contains("NEWS_OTEL_HTTP=\"http://127.0.0.1:4318\"\n"));
         assert!(with_telemetry.contains("NEWS_DEPLOYMENT=\"local\"\n"));
         assert!(!with_telemetry.contains("NEWS_PG_PASSWORD"));
+        // `local` goes only with a loopback write API (ADR 0020): never `local` on the live origin.
+        let local = |origin: &str| {
+            db_settings(&format!(
+                "{env}NEWS_DEPLOYMENT=local\nNEWS_API_ORIGIN={origin}\n"
+            ))
+        };
+        assert!(local("http://127.0.0.1:8788").is_ok());
+        assert!(local("http://[::1]:8788").is_ok());
+        let err = local("https://api.example.com").unwrap_err();
+        assert!(err.message.contains("NEWS_DEPLOYMENT"), "{}", err.message);
+        assert!(err.hint.unwrap_or_default().contains("NEWS_API_ORIGIN"));
+        assert!(
+            db_settings(&format!(
+                "{env}NEWS_DEPLOYMENT=live\nNEWS_API_ORIGIN=https://api.example.com\n"
+            ))
+            .is_ok()
+        );
         assert!(db_settings("NEWS_DB_SCHEMA=x\n").is_err(), "no URL");
         assert!(db_settings("DATABASE_URL=\n").is_err(), "an empty URL");
         let quoted = db_settings("DATABASE_URL='postgres://n:p\"w@h/d'\n").unwrap();
