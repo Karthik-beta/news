@@ -98,6 +98,7 @@ pub async fn run(opts: Options, shutdown: impl Future<Output = ()>) -> Result<()
         Bureau::new(state.clone(), bus.clone(), log.clone())
             .with_update(opts.update.clone())
             .with_deployment(news_telemetry::deployment(&news_telemetry::setting))
+            .with_api_origin(news_press::api::origin().ok())
             .with_vault(vault),
     );
     let say = |level: &str, msg: &str| {

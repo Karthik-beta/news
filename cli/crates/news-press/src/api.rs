@@ -314,6 +314,15 @@ pub fn checked_origin(input: &str) -> Result<String, NewsError> {
     Ok(url.origin().ascii_serialization())
 }
 
+/// Whether the write API is on this machine: `localhost`, `127.0.0.1` or `[::1]`, any port. Only then
+/// may an agent answer gates (ADR 0020), so a `local` tag left on a live origin cannot publish.
+pub fn is_loopback(origin: &str) -> bool {
+    checked_origin(origin)
+        .ok()
+        .and_then(|o| reqwest::Url::parse(&o).ok())
+        .is_some_and(|u| matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+}
+
 /// The write-API key for the Hotline's `home.rollback` (a Board-only action that calls the same API as
 /// `news home publish`). Press is the only crate that reads the key, so every read goes through here.
 pub fn write_key() -> Result<String, NewsError> {
@@ -445,6 +454,28 @@ mod tests {
         // Not pinned (the CLI, tests): the environment.
         assert_eq!(origin_from(None, env).unwrap(), "https://attacker.example");
         assert!(origin_from(None, || Some(" ".into())).is_err());
+    }
+
+    #[test]
+    fn loopback_is_only_this_machine() {
+        for o in [
+            "http://127.0.0.1:8788",
+            "http://localhost",
+            "http://[::1]:9000",
+            "https://localhost:8443",
+        ] {
+            assert!(is_loopback(o), "{o}");
+        }
+        for o in [
+            "https://api.example.com",
+            "http://localhost@evil.example",
+            "http://127.0.0.1.evil.example",
+            "http://10.0.0.5:8788",
+            "",
+            "not a url",
+        ] {
+            assert!(!is_loopback(o), "{o}");
+        }
     }
 
     #[test]
