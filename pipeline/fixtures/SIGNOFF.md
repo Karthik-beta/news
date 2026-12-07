@@ -284,7 +284,9 @@ with the open engine runs written down (see "Sixth-round sign-off").
   decision derives nothing (tested), so the block states the rate without a change rather than a wrong one, the
   safe side. The ECB has no `RATE_SERIES` line, so the golden ECB brief lost its change line in 6edd5bf; the ECB's
   new rates take effect days after the meeting, so a day-or-next window would not fit it anyway. Worth a line in the
-  Taster/Fixer docs when an ECB decision page is wanted.
+  Taster/Fixer docs when an ECB decision page is wanted. *Since #202:* the ECB reads its deposit facility rate on
+  the first Wednesday after the decision (ADR 0018, "the bank's effective days"), and the golden ECB brief has its
+  change line again.
 - **O-16.** Under forced colours a hovered section link draws the same LinkText underline as the current one (the
   hover rule outranks the Canvas rule). Only while the pointer is on it; the current section stays marked.
 - O-10 (`ssr-rest` "report an error" never scrolls on landscape) is still there, unchanged, as are O-2, O-5, O-6,

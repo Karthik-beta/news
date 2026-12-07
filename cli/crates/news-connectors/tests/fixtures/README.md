@@ -15,6 +15,7 @@ Tests never touch the network (`news-wire/tests/no_network.rs` enforces it). Eac
 | Files | Origin | Licence / note |
 | --- | --- | --- |
 | `ecb/FM.MRR-*.json`, `ecb/EXR.USD-history.json` | `data-api.ecb.europa.eu/service/data/…?lastNObservations=1\|12&format=jsondata` | ECB; terms not confirmed (registry: redistribution false) |
+| `ecb/FM.DFR-*.json` | **Recorded** 7 Dec 2026, `data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?lastNObservations=1\|12&format=jsondata` (deposit facility, "date of changes"). Untrimmed. | ECB, as `ecb` above (same registry entry) |
 | `oecd/CPI.USA-*.json` | `sdmx.oecd.org/public/rest/data/…?lastNObservations=1\|12` | OECD; terms not confirmed |
 | `abs/CPI.AUS-*.json` | `data.api.abs.gov.au/rest/data/CPI/1.10001.10.50.Q?lastNObservations=1\|8` (SDMX-JSON 2.0) | ABS, CC BY 4.0 |
 | `eurostat/HICP.EA-*.json` | `…/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?geo=EA&coicop=CP00&lastTimePeriod=1\|12` | Eurostat, CC BY 4.0 |

@@ -247,6 +247,87 @@ fn a_fed_hold_on_the_daily_range_reads_as_no_change_not_as_the_last_move() {
     assert_eq!(comparisons(&b), ["replaced"]);
     assert_eq!(values(&b), ["0.00"]);
     assert!(no_move_lines(&b));
+    // The zero records where the hold showed: the row for the day a new rate would take effect (ADR 0018).
+    let d = b.refs.derived.values().next().unwrap();
+    assert_eq!(d.guard["hold_signal"], "series_row");
+}
+
+#[test]
+fn a_zero_on_the_decision_day_itself_is_no_hold_signal() {
+    // Decision of 30 October: its row (3.75, as on the 29th) still shows the rate before any new one takes
+    // effect on the 31st, so the zero is no hold signal and nothing is derived, not an "Unchanged".
+    let b = news_fixer::brief(&on_day(&fed(), "policy:fed:2026-10-30", "2026-10-30")).unwrap();
+    assert!(b.refs.derived.is_empty(), "{:?}", b.refs.derived);
+    assert!(no_move_lines(&b));
+}
+
+#[test]
+fn a_move_records_no_hold_signal() {
+    let b = news_fixer::brief(&on_day(&fed(), "policy:fed:2026-10-28", "2026-10-29")).unwrap();
+    assert!(
+        b.refs
+            .derived
+            .values()
+            .all(|d| d.guard.get("hold_signal").is_none())
+    );
+}
+
+// ------------------------------------------------------------------------------------ the ECB
+
+/// The ECB's deposit facility rate (FM.DFR, "date of changes"): 2.25 from 17 June 2026, 2.50 from Wednesday
+/// 16 September 2026 (the decision of Thursday the 10th).
+fn ecb() -> Parsed {
+    let conn = connector("ecb").unwrap();
+    let c = Cx {
+        today: NaiveDate::from_ymd_opt(2026, 12, 7).unwrap(),
+        sec_ciks: vec![],
+        fred_series: vec![],
+        bls_series: vec![],
+        tracked: [("ecb".to_owned(), vec!["FM.DFR".to_owned()])]
+            .into_iter()
+            .collect::<BTreeMap<_, _>>(),
+    };
+    let req = &conn.discovery_requests(&c, None)[0];
+    let d = conn
+        .parse_discovery(
+            &c,
+            None,
+            &[snap(&req.url, fixture("ecb/FM.DFR-probe.json"))],
+        )
+        .unwrap();
+    let item = &d.refs[0];
+    let fetch = &conn.fetch_requests(item)[0];
+    conn.parse(
+        item,
+        &[snap(&fetch.url, fixture("ecb/FM.DFR-history.json"))],
+    )
+    .unwrap()
+}
+
+#[test]
+fn an_ecb_rate_effective_the_wednesday_after_reads_as_the_rate_it_replaced() {
+    // Six days after the decision: outside the day-or-next window, on the ECB's own effective day.
+    let b = news_fixer::brief(&on_day(&ecb(), "policy:ecb:2026-09-10", "2026-09-16")).unwrap();
+    assert_eq!(comparisons(&b), ["replaced"]);
+    assert_eq!(values(&b), ["0.25"]);
+    let b = news_fixer::brief(&on_day(&ecb(), "policy:cb-ecb:2026-09-10", "2026-09-16")).unwrap();
+    assert_eq!(comparisons(&b), ["replaced"]);
+}
+
+#[test]
+fn an_ecb_rate_on_any_other_day_is_not_the_decisions_move() {
+    for key in [
+        // Dated the decision day: the day-or-next window would take it, the ECB's rule does not.
+        "policy:ecb:2026-09-16",
+        // A meeting a week earlier (effective the 9th), and a hold six weeks later (no row for a hold, so no
+        // hold signal and no zero).
+        "policy:ecb:2026-09-03",
+        "policy:ecb:2026-10-29",
+    ] {
+        let b = news_fixer::brief(&on_day(&ecb(), key, "2026-09-16")).unwrap();
+        assert!(b.refs.derived.is_empty(), "{key}: {:?}", b.refs.derived);
+        assert!(no_move_lines(&b), "{key}");
+    }
 }
 
 #[test]

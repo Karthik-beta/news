@@ -397,6 +397,69 @@ pub(super) fn c3(cx: &Ctx) -> Vec<Finding> {
             }
         }
     }
+    out.extend(decision_wording(cx));
+    out
+}
+
+/// Words that say a policy rate was not changed.
+const HOLD_WORDS: [&str; 5] = ["unchanged", "held", "holds", "kept", "keeps"];
+
+/// A hold on a policy-decision page (ADR 0018). A Decision whose change is zero (it shows "Unchanged") must
+/// reference a derived zero the Fixer wrote from a hold signal in the data (`hold_signal` on that value), and
+/// with such a zero on the page the Decision may show no change line: both block. The words "unchanged",
+/// "held" or "kept" in the Copy without a hold zero only warn, since prose uses them for other things ("the
+/// meeting was held in Frankfurt", a quoted statement) and the change-dated banks have no hold zero yet.
+fn decision_wording(cx: &Ctx) -> Vec<Finding> {
+    let mut out = Vec::new();
+    if cx.b.meta_str("page_type") != "policy" {
+        return out;
+    }
+    let is_zero = |v: &Value| dec(&v["value"]).is_some_and(|d| d.m == 0);
+    let hold =
+        cx.b.data_map("derived")
+            .into_iter()
+            .flatten()
+            .find(|(_, d)| d["hold_signal"].is_string() && is_zero(d))
+            .map(|(id, _)| id.as_str());
+    if hold.is_none() {
+        for t in cx.copy.iter().filter(|t| t.is_prose()) {
+            let prose = copy::split(&t.text).prose.to_lowercase();
+            if let Some(w) = prose
+                .split(|c: char| !c.is_alphabetic())
+                .find(|w| HOLD_WORDS.contains(w))
+            {
+                out.push(Finding::warn(
+                    "C3",
+                    &t.at,
+                    format!("{w:?} may say the rate did not change, but no derived zero from a hold signal backs it"),
+                ));
+            }
+        }
+    }
+    for (line, args) in copy::call_args(&cx.b.oui, "PolicyDecision") {
+        let Some(r) = args
+            .get(2)
+            .and_then(|a| a.strip_prefix('"')?.strip_suffix('"'))
+        else {
+            continue;
+        };
+        // An unknown reference is C2's.
+        let Some(v) = lookup(cx, r) else { continue };
+        let at = format!("page.oui:{line}");
+        match hold {
+            Some(h) if !is_zero(v) => out.push(Finding::block(
+                "C3",
+                at,
+                format!("the decision shows a change line from `{r}`, but `{h}` records a hold"),
+            )),
+            _ if is_zero(v) && !v["hold_signal"].is_string() => out.push(Finding::block(
+                "C3",
+                at,
+                format!("the decision shows `{r}` as \"Unchanged\", but it is no derived zero from a hold signal"),
+            )),
+            _ => {}
+        }
+    }
     out
 }
 

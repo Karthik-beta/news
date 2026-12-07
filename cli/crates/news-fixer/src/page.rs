@@ -114,13 +114,15 @@ pub fn data(inputs: &Inputs, built: &Built, prov: &Provenance) -> NewsResult<Val
         .map(|(id, d)| {
             let first = point(&d.inputs[0])?;
             let (currency, scale) = derived_money(&d.unit, first);
-            Ok((
-                id.clone(),
-                json!({
-                    "label": label(id), "value": d.value, "unit": d.unit, "currency": currency,
-                    "scale": scale, "formula": d.formula, "inputs": d.inputs, "rounding": d.rounding,
-                }),
-            ))
+            let mut entry = json!({
+                "label": label(id), "value": d.value, "unit": d.unit, "currency": currency,
+                "scale": scale, "formula": d.formula, "inputs": d.inputs, "rounding": d.rounding,
+            });
+            // A decision's derived zero says where its hold showed, so Proof C3 can tell it from any other zero.
+            if let Some(s) = d.guard.get("hold_signal") {
+                entry["hold_signal"] = s.clone();
+            }
+            Ok((id.clone(), entry))
         })
         .collect::<NewsResult<_>>()?;
 

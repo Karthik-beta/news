@@ -295,6 +295,133 @@ fn c3_a_wrong_derived_value_or_a_value_that_is_not_shown_fails() {
     breaks(&f, "C3", "does not show that figure");
 }
 
+/// The good bundle as a policy-decision page, optionally with the derived zero the Fixer writes from a hold signal.
+fn policy_page(hold: bool) -> Fixture {
+    let f = Fixture::new();
+    f.patch("meta.json", |v| v["page_type"] = "policy".into());
+    if hold {
+        f.patch("data.json", |v| {
+            v["derived"]["dv_hold"] = serde_json::json!({
+                "label": "Change from the rate it replaced", "value": "0.0", "unit": "pp", "currency": null,
+                "scale": null, "formula": "pp_change", "inputs": ["dp_cpi_2026_10", "dp_cpi_2026_10"],
+                "rounding": 1, "hold_signal": "series_row"
+            })
+        });
+    }
+    f
+}
+
+fn hold_findings(f: &Fixture) -> Vec<String> {
+    failures(&World::new().run(&f.0), "C3")
+        .into_iter()
+        .filter(|s| s.contains("hold"))
+        .collect()
+}
+
+fn hold_warnings(f: &Fixture) -> Vec<String> {
+    World::new()
+        .run(&f.0)
+        .warnings
+        .iter()
+        .filter(|w| w.check == "C3" && w.message.contains("hold"))
+        .map(|w| format!("{}: {}", w.at, w.message))
+        .collect()
+}
+
+#[test]
+fn c3_hold_wording_without_the_hold_zero_warns() {
+    // "kept" on a policy-decision page with no hold zero: a warning, not a block (prose uses these words for
+    // other things, and the change-dated banks have no hold zero yet).
+    let f = policy_page(false);
+    f.edit(
+        "page.oui",
+        "Annual inflation in America fell to",
+        "The rate was kept at",
+    );
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    let w = hold_warnings(&f);
+    assert!(
+        w.len() == 1 && w[0].contains("\"kept\" may say the rate did not change"),
+        "{w:?}"
+    );
+    // "The meeting was held in Frankfurt" on a move page: never blocked.
+    let f = policy_page(false);
+    f.edit(
+        "page.oui",
+        "Annual inflation in America fell to",
+        "The meeting was held in Frankfurt and the rate fell to",
+    );
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    // The same words with the hold zero: nothing to say.
+    let f = policy_page(true);
+    f.edit(
+        "page.oui",
+        "Annual inflation in America fell to",
+        "The rate was kept at",
+    );
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    assert_eq!(hold_warnings(&f), Vec::<String>::new());
+    // Not a policy-decision page: not this check's business.
+    let f = Fixture::new();
+    f.edit(
+        "page.oui",
+        "Annual inflation in America fell to",
+        "Inflation held at",
+    );
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    assert_eq!(hold_warnings(&f), Vec::<String>::new());
+}
+
+#[test]
+fn c3_a_decision_line_must_agree_with_the_hold_zero() {
+    let decision = |change: &str| {
+        format!(
+            "decision = PolicyDecision(\"Policy rate\", \"dp_cpi_2026_10\", \"{change}\", [{{label: \"Before\", value: \"dp_cpi_2026_09\"}}])\n"
+        )
+    };
+    let with = |f: &Fixture, change: &str| {
+        let p = f.0.join("page.oui");
+        let oui = std::fs::read_to_string(&p).unwrap() + &decision(change);
+        std::fs::write(p, oui).unwrap();
+    };
+    // A change line ("Cut by 0.3 points") where the data records a hold: blocked.
+    let f = policy_page(true);
+    with(&f, "dv_cpi_change");
+    breaks(&f, "C3", "`dv_hold` records a hold");
+    // "Unchanged" from the hold zero: allowed.
+    let f = policy_page(true);
+    with(&f, "dv_hold");
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    // "Unchanged" from a zero with no hold signal: blocked.
+    let f = policy_page(true);
+    f.patch("data.json", |v| {
+        v["derived"]["dv_hold"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hold_signal");
+    });
+    with(&f, "dv_hold");
+    breaks(&f, "C3", "is no derived zero from a hold signal");
+    // A move with no hold zero: allowed.
+    let f = policy_page(false);
+    with(&f, "dv_cpi_change");
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    // A range: a hold zero for each bound (the Fed's upper and lower), whichever sorts first. "Unchanged"
+    // from either bound is allowed.
+    for (first, second) in [
+        ("dv_hold", "dv_a_hold_lower"),
+        ("dv_hold", "dv_z_hold_lower"),
+    ] {
+        let f = policy_page(true);
+        f.patch("data.json", |v| {
+            let zero = v["derived"][first].clone();
+            v["derived"][second] = zero;
+        });
+        with(&f, second);
+        assert_eq!(hold_findings(&f), Vec::<String>::new(), "{second}");
+    }
+}
+
 // C4: numeric-literal lint.
 
 #[test]

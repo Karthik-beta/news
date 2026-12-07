@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use news_connectors::{
     Cx, ItemRef, ParseErrorKind, Parsed, Snapshot, abs, arxiv, bea, centralbank, connector,
     crossref, ecb, eurostat, nasa, oecd, ons, openalex, worldbank,
@@ -161,6 +161,47 @@ fn ecb_policy_rate_keeps_the_ecb_dates_and_units() {
         .map(|e| (e.value.as_str(), e.kind.as_str()))
         .collect();
     assert_eq!(entities, [("EA", "country"), ("ecb", "central_bank")]);
+}
+
+#[test]
+fn ecb_deposit_rate_is_dated_by_each_change() {
+    // Taster's ECB rate series: "date of changes" despite the `B` (business-day) frequency code, so each
+    // observation is a new rate on the day it took effect, the Wednesday after the meeting.
+    let p = stat_flow(
+        "ecb",
+        "FM.DFR",
+        "ecb/FM.DFR-probe.json",
+        "ecb/FM.DFR-history.json",
+    );
+    assert_eq!(p.points.len(), 12);
+    assert!(p.needs_human.is_empty());
+    assert!(
+        p.points
+            .iter()
+            .all(|d| d.series_key == "ecb:FM:B.U2.EUR.4F.KR.DFR.LEV"
+                && d.unit == "Percent per annum")
+    );
+    let obs: Vec<(&str, &str)> = p
+        .points
+        .iter()
+        .map(|d| (d.period_label.as_str(), d.value_text.as_str()))
+        .collect();
+    assert_eq!(
+        &obs[8..],
+        [
+            ("2025-04-23", "2.25"),
+            ("2025-06-11", "2"),
+            ("2026-06-17", "2.25"),
+            ("2026-09-16", "2.5")
+        ]
+    );
+    for d in &p.points {
+        let day = d.period_end.unwrap();
+        assert_eq!(d.period_start, Some(day));
+        assert_eq!(day.weekday(), chrono::Weekday::Wed, "{day}");
+    }
+    // Data only: read by the statement's date, so no candidate (and no second story beside FM.MRR's).
+    assert!(p.candidates.is_empty());
 }
 
 #[test]
@@ -1152,7 +1193,7 @@ fn a_statistics_source_follows_its_whole_catalogue_unless_told_otherwise() {
     );
     assert_eq!(
         connector("ecb").unwrap().default_tracked(),
-        ["FM.MRR", "EXR.USD"]
+        ["FM.MRR", "FM.DFR", "EXR.USD"]
     );
     assert!(connector("cb-boc").unwrap().default_tracked().is_empty());
     let c = connector("boc-valet").unwrap();
