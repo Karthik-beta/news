@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -6,11 +7,13 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using Microsoft.UI.Xaml.Shapes;
 using NewsBoard.Core.Desk;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -41,6 +44,10 @@ public sealed partial class DeskPage
     private bool _wired;
     private bool _detailOpen;
 
+    // The decoded screenshots of the gate shown, by theme and size, and which pick is the latest (a decode may be overtaken).
+    private readonly Dictionary<string, BitmapImage> _pictures = new(StringComparer.Ordinal);
+    private int _pick;
+
     /// <summary>Builds the page; the view model arrives with the navigation.</summary>
     public DeskPage() => InitializeComponent();
 
@@ -59,6 +66,10 @@ public sealed partial class DeskPage
             ActualThemeChanged += (_, _) => DrawStrip();
             Loaded += (_, _) => Inbox.Focus(FocusState.Programmatic);
             Bindings.Update();
+
+            // The screenshot shown first: this window's theme, at desktop width.
+            PreviewThemeBar.SelectedItem = PreviewThemeBar.Items[ActualTheme == ElementTheme.Dark ? 1 : 0];
+            PreviewSizeBar.SelectedItem = PreviewSizeBar.Items[0];
         }
 
         base.OnNavigatedTo(e);
@@ -84,6 +95,13 @@ public sealed partial class DeskPage
             case nameof(DeskViewModel.DecisionAnswer):
                 Announce(DecisionText);
                 break;
+            case nameof(DeskViewModel.PreviewShots):
+                _pictures.Clear();
+                _ = ShowPreviewAsync();
+                break;
+            case nameof(DeskViewModel.PreviewMessage) when ViewModel.PreviewMessage.Length > 0:
+                Announce(PreviewText);
+                break;
             case nameof(DeskViewModel.Selected) when ViewModel.Selected is { } row:
                 Inbox.ScrollIntoView(row);
                 break;
@@ -92,9 +110,11 @@ public sealed partial class DeskPage
         }
     }
 
-    // A live region is announced only when told (WinUI does not watch the text).
+    // A live region is announced only when told (WinUI does not watch the text). A section not on screen yet has no peer.
+#pragma warning disable CA1508 // The annotation says never null; WinUI answers null for an element that is not on screen yet.
     private static void Announce(UIElement element) =>
-        FrameworkElementAutomationPeer.CreatePeerForElement(element).RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        FrameworkElementAutomationPeer.CreatePeerForElement(element)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+#pragma warning restore CA1508
 
     // Single keys act only outside text fields and without Ctrl or Alt (design/board.md, "Keyboard map").
     private void OnDeskKeyDown(object sender, KeyRoutedEventArgs e)
@@ -143,6 +163,67 @@ public sealed partial class DeskPage
             NoteBox.Focus(FocusState.Keyboard);
         }
     }
+
+    // Light or Dark, Desktop or Phone: one of the four screenshots at a time, the chosen word marked (design/board.md).
+    private void OnPreviewChoice(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        Choices.Mark(sender, Sans400Swatch.FontFamily, Sans600Swatch.FontFamily);
+        _ = ShowPreviewAsync();
+    }
+
+    private async Task ShowPreviewAsync()
+    {
+        var pick = ++_pick;
+        if (!ViewModel.PreviewReady
+            || PreviewThemeBar.SelectedItem?.Tag is not string theme
+            || PreviewSizeBar.SelectedItem?.Tag is not string size
+            || ViewModel.PreviewShots.FirstOrDefault(s => s.View.Theme == theme && s.View.Size == size) is not { } shot)
+        {
+            PreviewImage.Source = null;
+            PreviewCaption.Text = "";
+            return;
+        }
+
+        try
+        {
+            var key = theme + "/" + size;
+            if (!_pictures.TryGetValue(key, out var picture))
+            {
+                picture = await DecodeAsync(shot.Png);
+                _pictures[key] = picture;
+            }
+
+            if (pick == _pick)
+            {
+                PreviewImage.Source = picture;
+                PreviewCaption.Text = shot.Label;
+                AutomationProperties.SetName(PreviewImage, "The home page with this draft: " + shot.Label);
+            }
+        }
+        catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException)
+        {
+            PreviewImage.Source = null;
+            PreviewCaption.Text = "Board could not show this screenshot: " + e.Message;
+        }
+    }
+
+    private static async Task<BitmapImage> DecodeAsync(ReadOnlyMemory<byte> png)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream))
+        {
+            writer.WriteBytes(png.ToArray());
+            await writer.StoreAsync();
+            writer.DetachStream();
+        }
+
+        stream.Seek(0);
+        var image = new BitmapImage();
+        await image.SetSourceAsync(stream);
+        return image;
+    }
+
+    private void OnTryPreviewAgain(object sender, RoutedEventArgs e) => ViewModel.TryPreviewAgain();
 
     private void OnApprove(object sender, RoutedEventArgs e) => _ = ViewModel.ApproveAsync();
 
@@ -491,6 +572,18 @@ public sealed partial class DeskPage
         }
 
         return count;
+    }
+
+    /// <summary>The Approve button is wholly inside the window (the harness checks it on a gate with screenshots at 1280 x 800).</summary>
+    internal bool ApproveInView(FrameworkElement root)
+    {
+        if (ApproveButton.Visibility != Visibility.Visible || ApproveButton.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        var box = ApproveButton.TransformToVisual(root).TransformBounds(new Rect(0, 0, ApproveButton.ActualWidth, ApproveButton.ActualHeight));
+        return box.Top >= -0.5 && box.Bottom <= root.ActualHeight + 0.5;
     }
 
     /// <summary>

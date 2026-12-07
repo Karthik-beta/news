@@ -200,6 +200,11 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "Digits after the point the value was rounded to."
+          },
+          "hold_signal": {
+            "description": "On a policy decision's zero change: where the hold showed in the data (ADR 0018). 'series_row': a daily rate series' row for the day the new rate would take effect equals the row before.",
+            "type": "string",
+            "enum": ["series_row"]
           }
         },
         "required": ["label", "value", "unit", "currency", "scale", "formula", "inputs", "rounding"],

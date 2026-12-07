@@ -157,3 +157,31 @@ Vitest unit file 61 passed, 12 expected failures (KF-1, WS-1 ×7, WS-2 ×3, WS-3
 
 Signed: Opus 5.5 component tester (#131), 1 December 2026. `withScale` **fails** on WS-1 (major); WS-2 and WS-3 are
 minor. The ChoroplethMap baselines are accepted.
+
+## Re-test: FP-19 and FP-20 in the x-label plan (PR #206, 7 December 2026)
+
+Tester: Opus 5.5 component tester (did not build #206) · Commits: `7c1dba5`, `9a14448` (renderer 1.3.3), merged with `main` at `d2e084d`. Chromium only; Firefox and WebKit come in a separate pass.
+
+The change: `xLabelPlan` (`scale.ts`) gives the last label of a phone set that keeps only the first label a `lastFrom` plot width (22–38em in 2em steps). `ChartFigure.css` shows that label from that width (`is-last-from-N`). `tightLabels` keeps thinning until every word fits its room on a 10em plot. Tight labels wrap only between words (`overflow-wrap: break-word`). A tight set of just the first and last is laid out as a wrapping flex row (`is-tight-ends`, `--x-label-at`), so the last label takes its own row when the two labels do not fit side by side whole. Callers: ColumnChart, LineChart, StepLineChart, Histogram, Heatmap, SmallMultiples, the renderer's chart pages.
+
+Results: **pass (Chromium).**
+- Unit tests: `scale.test.ts` with the builder's new FP-19 and FP-20 cases, 48 passed. The whole `bun run test` passed: 2,695 tests, plus 187 SSR tests.
+- Browser tests (fixture-pages spec, seventh round), every `chromium-*` project: FP-19 and FP-20 now pass as plain tests. S7-6 (no word broken) passed, and so did the S7-1/S7-2 sweeps that the builder skipped (300–1920px at 100%, 150% and 200% text). S7-3 (FP-18) and S7-4 passed: 1,014 passed. After the bundle re-render, the stored-page tests and the FP-18 tests passed: 580.
+- New tests in `site/tests/e2e/fixture-pages.eighth.tester.spec.ts`:
+  - E8-1: the FP-19 gap, measured.
+  - E8-2: whole words, no overlap, each label on its stop and inside its axis, at 150% and 200% text on Heatmap, SmallMultiples and LineChart edge cases, at 320, 360 and 390px.
+  - E8-3: two rows only when needed.
+- Accepted exception (minor, decided before this round): FP-19 below 22em of plot. The StepLineChart edge fixture keeps only its first date at 304–328px (100% text) and 600–640px (200% text). E8-1 fails if this gap reaches past 328px.
+- By eye, Heatmap galleries at 320px and 200% text: the last label sits on its own row and the axis is about 150px tall. Every label is a whole word or year, where before the change it read "2 / 0 / 1 / 9". This is acceptable under `charts.md`, "Large text".
+  - Observation O-19: on the narrowest axes the two labels stack almost directly above each other, so position does not tell the reader which column each label names; the order (top = first) does. Not a defect.
+- By eye, StepLineChart edge fixture at 306–340px: the first date only up to 328px, then both dates with about 27px between them.
+- Screenshot baselines: `SmallMultiples-default.png` at smoke 360, light and dark (`chromium-light-360` and `chromium-dark-360`), **accepted and updated.**
+  - Before: "fiscal / 2020" and "fiscal / 2024", each wrapped onto two lines.
+  - After: "fiscal 2020" whole on the first row and "fiscal 2024" whole on a second row, ending at its stop.
+  - The axis is the same height and nothing else moved. This is the intended FP-20 layout.
+  - The new images are the Playwright image's own output, the same in its run and its retry. `bun run test:visual -- --project=smoke-*` on the merged head: 104 passed.
+- Builder defect found during the round, fixed in `9a14448`: the first commit changed island markup without bumping the renderer version or re-rendering the bundles, so four bundle re-render tests and the Rust golden test failed.
+
+Not run: Firefox and WebKit, the visual matrix beyond smoke, the charts-2/charts-3/data-charts label suites, screen readers.
+
+Signed: Opus 5.5 component tester (#206), 7 December 2026. Pass for Chromium, with FP-19 below 22em as an accepted minor.

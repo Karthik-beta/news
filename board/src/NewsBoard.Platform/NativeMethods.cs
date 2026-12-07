@@ -13,6 +13,8 @@ internal static partial class NativeMethods
     internal const uint ServiceQueryStatus = 0x0004;
     internal const int ScStatusProcessInfo = 0;
     internal const int AppModelErrorNoPackage = 15700;
+    internal const uint JobObjectLimitKillOnJobClose = 0x2000;
+    internal const int JobObjectExtendedLimitInformationClass = 9;
 
     /// <summary>FOLDERID_ProgramFiles.</summary>
     internal static readonly Guid FolderProgramFiles = new("905e63b6-c1bf-494e-b29c-65b732d3d21a");
@@ -27,6 +29,17 @@ internal static partial class NativeMethods
     [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static unsafe partial bool QueryFullProcessImageName(SafeProcessHandle process, uint flags, char* exeName, ref uint size);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "CreateJobObjectW", SetLastError = true)]
+    internal static partial SafeFileHandle CreateJobObject(nint attributes, nint name);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool SetInformationJobObject(SafeFileHandle job, int infoClass, in JobObjectExtendedLimitInformation info, uint size);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool AssignProcessToJobObject(SafeFileHandle job, SafeProcessHandle process);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -73,6 +86,45 @@ internal static partial class NativeMethods
 
     [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int RegisterApplicationRestart(string? commandLine, uint flags);
+}
+
+/// <summary>JOBOBJECT_BASIC_LIMIT_INFORMATION.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JobObjectBasicLimitInformation
+{
+    public long PerProcessUserTimeLimit;
+    public long PerJobUserTimeLimit;
+    public uint LimitFlags;
+    public nuint MinimumWorkingSetSize;
+    public nuint MaximumWorkingSetSize;
+    public uint ActiveProcessLimit;
+    public nuint Affinity;
+    public uint PriorityClass;
+    public uint SchedulingClass;
+}
+
+/// <summary>IO_COUNTERS.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct IoCounters
+{
+    public ulong ReadOperationCount;
+    public ulong WriteOperationCount;
+    public ulong OtherOperationCount;
+    public ulong ReadTransferCount;
+    public ulong WriteTransferCount;
+    public ulong OtherTransferCount;
+}
+
+/// <summary>JOBOBJECT_EXTENDED_LIMIT_INFORMATION.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JobObjectExtendedLimitInformation
+{
+    public JobObjectBasicLimitInformation BasicLimitInformation;
+    public IoCounters IoInfo;
+    public nuint ProcessMemoryLimit;
+    public nuint JobMemoryLimit;
+    public nuint PeakProcessMemoryUsed;
+    public nuint PeakJobMemoryUsed;
 }
 
 /// <summary>WINTRUST_FILE_INFO.</summary>

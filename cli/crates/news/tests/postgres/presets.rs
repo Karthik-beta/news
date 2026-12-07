@@ -244,7 +244,7 @@ fn resolve_fake_curator_hotline() -> Resolver {
     |kind| (kind == "ai.write").then_some(fake_curator_hotline as Handler)
 }
 
-fn curate(root: PathBuf, input: JobInput) -> JobFuture {
+pub(super) fn curate(root: PathBuf, input: JobInput) -> JobFuture {
     Box::pin(async move {
         let rel = input.args["input"].as_str().unwrap().to_owned();
         let from: Value =
@@ -336,7 +336,7 @@ impl HomePublisher for FakeHome {
 }
 
 /// A loopback preview server: it keeps the draft it was sent and shows its hash on every page.
-fn preview_server() -> String {
+pub(super) fn preview_server() -> String {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     std::thread::spawn(move || {

@@ -200,14 +200,27 @@ fn earnings() -> Inputs {
     i
 }
 
+/// The `cb-ecb` statement's story for the decision of 10 September 2026. FM.DFR is data only (no candidate),
+/// so, as `news_fixer::db::load` does, its story point is the newest observation dated on or before the
+/// ECB's effective day, Wednesday the 16th: the change is the rate it replaced (ADR 0018).
 fn policy_decision() -> Inputs {
     let p = stat(
         "ecb",
-        "FM.MRR",
-        "ecb/FM.MRR-probe.json",
-        "ecb/FM.MRR-history.json",
+        "FM.DFR",
+        "ecb/FM.DFR-probe.json",
+        "ecb/FM.DFR-history.json",
     );
+    assert!(p.candidates.is_empty());
     let mut i = from_parsed(81400, "policy-decision", &p);
+    i.event_key = Some("policy:ecb:2026-09-10".into());
+    let effective = NaiveDate::from_ymd_opt(2026, 9, 16).unwrap();
+    let rate = p
+        .points
+        .iter()
+        .filter(|d| d.period_end <= Some(effective))
+        .max_by_key(|d| d.period_end)
+        .unwrap();
+    i.points = vec![Point::from(rate)];
     i.categories = vec!["economy".into(), "monetary-policy".into()];
     i.entities = vec![entity("ent_4", "European Central Bank", "central_bank")];
     i
@@ -505,6 +518,10 @@ fn briefs_carry_what_each_page_type_needs() {
 
     let policy = news_fixer::brief(&policy_decision()).unwrap().brief;
     assert_eq!(policy.components.suggested[0], "PolicyDecision");
+    assert!(
+        policy.facts.iter().any(|f| f.derived.is_some()),
+        "the ECB decision's change line"
+    );
     assert!(
         !policy.context.is_empty(),
         "the rate path has a context line"

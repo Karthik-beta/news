@@ -23,6 +23,15 @@ pub const SERIES: &[StatSeries] = &[
         spec: "FM/B.U2.EUR.4F.KR.MRR_FR.LEV",
         entity: EA,
     },
+    // The deposit facility rate, the rate the ECB steers policy with: like `FM.MRR`, one observation per date
+    // a new rate took effect ("date of changes"), despite the `B` frequency code. Taster's `RATE_SERIES`.
+    StatSeries {
+        id: "FM.DFR",
+        country: "ea",
+        family: "policy_rate",
+        spec: "FM/B.U2.EUR.4F.KR.DFR.LEV",
+        entity: EA,
+    },
     StatSeries {
         id: "EXR.USD",
         country: "ea",
@@ -94,6 +103,11 @@ impl StatSource for Ecb {
                 kind: "central_bank".into(),
                 name: BANK.2.into(),
             });
+        }
+        if s.id == "FM.DFR" {
+            // Data only, like the Fed's target range: Taster and Fixer read it by the statement's date
+            // (`RATE_SERIES`), so a candidate would only add a second story for each ECB move beside FM.MRR's.
+            out.candidates.clear();
         }
         Ok(out)
     }

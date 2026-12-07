@@ -21,6 +21,8 @@ export interface XLabel {
   tight: boolean;
   /** The widest a tight label may wrap to, as a % of the x axis (0 when not a tight label). */
   room: number;
+  /** The last label of a phone set that keeps only the first: the plot width (em) it shows from (FP-19). */
+  lastFrom?: number | null;
 }
 
 /** Gridlines (solid hairlines, horizontal only) with their labels above them on the left; the baseline in ink. */
@@ -46,13 +48,16 @@ export function ValueAxis({ ticks }: { ticks: readonly AxisTick[] }) {
  */
 export function XLabels({ labels, pinEnds }: { labels: readonly XLabel[]; pinEnds: "position" | "index" | false }) {
   const lastIndex = labels.length - 1;
+  // A tight set of just the first and last lays them out in rows that wrap (ChartFigure.css, FP-20).
+  const ends = lastIndex > 0 && labels.filter((l) => l.tight).length === 2;
   return (
-    <div className="chart-plot__x" aria-hidden="true">
+    <div className={ends ? "chart-plot__x is-tight-ends" : "chart-plot__x"} aria-hidden="true">
       {labels.map((l, i) => {
         if (!l.phone && !l.wide && !l.tight) return null;
         const classes = ["chart-plot__x-label"];
         if (!l.phone) classes.push("is-wide-only");
         if (!l.wide) classes.push("is-phone-only");
+        if (l.lastFrom) classes.push(`is-last-from-${l.lastFrom}`);
         // A tight plot keeps only its tight labels, the first and last pinned inside the plot, the rest wrapping.
         if (l.tight) classes.push("is-tight");
         if (l.tight && i === 0 && lastIndex > 0) classes.push("is-tight-first");
@@ -61,7 +66,8 @@ export function XLabels({ labels, pinEnds }: { labels: readonly XLabel[]; pinEnd
         const last = pinEnds === "position" ? l.x >= 99.5 : pinEnds === "index" && i === lastIndex;
         if (first && lastIndex > 0) classes.push("is-first");
         if (last && lastIndex > 0) classes.push("is-last");
-        const style = { left: `${l.x}%`, ...(l.tight ? { "--x-label-room": `${l.room}%` } : {}) } as CSSProperties;
+        const tight = l.tight ? { "--x-label-room": `${l.room}%`, "--x-label-at": `${l.x}%` } : {};
+        const style = { left: `${l.x}%`, ...tight } as CSSProperties;
         return (
           <span key={`${l.label}-${l.x}`} className={classes.join(" ")} style={style}>
             {l.label}

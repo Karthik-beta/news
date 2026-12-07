@@ -230,6 +230,7 @@ export function buildSteps(cfg: Config, cf: Cf, aws: Aws): { steps: Step[]; d1Id
   for (const [phase, file, what] of [
     ["http_request_cache_settings", "cache-rules.json", "Cache rules"],
     ["http_ratelimit", "rate-limit-rules.json", "CDN rate-limiting rule"],
+    ["http_request_dynamic_redirect", "redirect-rules.json", "Redirect rule"],
   ] as const) {
     const wanted = fill(JSON.parse(read("edge", file)) as Rule[], vars);
     // Only rules whose ref starts with "news-" are ours; other rules in the zone's phase are kept as they are.

@@ -48,6 +48,8 @@ pub struct Bureau {
     /// The deployment this service was installed for (`NEWS_DEPLOYMENT`; `live` unless it says `local`).
     /// An agent client may answer gates only on `local` (ADR 0020).
     pub deployment: String,
+    /// The write API's pinned origin (`NEWS_API_ORIGIN`): agent gate answers also need it on loopback.
+    pub api_origin: Option<String>,
 }
 
 /// At most [`RefusalLimit::PER_MINUTE`] recorded H-tier refusals per client pid per minute (security
@@ -91,6 +93,7 @@ impl Bureau {
             vault: None,
             probes: Default::default(),
             deployment: news_telemetry::DEFAULT_DEPLOYMENT.to_owned(),
+            api_origin: None,
         }
     }
 
@@ -101,6 +104,11 @@ impl Bureau {
 
     pub fn with_deployment(mut self, deployment: String) -> Self {
         self.deployment = deployment;
+        self
+    }
+
+    pub fn with_api_origin(mut self, origin: Option<String>) -> Self {
+        self.api_origin = origin;
         self
     }
 
@@ -120,9 +128,15 @@ impl Bureau {
             })
             .collect::<Vec<_>>()
             .join(" ");
-        let out = if cmd.starts_with("gate.") && self.deployment != "local" {
+        // `local` alone is not enough: left set beside the live origin, approvals would publish for real.
+        let local = self.deployment == "local"
+            && self
+                .api_origin
+                .as_deref()
+                .is_some_and(news_press::api::is_loopback);
+        let out = if cmd.starts_with("gate.") && !local {
             Err(NewsError::gated("approvals on live are Board-only")
-                .with_hint("gate answers from an agent are accepted only when the service's NEWS_DEPLOYMENT is local")
+                .with_hint("gate answers from an agent are accepted only when the service's NEWS_DEPLOYMENT is local and its NEWS_API_ORIGIN is on this machine (127.0.0.1, localhost or [::1])")
                 .with_text("Approvals on live are Board-only: an agent may answer gates only on the local deployment."))
         } else {
             self.dispatch(cmd, args).await
@@ -756,23 +770,34 @@ mod tests {
         }
     }
 
-    /// ADR 0020 over the real server loop: an agent answers gates only on the local deployment, its
-    /// credentials, Standing and service commands never get past the frame layer, and each H command it
-    /// sends is a log line naming the client. No database: past the guards a command reaches the
-    /// missing PostgreSQL and says so.
+    /// ADR 0020 over the real server loop: an agent answers gates only on the local deployment with
+    /// the write API on loopback, its credentials, Standing and service commands never get past the
+    /// frame layer, and each H command it sends is a log line naming the client. No database: past the
+    /// guards a command reaches the missing PostgreSQL and says so.
     #[tokio::test]
     async fn an_agent_answers_gates_only_locally_and_every_h_command_is_logged() {
         use news_hotline::{Peer, call, serve_conn};
         let sha = "0".repeat(64);
         let gate = json!({"run": "r_abcd1234", "gate": "plan", "round": 1, "subject_sha": sha});
         let start = json!({"preset": "edition", "args": {}});
-        for (deployment, answered) in [("live", false), ("local", true)] {
+        for (deployment, origin, answered) in [
+            ("live", Some("https://api.example.com"), false),
+            ("live", Some("http://127.0.0.1:8788"), false),
+            ("local", Some("http://127.0.0.1:8788"), true),
+            ("local", Some("http://localhost:8788"), true),
+            ("local", Some("http://[::1]:8788"), true),
+            // `local` left set after `.env` moved to the live origin: still Board-only.
+            ("local", Some("https://api.example.com"), false),
+            ("local", Some("http://localhost@api.example.com"), false),
+            ("local", None, false),
+        ] {
             let state = Arc::new(State::default());
             state.set(news_chief::board::ServiceState::Up);
             let log = Arc::new(LogRing::default());
             let bureau = Arc::new(
                 Bureau::new(state, Arc::new(Bus::default()), log.clone())
-                    .with_deployment(deployment.to_owned()),
+                    .with_deployment(deployment.to_owned())
+                    .with_api_origin(origin.map(str::to_owned)),
             );
             let send = async |peer: Peer, cmd: &str, args: Value| {
                 let (mut client, server) = tokio::io::duplex(1 << 20);
@@ -785,9 +810,15 @@ mod tests {
             };
             let env = send(Peer::agent(), "gate.approve", gate.clone()).await;
             if answered {
-                assert_eq!(env["error"]["code"], "upstream_unavailable", "{env}");
+                assert_eq!(
+                    env["error"]["code"], "upstream_unavailable",
+                    "{origin:?}: {env}"
+                );
             } else {
-                assert_eq!(env["error"]["code"], "gated", "{env}");
+                assert_eq!(
+                    env["error"]["code"], "gated",
+                    "{deployment} {origin:?}: {env}"
+                );
                 assert_eq!(env["error"]["message"], "approvals on live are Board-only");
             }
             // Starting a run is allowed on live too; here it reaches the missing database.

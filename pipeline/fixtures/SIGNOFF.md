@@ -6,7 +6,11 @@ partial run** (3,066 passed, 848 skipped, stopped at 3,914 of 8,310 runs); **Web
 The Clerk seed's `sort_order` passes on Postgres 17. The rest of both engines' matrices and the Docker baselines
 were not run. See "Cross-browser round" below.
 
-Status after the seventh round (6 December 2026, commit `11c69f1`): **signed for Chromium.** FP-18 is closed: no two
+Status after the eighth round (7 December 2026, PR #206 at `d2e084d` plus this round's commits): **signed for
+Chromium.** FP-19 and FP-20 are closed, except the accepted FP-19 gap below 22em of plot (minor, recorded). See
+"Eighth round" below.
+
+Earlier status, after the seventh round (6 December 2026, commit `11c69f1`): **signed for Chromium.** FP-18 is closed: no two
 x labels of any chart on the seven pages meet at any width from 300 to 1920px or at up to 200% text, and policy-decision's
 phone axis reads 2023 and 2026. Every touched chart spec and all three fixture specs pass on every Chromium screen. Two new
 minors in component galleries, on none of the seven pages, go back to the chart builder: FP-19 (StepLineChart drops the
@@ -106,6 +110,47 @@ light and dark: pass apart from WX-3, a harness stall in one renderer gallery te
 No defect in the seven pages. Still open before Karthik's side-by-side approval: the rest of the Firefox and WebKit
 matrix, WX-3, `bun run test:visual` baselines in the Playwright image.
 Opus 5.5 component tester (cross-browser round), 7 December 2026
+
+## Eighth round (FP-19 and FP-20, PR #206)
+
+Tester: an Opus 5.5 component tester that built none of the fixes · Date: 7 December 2026 · Commits tested: `7c1dba5`
+(the fix), `9a14448` (renderer 1.3.3, bundles re-rendered), merged with `main` at `d2e084d`. Chromium only
+(`chromium-*`); Firefox and WebKit are a separate pass.
+
+**Verdict: pass (Chromium).** FP-19 and FP-20 are closed apart from one accepted minor gap.
+
+- **FP-19, closed, with an accepted gap.** The last of the StepLineChart edge fixture's two dates shows on every
+  plot of 22em or more (from a 330px screen at 100% text). Below 22em it does not, though both would fit: 304 to 328px
+  at 100% text and 600 to 640px at 200% (E8-1, every 2px). The chart's event label still names the date there. This
+  was decided before the round: **accepted as a known minor, not fixed.** The first and last dates never meet at any
+  width.
+- **FP-20, closed.** Tight labels wrap only between words. When just the first and last are left and they do not fit
+  side by side whole, the last takes a row of its own below. On the Heatmap galleries at 320px and 200% text this
+  makes an axis about 150px tall, with each label whole and on its own stop. Nothing overlaps, nothing leaves the
+  axis, and the source line below stays clear (E8-2). By eye this is acceptable under `design/charts.md`, "Large
+  text": text is never rotated, labels are never smaller than 12px, and the axis grows to fit its labels. Labels
+  that fit side by side keep one row: policy-decision's "2023" and "2026" at 200% text (E8-3).
+- **Not a defect: a weak position cue (O-19).** On the narrowest axes (the Heatmap galleries at 320px and 200% text)
+  the two stacked labels sit almost directly above each other. So the reader cannot tell from position alone which
+  column each one names. Earliest-on-top still reads, and the data table is one click away.
+- **Found during the round and fixed by the builder.** The first commit changed the x-label markup without
+  re-rendering the bundles, so four bundle re-render tests failed (`tests/unit/fixture-pages.tester.test.ts`), as did
+  Rust's `plate_renders_each_page_to_its_committed_bundle`. `9a14448` moved the renderer to 1.3.3 and re-rendered the
+  bundles. All three are green now.
+
+Runs (one heavy job at a time):
+
+| Suite | Result |
+|---|---|
+| Vitest, `bun run test` | 2,695 passed, plus 187 SSR tests passed |
+| Seventh-round spec on `chromium-*`, every test (S7-1/S7-2 sweeps 300 to 1920px at 100/150/200% text, S7-3 to S7-6, FP-19, FP-20 as plain tests), before the re-render | 1,014 passed, 768 skipped by design |
+| After the re-render and the merge of `main`: the stored-page tests of the seventh spec, the sixth-round FP-18 tests, FP-19, FP-20 and the new spec | 580 passed, 300 skipped by design |
+| `bun run test:visual -- --project=smoke-*` (Docker on Kiri) | See the ChartFigure sign-off |
+
+Tests added: `site/tests/e2e/fixture-pages.eighth.tester.spec.ts` (E8-1 to E8-3). The FP-19 gap is a recorded
+annotation and cannot grow past 328px without failing.
+
+Eighth-round sign-off: ☑ signed for Chromium. Opus 5.5 component tester (eighth round), 7 December 2026.
 
 ## Seventh round (re-test after the fix commit 11c69f1)
 
@@ -344,7 +389,9 @@ with the open engine runs written down (see "Sixth-round sign-off").
   decision derives nothing (tested), so the block states the rate without a change rather than a wrong one, the
   safe side. The ECB has no `RATE_SERIES` line, so the golden ECB brief lost its change line in 6edd5bf; the ECB's
   new rates take effect days after the meeting, so a day-or-next window would not fit it anyway. Worth a line in the
-  Taster/Fixer docs when an ECB decision page is wanted.
+  Taster/Fixer docs when an ECB decision page is wanted. *Since #202:* the ECB reads its deposit facility rate on
+  the first Wednesday after the decision (ADR 0018, "the bank's effective days"), and the golden ECB brief has its
+  change line again.
 - **O-16.** Under forced colours a hovered section link draws the same LinkText underline as the current one (the
   hover rule outranks the Canvas rule). Only while the pointer is on it; the current section stays marked.
 - O-10 (`ssr-rest` "report an error" never scrolls on landscape) is still there, unchanged, as are O-2, O-5, O-6,

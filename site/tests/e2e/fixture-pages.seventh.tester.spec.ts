@@ -13,7 +13,7 @@
 //         the component allows (14ch): no overlap, endpoints kept.
 //   S7-5  with the web fonts blocked (the fallback face) at 320 and 600: nothing leaves the screen, no endpoint lost;
 //         overlaps in the fallback face are recorded (O-18).
-//   S7-6  no x label breaks inside a word (FP-20, open on the Heatmap galleries at phone widths and 200% text).
+//   S7-6  no x label breaks inside a word (FP-20, fixed: tight labels thin until their words fit).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
@@ -171,7 +171,11 @@ const axes = (page: Page): Promise<AxisReport[]> =>
     }),
   );
 
-/** FP-19 (minor, open): the phone set of a two-date step axis keeps only its first label (see its test). */
+/**
+ * FP-19 (fixed for phones from 22em of plot, a 330px screen at 100% text): the last label shows from the 2em band
+ * where it clears the first at any text size. Just under that band (306-328px at 100% text, 600-640px at 200%) the
+ * axis keeps only its first label though both would fit; its own test covers the phone screens.
+ */
 const FP19 = /% gaps-title: last label "15 June 2022" lost$/;
 
 const width = (page: Page) => page.viewportSize()?.width ?? 0;
@@ -316,7 +320,8 @@ test.describe("S7-5: web fonts blocked (the Arial-metric fallback face)", () => 
   }
 });
 
-// FP-19 (minor, found in this round): xLabelPlan sizes the phone set for the narrowest plot that could show it (a
+// FP-19 (minor, fixed: xLabelPlan's `lastFrom` shows the last label from the plot width where both clear).
+// Found in the seventh round: xLabelPlan sized the phone set for the narrowest plot that could show it (a
 // 20em plot at 200% text with the wide end column), so the StepLineChart edge fixture "A path with a missing decision"
 // (two dates, "26 January 2022" and "15 June 2022", both pinned) keeps only its first label from 306 to 571px at 100%
 // text, although both fit with room to spare from 312px (232px of axis at 360 for 99px + 80px of labels). 11c69f1
@@ -325,7 +330,6 @@ test.describe("S7-5: web fonts blocked (the Arial-metric fallback face)", () => 
 test.describe("FP-19 a phone keeps the last date of a two-date step axis when both fit", () => {
   test("FP-19 the last x label is shown wherever the first and last fit side by side", async ({ page }) => {
     test.skip(![360, 390, 430].includes(width(page)), "360, 390 and 430");
-    test.fail(true, "FP-19 open: the phone set drops the last label");
     await gotoPage(page, "/fixtures/components/StepLineChart/edge-cases/");
     const axis = page.locator("figure:has([id='gaps-title']) .chart-plot__x");
     const room = await axis.evaluate((a) => a.getBoundingClientRect().width);
@@ -379,8 +383,9 @@ test.describe("S7-6: no x label breaks inside a word or a year (the seven pages 
   }
 });
 
-// FP-20 (minor, open, there before 11c69f1): in a tight plot (a phone at 200% text) x labels may wrap
-// (ChartFigure.css and Heatmap.css set overflow-wrap: anywhere), and where the axis is narrow they break inside a word
+// FP-20 (minor, fixed: tightLabels thins until every word fits a 10em plot, and a first-and-last pair that does not fit
+// side by side puts the last on a row below; there before 11c69f1). In a tight plot (a phone at 200% text) x labels
+// wrapped (ChartFigure.css set overflow-wrap: anywhere), and where the axis is narrow they break inside a word
 // or a year: the Heatmap galleries at 320-390px read "Ja / n / 20 / 24", "fisca / l / 2020" and "2 / 0 / 1 / 9",
 // digits stacked like vertical text. charts.md: tight labels wrap half the way to their neighbours; never rotate text.
 // Not on any of the seven pages (S7-6). Expected: wrap only between words, and thin further when a word does not fit.
@@ -388,7 +393,6 @@ test.describe("FP-20 a tight heatmap axis breaks its x labels inside words", () 
   for (const p of ["Heatmap/default", "Heatmap/edge-cases"]) {
     test(`FP-20 ${p}: x labels keep whole words at 200% text`, async ({ page }) => {
       test.skip(![320, 360].includes(width(page)), "320 and 360, where both galleries break labels");
-      test.fail(true, "FP-20 open: labels break inside words in a tight heatmap axis");
       await gotoPage(page, `/fixtures/components/${p}/`);
       await setTextSize(page, 200);
       await settle(page);

@@ -309,6 +309,12 @@ fn every_rule_fails_on_its_fixture() {
         let result = report.results.iter().find(|r| r.rule == rule).unwrap();
         assert!(!result.ok && result.detail.is_some(), "{name}");
     }
+    // The table covers every rule (ADR 0005): a new rule without a failing case fails here.
+    let covered: std::collections::BTreeSet<&str> = cases
+        .iter()
+        .map(|c| c.1.split('.').next().unwrap())
+        .collect();
+    assert_eq!(covered, RULES.into_iter().collect());
 }
 
 #[test]

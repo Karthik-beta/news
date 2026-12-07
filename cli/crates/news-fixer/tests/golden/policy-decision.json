@@ -28,23 +28,32 @@
     {
       "label": "Financial market data",
       "period": "16 September 2026",
-      "ref": "dp_ayvmv67k6qwi2tu5",
+      "ref": "dp_f4lfmcpba7cfxpu3",
       "unit": "Percent per annum",
-      "value": "2.65"
+      "value": "2.5"
+    },
+    {
+      "derived": "pp_change",
+      "label": "Financial market data, change from 17 June 2026",
+      "period": "16 September 2026",
+      "ref": "dv_psydshc4kscalxce",
+      "unit": "Percentage points",
+      "value": "0.25"
     },
     {
       "label": "Financial market data",
       "period": "17 June 2026",
-      "ref": "dp_zqmtgkcrnjro6jq4",
+      "ref": "dp_infbgaiaanwdjzi6",
       "unit": "Percent per annum",
-      "value": "2.4"
+      "value": "2.25"
     }
   ],
   "item": {
     "action": "new",
     "data_as_of": "2026-11-18",
-    "event_key": null,
+    "event_key": "policy:ecb:2026-09-10",
     "page_type": "policy-decision",
+    "slug_hint": "policy-ecb-2026-09-10",
     "story_id": 81400,
     "tier": 1
   },
@@ -112,7 +121,7 @@
     {
       "label": "Financial market data, 2 August 2023 to 16 September 2026",
       "points": 12,
-      "ref": "sr_liw7sejpktdh"
+      "ref": "sr_vnvt37kl5ctn"
     }
   ],
   "source_text": {

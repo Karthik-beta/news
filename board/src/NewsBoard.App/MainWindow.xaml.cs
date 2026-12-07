@@ -134,6 +134,7 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) =>
         {
             poll.Stop();
+            Shell.Desk.StopPreview();
             Shell.Dispose();
         };
     }

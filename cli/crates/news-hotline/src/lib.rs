@@ -320,7 +320,8 @@ pub enum Client {
 }
 
 /// The H-tier commands an [`Client::Agent`] may send (ADR 0020). Everything else H stays Board-only.
-/// A gate answer from an agent is also refused by the service unless its deployment is `local`.
+/// A gate answer from an agent is also refused by the service unless its deployment is `local` and its
+/// write API is on loopback.
 pub const AGENT_COMMANDS: [&str; 5] = [
     "run.start",
     "run.cancel",

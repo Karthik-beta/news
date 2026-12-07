@@ -134,3 +134,83 @@ async fn brief_loads_builds_and_saves() {
     assert_eq!(related["items"][0]["id"], "2026/06/us-t-may-2026");
     assert_eq!(related["items"][0]["kind"], "page");
 }
+
+/// A policy decision's rate is read by date from its bank's rate series, not from story membership: the ECB's
+/// deposit facility rate is data only (no candidate, no event key), so the statement's story has no point of it.
+#[tokio::test]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn a_decision_brief_reads_its_banks_rate_by_date() {
+    let f = Fixture::migrated().await;
+    let p = &f.pool;
+    source(p, "ecb", 1).await;
+    source(p, "cb-ecb", 1).await;
+    // Synthetic rows shaped like FM.DFR: each a new rate on the Wednesday it took effect.
+    for (i, (day, v)) in [
+        ("2026-06-17", "2.25"),
+        ("2026-09-16", "2.5"),
+        ("2026-12-16", "2.75"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        sqlx::query(
+            "insert into data_points (dp_id, context_key, series_key, concept, label, value_text, value, unit,
+               period_label, period_start, period_end, period_type, vintage, snapshot_sha, locator, parser,
+               retrieved_at)
+             values ($1, '', 'ecb:FM:B.U2.EUR.4F.KR.DFR.LEV', 'DFR', 'Deposit facility', $2, $2::numeric,
+               'Percent per annum', $3, $3::date, $3::date, 'duration', $3::date + 1, sha256('ecb'::bytea),
+               '{}'::jsonb, 'test@1', now())",
+        )
+        .bind(format!("dp_dfr{i}"))
+        .bind(v)
+        .bind(day)
+        .execute(p)
+        .await
+        .unwrap();
+    }
+    for key in ["policy:ecb:2026-09-10", "policy:ecb:2026-10-29"] {
+        let s: i64 = sqlx::query_scalar(
+            "insert into stories (event_key, title, first_seen, last_seen) values ($1, 'x', $2, $2)
+             returning story_id",
+        )
+        .bind(key)
+        .bind(t0())
+        .fetch_one(p)
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into candidates (source_id, url, title, event_key, story_id, page_type, page_type_by,
+               categories, region, first_seen, status)
+             values ('cb-ecb', 'https://x.test/' || $1, 'Monetary policy decisions', $1, $2, 'policy', 'rule',
+               '{economy,monetary-policy}', 'eu', $3, 'grouped')",
+        )
+        .bind(key)
+        .bind(s)
+        .bind(t0())
+        .execute(p)
+        .await
+        .unwrap();
+    }
+
+    // The move: the rate dated its Wednesday (the 16th), against the rate it replaced; never December's.
+    let inputs = news_fixer::db::load(p, "policy:ecb:2026-09-10")
+        .await
+        .unwrap();
+    assert_eq!(inputs.page_type, "policy-decision");
+    assert_eq!(inputs.points.len(), 1);
+    assert_eq!(inputs.points[0].dp_id, "dp_dfr1");
+    let built = news_fixer::brief(&inputs).unwrap();
+    let d: Vec<_> = built.refs.derived.values().collect();
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(
+        (d[0].value.as_str(), &d[0].guard["comparison"]),
+        ("0.25", &serde_json::json!("replaced"))
+    );
+
+    // The hold: the newest rate on or before 4 November is September's, so no change is derived.
+    let inputs = news_fixer::db::load(p, "policy:ecb:2026-10-29")
+        .await
+        .unwrap();
+    assert_eq!(inputs.points[0].dp_id, "dp_dfr1");
+    assert!(news_fixer::brief(&inputs).unwrap().refs.derived.is_empty());
+}
