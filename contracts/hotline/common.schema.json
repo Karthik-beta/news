@@ -430,7 +430,7 @@
           "anyOf": [
             {
               "type": "object",
-              "description": "What Board shows beside the summary: plan table, draft id, diff"
+              "description": "What Board shows beside the summary: plan table, draft id, diff. A Frontpage gate's is {draft_id, url, sha256, views}: url is the preview server's page on this computer, sha256 the hash of the draft it holds, views the four {theme, size, width, height, url} Board photographs; Board shows the screenshots only when X-News-Preview equals sha256 (ADR 0010, section 6)."
             },
             {
               "type": "null"

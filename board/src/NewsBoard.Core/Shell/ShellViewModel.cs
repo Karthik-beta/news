@@ -21,15 +21,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// A shell that reads the service through <paramref name="hotline"/> and checks for updates through
-    /// <paramref name="updates"/> (canned and up to date when none is given: tests and the self-test).
+    /// <paramref name="updates"/> (canned and up to date when none is given: tests and the self-test). A Frontpage
+    /// gate's screenshots are taken by <paramref name="previews"/> (none: a build with no browser).
     /// </summary>
-    public ShellViewModel(IHotline hotline, TimeProvider time, IUpdateHost? updates = null)
+    public ShellViewModel(IHotline hotline, TimeProvider time, IUpdateHost? updates = null, IPreviewShooter? previews = null)
     {
         _hotline = hotline;
         _time = time;
         Guard = new HTierGuard(time);
         Features = new ServiceFeatures();
-        Desk = new DeskViewModel(hotline, Guard);
+        Desk = new DeskViewModel(hotline, Guard, previews);
         Credentials = new CredentialsViewModel(hotline, Guard, time, () => Zone);
         Sources = new SourcesViewModel(hotline, time, Guard, () => Zone, Features);
         Usage = new UsageViewModel(hotline);

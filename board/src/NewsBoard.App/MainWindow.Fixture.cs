@@ -28,6 +28,15 @@ public sealed partial class MainWindow
         {
             await firstRefresh;
 
+            // A Frontpage gate's screenshots are taken by a browser, which would load the CPU while the switch is timed: wait
+            // for it (60 s at most), so the shot shows how the gate ends up and the timing is the app's own.
+            for (var i = 0; i < 600 && !Shell.Desk.PreviewSettled; i++)
+            {
+                await Task.Delay(100);
+            }
+
+            await FramesAsync(6);
+
             // Screen switch, warm (the budget is 100 ms; CI fails at twice that): to the screen and away once, then timed.
             var away = screen.Screen == Screen.Desk ? Screen.Runs : Screen.Desk;
             Go(screen.Screen);
@@ -70,6 +79,9 @@ public sealed partial class MainWindow
 
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
+            var gates = Shell.Desk;
+            var preview = !gates.HasPreview ? "none" : gates.PreviewReady ? "ready" : gates.PreviewIsProblem ? "refused" : "loading";
+            await Console.Out.WriteLineAsync($"preview {preview} approve {(gates.CanApprove ? "on" : "off")}");
             // Mica is not captured by RenderTargetBitmap: paint the chrome with its solid fallback, which is the paper
             // (read from the window, so it is the colour of the theme the window is in now).
             Root.Background = Paper.Background;
@@ -81,6 +93,7 @@ public sealed partial class MainWindow
             if (ContentFrame.Content is DeskPage desk)
             {
                 await Console.Out.WriteLineAsync(string.Create(CultureInfo.InvariantCulture, $"desk-rows-in-view {desk.RowsInView()}"));
+                await Console.Out.WriteLineAsync("approve-in-view " + (desk.ApproveInView(Root) ? "yes" : "no"));
             }
             else
             {
