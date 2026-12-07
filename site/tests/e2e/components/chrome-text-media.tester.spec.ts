@@ -19,6 +19,7 @@ import {
   setTextSize,
   setTheme,
   test,
+  visitEach,
   watchLayoutShift,
   zoomTo200,
 } from "../fixtures";
@@ -884,7 +885,7 @@ test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
       page,
       browserName,
     }, info) => {
-      const shoot = async (state: string) => {
+      const shoot = async (page: Page, state: string) => {
         const frame = page.locator(".image-frame").first();
         await frame.scrollIntoViewIfNeeded();
         const body = await frame.screenshot({
@@ -893,40 +894,58 @@ test.describe("Re-test IMG-1b: the fallback only for a failed image", () => {
         });
         await info.attach(`${state}-${browserName}`, { body, contentType: "image/png" });
       };
-      await gotoPage(page, fixture("ImageFigure", "default"));
-      await page
-        .locator(".image-frame img")
-        .first()
-        .evaluate((img: HTMLImageElement) => img.decode());
-      await shoot("loaded-opaque");
-
-      await page.route(IMAGES, (route) =>
-        route.fulfill({ status: 200, contentType: "image/png", body: transparentPng() }),
-      );
-      await gotoPage(page, fixture("ImageFigure", "default"));
-      await page
-        .locator(".image-frame img")
-        .first()
-        .evaluate((img: HTMLImageElement) => img.decode());
-      await shoot("loaded-transparent");
-      await page.unroute(IMAGES);
-
+      const decoded = (page: Page) =>
+        page
+          .locator(".image-frame img")
+          .first()
+          .evaluate((img: HTMLImageElement) => img.decode());
       let release: () => void = () => {};
       const gate = new Promise<void>((r) => {
         release = r;
       });
-      await page.route(IMAGES, async (route) => {
-        await gate;
-        await route.abort().catch(() => {});
+      // One fresh page per state: WebKit on Windows stalls on repeated navigation in one tab (WX-3).
+      const states: [string, (page: Page) => Promise<void>][] = [
+        [
+          "loaded-opaque",
+          async (page) => {
+            await gotoPage(page, fixture("ImageFigure", "default"));
+            await decoded(page);
+          },
+        ],
+        [
+          "loaded-transparent",
+          async (page) => {
+            await page.route(IMAGES, (route) =>
+              route.fulfill({ status: 200, contentType: "image/png", body: transparentPng() }),
+            );
+            await gotoPage(page, fixture("ImageFigure", "default"));
+            await decoded(page);
+          },
+        ],
+        [
+          "loading",
+          async (page) => {
+            // Held until every state is shot, so the image is still loading when it is shot.
+            await page.route(IMAGES, async (route) => {
+              await gate;
+              await route.abort().catch(() => {});
+            });
+            await page.goto(fixture("ImageFigure", "default"), { waitUntil: "domcontentloaded" });
+          },
+        ],
+        [
+          "blocked",
+          async (page) => {
+            await page.route(IMAGES, (route) => route.abort());
+            await gotoPage(page, fixture("ImageFigure", "default"));
+          },
+        ],
+      ];
+      await visitEach(page, states, async (page, [state, open]) => {
+        await open(page);
+        await shoot(page, state);
       });
-      await page.goto(fixture("ImageFigure", "default"), { waitUntil: "domcontentloaded" });
-      await shoot("loading");
       release();
-      await page.unroute(IMAGES);
-
-      await page.route(IMAGES, (route) => route.abort());
-      await gotoPage(page, fixture("ImageFigure", "default"));
-      await shoot("blocked");
     });
   });
 });
@@ -948,8 +967,8 @@ test.describe("Fix round re-test IMG-1b: the fallback is read once", () => {
   test("the broken image's fallback carries the empty alternative wherever the engine supports one", async ({
     page,
   }) => {
-    await page.route(IMAGES, (route) => route.abort());
-    for (const [name, f, sel] of CASES) {
+    await page.context().route(IMAGES, (route) => route.abort());
+    await visitEach(page, CASES, async (page, [name, f, sel]) => {
       await gotoPage(page, fixture(name, f));
       const img = page.locator(sel).first().locator("img");
       const { supported, content, color } = await img.evaluate((el) => ({
@@ -960,14 +979,14 @@ test.describe("Fix round re-test IMG-1b: the fallback is read once", () => {
       expect(content, `${name}/${f}`).toContain(((await img.getAttribute("alt")) ?? "").slice(0, 40));
       if (supported) expect(content, `${name}/${f}: alternative`).toMatch(/\/\s*""$/);
       expect(color, `${name}/${f}: the image's own alt text is transparent`).toBe("rgba(0, 0, 0, 0)");
-    }
+    });
   });
 
   test("a blocked image's name is its alt text, once, in both components (and the check fails without the alternative)", async ({
     page,
   }) => {
-    await page.route(IMAGES, (route) => route.abort());
-    for (const [name, f, sel] of CASES) {
+    await page.context().route(IMAGES, (route) => route.abort());
+    await visitEach(page, CASES, async (page, [name, f, sel]) => {
       await gotoPage(page, fixture(name, f));
       const frame = page.locator(sel).first();
       const img = frame.locator("img");
@@ -986,7 +1005,7 @@ test.describe("Fix round re-test IMG-1b: the fallback is read once", () => {
       const doubled = await frame.ariaSnapshot();
       await style.evaluate((el) => el.parentNode?.removeChild(el));
       expect(doubled, `${name}/${f}: without the alternative`).toContain(credit);
-    }
+    });
   });
 
   test("Chromium's own accessibility tree: the blocked image is one image node named by its alt text, no text under it", async ({

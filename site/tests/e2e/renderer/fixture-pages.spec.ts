@@ -15,6 +15,7 @@ import {
   gotoPage,
   setTheme,
   test,
+  visitEach,
   watchLayoutShift,
   zoomTo200,
 } from "../fixtures";
@@ -279,10 +280,12 @@ test.describe("primitive gallery pages", () => {
     });
   }
 
-  test("all galleries pass axe", { tag: ["@smoke", "@a11y"] }, async ({ page }) => {
-    for (const name of NAMES) {
+  test("all galleries pass axe", { tag: ["@smoke", "@a11y"] }, async ({ page, browserName }) => {
+    // Axe takes about 15 s a page in WebKit on Windows; seven galleries do not fit the 60 s default.
+    test.slow(browserName === "webkit");
+    await visitEach(page, NAMES, async (page, name) => {
       await gotoPage(page, `/fixtures/primitives/${name}/`);
       await expectAccessible(page);
-    }
+    });
   });
 });

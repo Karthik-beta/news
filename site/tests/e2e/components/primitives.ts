@@ -51,6 +51,7 @@ export async function expectInsideViewport(
     for (const el of root.querySelectorAll<HTMLElement>("*")) {
       if (el.closest("[popover]:not(:popover-open)")) continue;
       if (ignoreSel && el.closest(ignoreSel)) continue;
+      if (el.closest(".visually-hidden")) continue; // clipped to 1px, never seen (the report form's honeypot)
       let scroller = el.parentElement;
       let insideScroller = false;
       while (scroller && scroller !== root) {

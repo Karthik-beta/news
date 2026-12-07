@@ -16,26 +16,36 @@ export interface NewsOptions {
 /** WCAG 2.2 A and AA rule tags: the target in design/accessibility.md. */
 export const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
+/** Stop pages visitEach has finished with: what their closing cancels is not the test's business. */
+const closing = new WeakSet<Page>();
+const closed = (p: Page | null | undefined) => !!p && closing.has(p);
+
 export const test = base.extend<NewsOptions & { consoleGuard: undefined }>({
   theme: ["light", { option: true }],
   allowedConsoleErrors: [[], { option: true }],
 
-  // Auto fixture: fails the test on console errors, uncaught exceptions and failed same-origin requests.
+  // Auto fixture: fails the test on console errors, uncaught exceptions and failed same-origin requests, in the
+  // test's page and in any other page it opens in the same context (visitEach).
   consoleGuard: [
     async ({ page, allowedConsoleErrors, baseURL }, use) => {
       const problems: string[] = [];
       const allowed = (text: string) => allowedConsoleErrors.some((re) => re.test(text));
-      page.on("console", (msg) => {
+      const context = page.context();
+      context.on("console", (msg) => {
+        if (closed(msg.page())) return;
         if (msg.type() === "error" && !allowed(msg.text())) problems.push(`console.error: ${msg.text()}`);
       });
-      page.on("pageerror", (err) => {
+      context.on("weberror", (e) => {
+        if (closed(e.page())) return;
+        const err = e.error();
         if (!allowed(err.message)) problems.push(`uncaught: ${err.message}`);
       });
-      page.on("response", (res) => {
+      context.on("response", (res) => {
         const text = `HTTP ${res.status()} ${res.url()}`;
         if (res.status() >= 400 && baseURL && res.url().startsWith(baseURL) && !allowed(text)) problems.push(text);
       });
-      page.on("requestfailed", (req) => {
+      context.on("requestfailed", (req) => {
+        if (!req.serviceWorker() && closed(req.frame().page())) return;
         const text = `request failed: ${req.url()} (${req.failure()?.errorText})`;
         if (baseURL && req.url().startsWith(baseURL) && !allowed(text)) problems.push(text);
       });
@@ -47,6 +57,30 @@ export const test = base.extend<NewsOptions & { consoleGuard: undefined }>({
 });
 
 export { expect };
+
+/**
+ * Runs `visit` once per stop, the first in the test's own page and each later one in a fresh page of the same
+ * context. WebKit on Windows stalls on repeated navigation in one tab (WX-3 in pipeline/fixtures/SIGNOFF.md: by the
+ * third or fourth stop `goto` never sees `load`); a fresh page per stop does not. Each fresh page is closed after its
+ * stop (left open, they slow WebKit until the test times out); what the close cancels is ignored by the console
+ * guard. Put routes a stop needs on `page.context()`, not on one page.
+ */
+export async function visitEach<T>(
+  page: Page,
+  stops: readonly T[],
+  visit: (page: Page, stop: T) => Promise<void>,
+): Promise<void> {
+  for (const [i, stop] of stops.entries()) {
+    if (i === 0) {
+      await visit(page, stop);
+      continue;
+    }
+    const fresh = await page.context().newPage();
+    await visit(fresh, stop);
+    closing.add(fresh);
+    await fresh.close();
+  }
+}
 
 /** Navigates and waits until fonts are ready, so measurements and screenshots are stable. */
 export async function gotoPage(page: Page, path: string): Promise<void> {

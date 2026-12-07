@@ -19,6 +19,7 @@ import {
   setTextSize,
   setTheme,
   test,
+  visitEach,
   watchLayoutShift,
   zoomTo200,
 } from "../fixtures";
@@ -391,7 +392,7 @@ test.describe("keyboard and touch", () => {
     hasTouch,
   }) => {
     test.skip(!hasTouch, "touch screens only");
-    for (const { p, mark } of [
+    const stops = [
       // On phones and small tablets the Sankey shows its waterfall: tap whichever the reader sees.
       { p: "Sankey/default", mark: ".sankey__node, .bar-chart__bar" },
       { p: "Waterfall/default", mark: ".bar-chart__bar" },
@@ -399,7 +400,8 @@ test.describe("keyboard and touch", () => {
       { p: "SegmentedBar/default", mark: ".stacked-bar__segment" },
       { p: "DotPlot/default", mark: ".dot-plot__dot" },
       { p: "Slope/default", mark: ".slope__dot" },
-    ]) {
+    ];
+    await visitEach(page, stops, async (page, { p, mark }) => {
       await gotoPage(page, url(p));
       await hydrateVisible(page);
       const target = page.locator(`[data-island] ${mark}`).filter({ visible: true }).last();
@@ -414,7 +416,7 @@ test.describe("keyboard and touch", () => {
       expect(tb && tb.x >= -0.5 && tb.x + tb.width <= vw + 0.5, `${p}: tooltip on screen`).toBe(true);
       await page.touchscreen.tap(2, 2);
       await expect(page.locator(".chart-tooltip"), p).toHaveCount(0);
-    }
+    });
   });
 });
 
