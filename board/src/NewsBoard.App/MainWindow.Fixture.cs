@@ -29,8 +29,8 @@ public sealed partial class MainWindow
             await firstRefresh;
 
             // A Frontpage gate's screenshots are taken by a browser, which would load the CPU while the switch is timed: wait
-            // for it (30 s at most), so the shot shows how the gate ends up and the timing is the app's own.
-            for (var i = 0; i < 300 && !Shell.Desk.PreviewSettled; i++)
+            // for it (60 s at most), so the shot shows how the gate ends up and the timing is the app's own.
+            for (var i = 0; i < 600 && !Shell.Desk.PreviewSettled; i++)
             {
                 await Task.Delay(100);
             }

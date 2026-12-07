@@ -135,7 +135,7 @@ function Invoke-Shot([string]$Name, [string[]]$ShotArgs, [switch]$Window) {
 
 # The home-preview scenarios' stand-in for the preview server: a page on the gate's own loopback URL that answers
 # X-News-Preview with the header it is given, one request at a time. A browser may open a connection and send nothing, so
-# a read gives up after 1.5 s. It runs as its own process (a job cannot be stopped while it waits for a connection).
+# a read gives up after 0.3 s. It runs as its own process (a job cannot be stopped while it waits for a connection).
 $previewGate = ((Get-Content (Join-Path $PSScriptRoot '../../contracts/hotline/fixtures/status.json') -Raw | ConvertFrom-Json).cases |
     Where-Object { $_.name -eq 'a_frontpage_gate_with_the_four_views' }).reply.envelope.data.waiting[0].gate.preview
 $servePreview = {
@@ -149,7 +149,7 @@ $servePreview = {
     $client = $listener.AcceptTcpClient()
     try {
       $stream = $client.GetStream()
-      $stream.ReadTimeout = 1500
+      $stream.ReadTimeout = 300
       $buffer = [byte[]]::new(4096)
       $seen = ''
       while (-not $seen.Contains("`r`n`r`n")) {
