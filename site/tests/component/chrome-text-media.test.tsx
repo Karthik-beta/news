@@ -4,6 +4,7 @@
 // The formal tests are the component tester's.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { ImageFrame } from "../../src/components/ImageFigure/ImageFigure";
 import ImageGalleryIsland from "../../src/components/ImageGallery/ImageGallery.client";
 import { Masthead } from "../../src/components/Masthead/Masthead";
 import { RegionFilter } from "../../src/components/RegionFilter/RegionFilter";
@@ -46,6 +47,32 @@ describe("VideoEmbed island", () => {
     expect(frame?.getAttribute("title")).toBe("FOMC press conference");
     expect(frame?.parentElement?.className).toBe("video-embed__frame");
     expect(document.activeElement).toBe(frame);
+  });
+});
+
+describe("ImageFrame fallback (IMG-1b)", () => {
+  const image = {
+    src: "/fixtures/images/chart-320x180.svg",
+    alt: "A chart on no background.",
+    width: 320,
+    height: 180,
+    credit: "NASA",
+    licence: "Public domain",
+  };
+
+  it("holds only the image: no fallback element sits behind or over it, so a transparent image shows none", () => {
+    const { container } = render(<ImageFrame image={image} />);
+    const frame = container.querySelector(".image-frame");
+    expect(frame?.children).toHaveLength(1);
+    expect(frame?.firstElementChild?.tagName).toBe("IMG");
+    expect(frame?.textContent).toBe("");
+  });
+
+  it("gives the broken image what its own fallback draws: the alt text and the credit line", () => {
+    const { container } = render(<ImageFrame image={image} />);
+    const img = screen.getByRole("img", { name: "A chart on no background." });
+    expect(img.getAttribute("data-credit")).toBe("NASA. Public domain.");
+    expect(container.querySelectorAll("[aria-hidden]")).toHaveLength(0);
   });
 });
 
