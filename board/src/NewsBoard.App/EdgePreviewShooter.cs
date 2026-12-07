@@ -13,7 +13,7 @@ internal sealed class EdgePreviewShooter : IPreviewShooter
     /// <inheritdoc/>
     public async Task<IReadOnlyList<PreviewCapture>> ShootAsync(IReadOnlyList<PreviewView> views, CancellationToken cancellationToken)
     {
-        var taken = await EdgeCapture.TakeAsync([.. views.Select(v => new EdgeView(v.Theme, v.Width, v.Height, v.Url))], cancellationToken);
-        return [.. taken.Select(t => new PreviewCapture(t.Header, t.Png))];
+        var taken = await EdgeCapture.TakeAsync(views.Select(v => new EdgeView(v.Theme, v.Width, v.Height, v.Url)).ToArray(), cancellationToken);
+        return taken.Select(t => new PreviewCapture(t.Header, t.Png)).ToArray();
     }
 }
