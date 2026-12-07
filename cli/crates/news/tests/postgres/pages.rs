@@ -269,7 +269,11 @@ impl PageTools for FakeTools {
                 files: BTreeMap::from([
                     (
                         "index.html".into(),
-                        format!("<html>{}</html>", inputs.copy.headline),
+                        // One robots tag, as Plate writes and the api rewrites on an index change.
+                        format!(
+                            "<html><meta name=\"robots\" content=\"noindex\">{}</html>",
+                            inputs.copy.headline
+                        ),
                     ),
                     ("index.md".into(), format!("# {}", inputs.copy.headline)),
                 ]),
@@ -335,10 +339,10 @@ impl PageTools for FakeTools {
     }
 }
 
-/// The write API: every row sent to a scripted fake, paced on a virtual clock.
-struct FakePress(Arc<FakeApi>);
+/// The write API: every row sent to a scripted fake (or the api on Miniflare), paced on a virtual clock.
+struct ApiPress(Arc<dyn news_press::api::Api>);
 
-impl PagePublisher for FakePress {
+impl PagePublisher for ApiPress {
     fn drain<'a>(
         &'a self,
         db: &'a news_store::PgPool,
@@ -373,12 +377,16 @@ pub(super) fn api() -> Arc<FakeApi> {
 }
 
 pub(super) fn ctx(root: &Path, tools: Arc<FakeTools>, api: Arc<FakeApi>) -> Ctx {
+    ctx_on(root, tools, api)
+}
+
+fn ctx_on(root: &Path, tools: Arc<FakeTools>, api: Arc<dyn news_press::api::Api>) -> Ctx {
     Ctx {
         root: root.to_path_buf(),
         preview_base: "http://127.0.0.1:9".into(),
         home: Arc::new(NoHome),
         tools,
-        press: Arc::new(FakePress(api)),
+        press: Arc::new(ApiPress(api)),
         reports: Arc::new(FakeReports),
     }
 }
@@ -489,11 +497,12 @@ struct Started {
     short_id: String,
 }
 
-struct World {
-    f: Fixture,
+pub(super) struct World {
+    pub(super) f: Fixture,
     root: PathBuf,
     story: i64,
     tools: Arc<FakeTools>,
+    /// The scripted write API (unused when Press sends to the api on Miniflare).
     api: Arc<FakeApi>,
     ch: news_chief::Chief,
     stop: Option<tokio::sync::oneshot::Sender<()>>,
@@ -507,6 +516,18 @@ async fn world() -> World {
 async fn world_with(
     wrap: impl FnOnce(news_chief::driver::Handlers) -> news_chief::driver::Handlers,
 ) -> World {
+    world_on(wrap, None).await
+}
+
+/// The same world with Press sending to `press` (the api on Miniflare) instead of the scripted fake.
+pub(super) async fn world_on_api(press: Arc<dyn news_press::api::Api>) -> World {
+    world_on(|h| h, Some(press)).await
+}
+
+async fn world_on(
+    wrap: impl FnOnce(news_chief::driver::Handlers) -> news_chief::driver::Handlers,
+    press: Option<Arc<dyn news_press::api::Api>>,
+) -> World {
     let f = Fixture::migrated().await;
     let story = seed(&f).await;
     let root = root_for(&f);
@@ -514,7 +535,7 @@ async fn world_with(
     let api = Arc::new(FakeApi::new());
     let handlers = wrap(news::steps::register(
         news_chief::driver::Handlers::default(),
-        ctx(&root, tools.clone(), api.clone()),
+        ctx_on(&root, tools.clone(), press.unwrap_or_else(|| api.clone())),
     ));
     let ch = chief(&f, handlers);
     let (stop, rx) = tokio::sync::oneshot::channel::<()>();
@@ -572,7 +593,7 @@ impl World {
         started
     }
 
-    async fn finish(mut self) {
+    pub(super) async fn finish(mut self) {
         let _ = self.stop.take().unwrap().send(());
         let _ = self.work.await;
         let _ = std::fs::remove_dir_all(&self.root);
@@ -593,6 +614,17 @@ fn page_dir(w: &World) -> PathBuf {
 #[ignore = "needs Postgres"]
 async fn edition_runs_twelve_steps_to_a_wrap_and_prunes_but_keeps_the_inputs() {
     let w = world().await;
+    edition(&w).await;
+    assert_eq!(w.api.applied().len(), 2);
+    w.finish().await;
+}
+
+/// The page every preset in this file makes from the seeded story.
+pub(super) const PAGE: &str = "macro-us-t-2026-06";
+
+/// Edition's twelve steps to a Wrap, with one Proof failure fixed by one A2 repair (the world's Press may
+/// be the fake or the api on Miniflare).
+pub(super) async fn edition(w: &World) {
     // Proof blocks the first check; the one A2 repair fixes it.
     w.tools
         .fail_once
@@ -602,7 +634,7 @@ async fn edition_runs_twelve_steps_to_a_wrap_and_prunes_but_keeps_the_inputs() {
     let run = w.start("edition", json!({})).await;
     wait_status(&w.f, run.run_id, "succeeded").await;
 
-    let page = "macro-us-t-2026-06";
+    let page = PAGE;
     assert_eq!(
         w.f.scalar_str(&format!("select status || ':' || version::text || ':' || index_status from pages where page_id = '{page}'")).await,
         "published:1:index"
@@ -638,7 +670,6 @@ async fn edition_runs_twelve_steps_to_a_wrap_and_prunes_but_keeps_the_inputs() {
         w.n("select count(*) from page_refs").await > 0,
         "the refs of the page are filled"
     );
-    assert_eq!(w.api.applied().len(), 2);
     // The Budget the run published under names the page.
     assert_eq!(
         w.f.scalar_str(&format!(
@@ -649,7 +680,7 @@ async fn edition_runs_twelve_steps_to_a_wrap_and_prunes_but_keeps_the_inputs() {
         page
     );
     // Pruned: the built bundle and the sent version's folder are gone; the inputs stay.
-    let dir = page_dir(&w);
+    let dir = page_dir(w);
     for gone in [
         "index.html",
         "index.md",
@@ -677,13 +708,17 @@ async fn edition_runs_twelve_steps_to_a_wrap_and_prunes_but_keeps_the_inputs() {
     .await
     .unwrap();
     assert_eq!(wrap["counts"]["published"], 1, "{wrap}");
-    w.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn flash_publishes_the_named_story_without_discovery() {
     let w = world().await;
+    flash(&w).await;
+    w.finish().await;
+}
+
+pub(super) async fn flash(w: &World) {
     let run = w.start("flash", json!({"keys": [KEY]})).await;
     wait_status(&w.f, run.run_id, "succeeded").await;
     assert_eq!(
@@ -700,13 +735,17 @@ async fn flash_publishes_the_named_story_without_discovery() {
     // A story that does not exist stops the run at capture, with the key named.
     let bad = w.start("flash", json!({"keys": ["no-such-key"]})).await;
     wait_status(&w.f, bad.run_id, "failed").await;
-    w.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn catchup_stops_at_the_plan_gate_then_publishes_its_chunks() {
     let w = world().await;
+    catchup(&w).await;
+    w.finish().await;
+}
+
+pub(super) async fn catchup(w: &World) {
     let run = w.start("catchup", json!({"chunk": 1})).await;
     wait_status(&w.f, run.run_id, "waiting_approval").await;
     let g = open_gate(&w.f, run.run_id).await;
@@ -730,13 +769,19 @@ async fn catchup_stops_at_the_plan_gate_then_publishes_its_chunks() {
         w.f.scalar_str("select status from pages").await,
         "published"
     );
-    w.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs Postgres"]
 async fn reprint_rebuilds_a_pruned_page_on_a_newer_renderer_and_publishes_version_two() {
     let w = world().await;
+    reprint(&w).await;
+    w.finish().await;
+}
+
+/// An Edition publishes version 1; Reprint stops at `sample`, publishes version 2 after the approval,
+/// and a rejected sample changes nothing.
+pub(super) async fn reprint(w: &World) {
     let first = w.start("edition", json!({})).await;
     wait_status(&w.f, first.run_id, "succeeded").await;
     let v1: String =
@@ -799,7 +844,6 @@ async fn reprint_rebuilds_a_pruned_page_on_a_newer_renderer_and_publishes_versio
         0,
         "the rejected draft is discarded"
     );
-    w.finish().await;
 }
 
 // ---- Press's register step and prune ------------------------------------------------------------------
@@ -1111,6 +1155,13 @@ async fn followup_re_renders_a_value_only_revision_and_ends_with_the_page_publis
 #[ignore = "needs Postgres"]
 async fn followup_sends_a_direction_flip_to_a1_and_publishes_the_update_at_version_two() {
     let w = world().await;
+    followup_flip(&w).await;
+    w.finish().await;
+}
+
+/// An Edition publishes version 1; a direction flip in its source makes Followup queue an A1 update
+/// and publish version 2.
+pub(super) async fn followup_flip(w: &World) {
     let first = w.start("edition", json!({})).await;
     wait_status(&w.f, first.run_id, "succeeded").await;
     // 2.0 becomes -0.3: the sign changes, so the prose may no longer hold and A1 rewrites it.
@@ -1142,7 +1193,6 @@ async fn followup_sends_a_direction_flip_to_a1_and_publishes_the_update_at_versi
             .await,
         2
     );
-    w.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1455,7 +1505,12 @@ async fn wrap_counts(w: &World, run: Uuid) -> Value {
 #[ignore = "needs Postgres"]
 async fn salvage_reexecutes_a_dead_writer_call_after_approval_and_publishes_the_page() {
     let w = world().await;
-    let job = dead_writer(&w).await;
+    salvage(&w).await;
+    w.finish().await;
+}
+
+pub(super) async fn salvage(w: &World) {
+    let job = dead_writer(w).await;
     let run = w.start("salvage", json!({})).await;
     wait_status(&w.f, run.run_id, "waiting_approval").await;
     let g = open_gate(&w.f, run.run_id).await;
@@ -1496,13 +1551,12 @@ async fn salvage_reexecutes_a_dead_writer_call_after_approval_and_publishes_the_
         w.f.scalar_str("select status from pages").await,
         "published"
     );
-    let counts = wrap_counts(&w, run.run_id).await;
+    let counts = wrap_counts(w, run.run_id).await;
     assert_eq!(
         (&counts["reexecute_succeeded"], &counts["published"]),
         (&json!(1), &json!(1)),
         "{counts}"
     );
-    w.finish().await;
 }
 
 /// A kept output that the current validators pass is stored with no call, a dead code job is re-run,

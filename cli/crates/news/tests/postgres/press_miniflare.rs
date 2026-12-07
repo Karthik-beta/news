@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 /// The key in `workers/api/test/press/wrangler.jsonc`: a throwaway value for a loopback-only Worker.
-const KEY: &str = "testkeytestkeytestkeytestkeytestkeytestk";
+pub(super) const KEY: &str = "testkeytestkeytestkeytestkeytestkeytestk";
 const CHILD_SCHEMA: &str = "NEWS_PRESS_MINIFLARE_CHILD_SCHEMA";
 const CHILD_WORK: &str = "NEWS_PRESS_MINIFLARE_CHILD_WORK";
 const TEST: &str =
@@ -34,13 +34,13 @@ fn repo() -> PathBuf {
 }
 
 /// The api on Miniflare, stopped when dropped (its stdin closes, and it is killed as well).
-struct MiniflareApi {
+pub(super) struct MiniflareApi {
     child: Child,
-    origin: String,
+    pub(super) origin: String,
 }
 
 impl MiniflareApi {
-    fn start() -> Self {
+    pub(super) fn start() -> Self {
         let api = repo().join("workers/api");
         assert!(
             repo().join("node_modules/wrangler").is_dir(),
@@ -71,28 +71,63 @@ impl MiniflareApi {
         Self { child, origin }
     }
 
-    /// What the api did: its requests, stored items and R2 objects (`GET /__test/state`, plain HTTP/1.0
-    /// on loopback, no proxy).
-    async fn state(&self) -> Value {
-        use std::io::{Read, Write};
-        let host = self.origin.trim_start_matches("http://").to_owned();
-        assert!(
-            host.starts_with("127.0.0.1:") || host.starts_with("localhost:"),
-            "the Miniflare api must be on loopback, got {host}"
-        );
+    /// What the api did: its requests, stored items and R2 objects (`GET /__test/state`).
+    pub(super) async fn state(&self) -> Value {
+        let origin = self.origin.clone();
         tokio::task::spawn_blocking(move || {
-            let mut s = std::net::TcpStream::connect(&host).unwrap();
-            s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-            write!(s, "GET /__test/state HTTP/1.0\r\nHost: {host}\r\n\r\n").unwrap();
-            let mut raw = Vec::new();
-            s.read_to_end(&mut raw).unwrap();
-            let end = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
-            assert!(raw.starts_with(b"HTTP/1.1 200") || raw.starts_with(b"HTTP/1.0 200"));
-            serde_json::from_slice(&raw[end + 4..]).unwrap()
+            let (status, _, body) = http(&origin, "GET", "/__test/state", &[], &[]).unwrap();
+            assert_eq!(status, 200);
+            serde_json::from_slice(&body).unwrap()
         })
         .await
         .unwrap()
     }
+}
+
+/// One request to the api: plain HTTP/1.0 on loopback, no proxy. Returns the status, the
+/// `Retry-After` header and the body.
+pub(super) fn http(
+    origin: &str,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &[u8],
+) -> std::io::Result<(u16, Option<String>, Vec<u8>)> {
+    use std::io::{Read, Write};
+    let host = origin.trim_start_matches("http://");
+    assert!(
+        host.starts_with("127.0.0.1:") || host.starts_with("localhost:"),
+        "the Miniflare api must be on loopback, got {host}"
+    );
+    let mut s = std::net::TcpStream::connect(host)?;
+    s.set_read_timeout(Some(Duration::from_secs(30)))?;
+    let mut head = format!(
+        "{method} {path} HTTP/1.0\r\nHost: {host}\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (k, v) in headers {
+        head.push_str(&format!("{k}: {v}\r\n"));
+    }
+    s.write_all(format!("{head}\r\n").as_bytes())?;
+    s.write_all(body)?;
+    let mut raw = Vec::new();
+    s.read_to_end(&mut raw)?;
+    let end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| std::io::Error::other("no end of headers"))?;
+    let head = String::from_utf8_lossy(&raw[..end]).into_owned();
+    let status = head
+        .split(' ')
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .ok_or_else(|| std::io::Error::other(format!("no status: {head}")))?;
+    let retry_after = head.lines().find_map(|l| {
+        let (k, v) = l.split_once(':')?;
+        k.eq_ignore_ascii_case("retry-after")
+            .then(|| v.trim().to_owned())
+    });
+    Ok((status, retry_after, raw[end + 4..].to_vec()))
 }
 
 impl Drop for MiniflareApi {
@@ -105,7 +140,12 @@ impl Drop for MiniflareApi {
 
 /// A page bundle the api's validators accept (the shape of `makeBundle` in workers/shared).
 fn write_page(work: &Path, id: &str) -> [u8; 32] {
-    let meta = json!({
+    write_page_with(work, id, json!({}))
+}
+
+/// The same bundle with `patch`'s fields set in its meta.json.
+pub(super) fn write_page_with(work: &Path, id: &str, patch: Value) -> [u8; 32] {
+    let mut meta = json!({
         "schema": "meta.v1", "id": id, "path": format!("/2026/11/{id}"), "version": 1, "lang": "en",
         "title": format!("Test page {id}"), "summary": "A fixture page for Press's Miniflare test.",
         "page_type": "macro", "tier": 2, "categories": ["economy/inflation"],
@@ -115,6 +155,9 @@ fn write_page(work: &Path, id: &str) -> [u8; 32] {
         "index_status": "noindex", "renderer_version": "r1",
         "data_ids": ["dp:cpi-yoy"], "chart_ids": ["cpi-trend"],
     });
+    for (k, v) in patch.as_object().unwrap() {
+        meta[k] = v.clone();
+    }
     let html = format!(
         "<!doctype html><meta name=\"robots\" content=\"noindex\"><title>Test page {id}</title><p>A fixture page.</p>"
     );

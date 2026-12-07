@@ -16,11 +16,11 @@ pub(super) fn now() -> DateTime<Utc> {
     "2026-11-23T09:00:00Z".parse().unwrap()
 }
 
-const CATS: [&str; 12] = [
+pub(super) const CATS: [&str; 12] = [
     "economy", "tech", "science", "economy", "economy", "economy", "finance", "finance", "finance",
     "tech", "tech", "business",
 ];
-const REGIONS: [&str; 12] = [
+pub(super) const REGIONS: [&str; 12] = [
     "north-america",
     "europe",
     "india",
