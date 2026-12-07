@@ -344,6 +344,17 @@ pub const RATE_SERIES: &[RateSeries] = &[
     },
 ];
 
+/// A `policy:<bank>:<date>` key's decision day and its bank's rate series (`<bank>` as `ecb` or `cb-ecb`).
+/// `None` when the key has no valid date or the bank has no line in [`RATE_SERIES`].
+pub fn decision_rate(event_key: &str) -> Option<(NaiveDate, &'static RateSeries)> {
+    let (bank, day) = event_key.strip_prefix("policy:")?.split_once(':')?;
+    let day = day.parse::<NaiveDate>().ok()?;
+    let rate = RATE_SERIES
+        .iter()
+        .find(|s| s.bank == bank || s.bank.strip_prefix("cb-") == Some(bank))?;
+    Some((day, rate))
+}
+
 /// The page of a decision from its rate series' observations (date, value; oldest first, none after the
 /// last day the new rate may be dated, [`RateSeries::effective`]), one list per series key. The decision is a
 /// move when the rate last changed within its effective days, else a hold. For a range both bounds must have
@@ -444,9 +455,20 @@ async fn policy_at_decision(
         .fetch_all(&mut *tx)
         .await?;
         // A change-dated series has no row for a hold, so a late effective day needs the series as fetched since.
+        // Not the points' vintage: the Ledger stores no row for an unchanged value, so a hold never moves it.
+        // The newest fetch of the series' URL (any query, so the discovery probe counts too), stored or 304.
         if rate.effect != Effect::DayOrNext {
             let newest: Option<NaiveDate> = sqlx::query_scalar(
-                "select (max(vintage) at time zone 'UTC')::date from data_points where series_key = $1",
+                "with paths as (
+                   select distinct s.source_id, split_part(s.url, '?', 1) as path
+                     from data_points d join snapshots s on s.sha256 = d.snapshot_sha
+                    where d.series_key = $1)
+                 select (greatest(
+                           (select max(x.fetched_at) from snapshots x join paths p
+                               on p.source_id = x.source_id and p.path = split_part(x.url, '?', 1)),
+                           (select max(f.last_fetched) from fetch_state f join paths p
+                               on p.source_id = f.source_id and p.path = split_part(f.url, '?', 1))
+                         ) at time zone 'UTC')::date",
             )
             .bind(key)
             .fetch_one(&mut *tx)

@@ -8,6 +8,7 @@ use news_core::brief::{Action, Entity, RelatedPage};
 use news_core::{NewsError, NewsResult};
 use news_dispatch::queue::{NewJob, enqueue_on};
 use news_ledger::PeriodType;
+use news_taster::input::decision_rate;
 use serde_json::{Value, json};
 use sqlx::postgres::PgRow;
 use sqlx::{PgPool, Row};
@@ -162,6 +163,36 @@ pub async fn load(db: &PgPool, story: &str) -> NewsResult<Inputs> {
     .collect::<Result<_, _>>()
     .map_err(db_err)?;
     points.sort_by_key(|p| dp_ids.iter().position(|d| *d == p.dp_id));
+
+    // A decision's own rate, read by date like Taster does: the newest observation of each of the bank's rate
+    // series dated on or before the last day its new rate may take effect. The rate series' candidates carry no
+    // event key, so they need not be members of the statement's story; a member point of those series is
+    // replaced by this one, so another decision's rate never stands in.
+    if page_type == "policy-decision"
+        && let Some((day, rate)) = event_key.as_deref().and_then(decision_rate)
+    {
+        let end = rate.effective(day).1;
+        points.retain(|p| !rate.keys.contains(&p.series_key.as_str()));
+        let mut rates = Vec::new();
+        for key in rate.keys {
+            let row = sqlx::query(concat!(
+                "select ",
+                point_columns!(),
+                " from data_points where series_key = $1 and period_end <= $2
+                  order by period_end desc, vintage desc, dp_id desc limit 1"
+            ))
+            .bind(key)
+            .bind(end)
+            .fetch_optional(db)
+            .await
+            .map_err(db_err)?;
+            if let Some(r) = row {
+                rates.push(point(&r).map_err(db_err)?);
+            }
+        }
+        // First, so the rate is the brief's main fact.
+        points.splice(0..0, rates);
+    }
 
     // Each story series' history as of its latest story point (latest vintage per period).
     let mut history = Vec::new();

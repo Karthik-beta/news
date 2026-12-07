@@ -28,7 +28,7 @@ use news_ledger::PeriodType;
 use news_ledger::guard::{Comparison, Formula, derive};
 use news_ledger::point::base32;
 use news_ledger::units::{UnitClass, classify};
-use news_taster::input::{RATE_SERIES, RateSeries};
+use news_taster::input::{RateSeries, decision_rate};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -502,23 +502,14 @@ pub fn slug(event_key: &str) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
-/// A policy decision's day and its bank's rate series (Taster's [`RATE_SERIES`]), from the story's
+/// A policy decision's day and its bank's rate series (Taster's `RATE_SERIES`), from the story's
 /// `policy:<bank>:<decision_date>` key. `None` on any other page, or when the key has no date or the bank
 /// has no rate series.
 fn decision(inputs: &Inputs) -> Option<(NaiveDate, &'static RateSeries)> {
     if inputs.page_type != "policy-decision" {
         return None;
     }
-    let (bank, day) = inputs
-        .event_key
-        .as_deref()?
-        .strip_prefix("policy:")?
-        .split_once(':')?;
-    let day = day.parse::<NaiveDate>().ok()?;
-    let rate = RATE_SERIES
-        .iter()
-        .find(|s| s.bank == bank || s.bank.strip_prefix("cb-") == Some(bank))?;
-    Some((day, rate))
+    decision_rate(inputs.event_key.as_deref()?)
 }
 
 /// A derived value of zero ("0", "0.00", "-0.0").

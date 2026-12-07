@@ -200,10 +200,8 @@ fn ecb_deposit_rate_is_dated_by_each_change() {
         assert_eq!(d.period_start, Some(day));
         assert_eq!(day.weekday(), chrono::Weekday::Wed, "{day}");
     }
-    let c = &p.candidates[0];
-    assert_eq!(c.event_key, None);
-    assert_eq!(c.entity, Some(("cb".into(), "ecb".into())));
-    assert_eq!(c.rule_key, "family:policy_rate");
+    // Data only: read by the statement's date, so no candidate (and no second story beside FM.MRR's).
+    assert!(p.candidates.is_empty());
 }
 
 #[test]

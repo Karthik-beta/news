@@ -1031,6 +1031,85 @@ async fn a_bank_of_canada_decision_reads_its_rate_move_from_the_valet_series() {
     assert_eq!(skipped.len(), 1, "{skipped:?}");
 }
 
+/// The ECB's decision reads its deposit facility rate on the first Wednesday after the meeting. Its series has no
+/// row for a hold, so a hold is read only once the series has been fetched on or after that Wednesday: the newest
+/// fetch of its URL (a stored snapshot or a 304, any query), not the points' vintage, which a hold never moves.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Postgres: `bun run infra:up`, then `bun run test:integration`"]
+async fn an_ecb_decision_reads_its_rate_on_its_wednesday_and_a_hold_once_fetched_since() {
+    let f = Fixture::migrated().await;
+    let p = &f.pool;
+    source(p, "cb-ecb", 1).await;
+    source(p, "ecb", 1).await;
+    let dfr = ("ecb:FM:B.U2.EUR.4F.KR.DFR.LEV", "DFR", "Percent per annum");
+    for (i, (day, v)) in [("2026-06-17", "2.25"), ("2026-09-16", "2.50")]
+        .iter()
+        .enumerate()
+    {
+        point(
+            p,
+            "ecb",
+            &format!("dp_ecb{i}"),
+            dfr,
+            (day, day),
+            "2026-09-16",
+            v,
+            None,
+        )
+        .await;
+    }
+    // The series as last fetched the day after the September move.
+    sqlx::query("update snapshots set fetched_at = '2026-09-17T06:00:00Z' where source_id = 'ecb'")
+        .execute(p)
+        .await
+        .unwrap();
+    // The decision of Thursday 10 September (effective the 16th), and a hold on Thursday 29 October (its new rate
+    // would take effect on 4 November).
+    for key in ["policy:ecb:2026-09-10", "policy:ecb:2026-10-29"] {
+        cand_points(p, "cb-ecb", key, "policy", &[]).await;
+    }
+    let r = detect(p, &NoEmbedder, &config::v1().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.new_stories, r.scoreable, r.unscoreable),
+        (2, 1, 1),
+        "{r:?}"
+    );
+    let moved = scored_input(p, "policy:ecb:2026-09-10").await;
+    assert_eq!(moved["page"]["change_bp"], 25);
+    let held: Option<Value> = sqlx::query_scalar(
+        "select score_input from stories where event_key = 'policy:ecb:2026-10-29'",
+    )
+    .fetch_one(p)
+    .await
+    .unwrap();
+    assert!(
+        held.is_none(),
+        "not fetched since 4 November: the move may not have arrived"
+    );
+
+    // A discovery probe of the same series on 5 November answers 304: no new row, but the series was read.
+    sqlx::query(
+        "insert into fetch_state (url_hash, url, source_id, last_status, last_fetched)
+         values (sha256('probe'::bytea), 'https://x.test/a?lastNObservations=1', 'ecb', 304,
+                 '2026-11-05T06:00:00Z')",
+    )
+    .execute(p)
+    .await
+    .unwrap();
+    let r = detect(p, &NoEmbedder, &config::v1().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(
+        (r.new_stories, r.scoreable, r.unscoreable),
+        (0, 1, 0),
+        "{r:?}"
+    );
+    let held = scored_input(p, "policy:ecb:2026-10-29").await;
+    assert_eq!(held["page"]["change_bp"], 0);
+}
+
 /// The Bank of England's decision reads its move from the Bank Rate page's series, the Fed's from FRED's
 /// daily target range (both bounds).
 #[tokio::test(flavor = "multi_thread")]

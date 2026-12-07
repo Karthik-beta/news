@@ -104,6 +104,11 @@ impl StatSource for Ecb {
                 name: BANK.2.into(),
             });
         }
+        if s.id == "FM.DFR" {
+            // Data only, like the Fed's target range: Taster and Fixer read it by the statement's date
+            // (`RATE_SERIES`), so a candidate would only add a second story for each ECB move beside FM.MRR's.
+            out.candidates.clear();
+        }
         Ok(out)
     }
 }

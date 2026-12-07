@@ -8,7 +8,7 @@
 
 mod structured;
 
-pub use structured::{Effect, RATE_SERIES, RateSeries};
+pub use structured::{Effect, RATE_SERIES, RateSeries, decision_rate};
 
 use chrono::{DateTime, Utc};
 use news_nose::score::{Action, Entity, Novelty, Page, StoryInput};
