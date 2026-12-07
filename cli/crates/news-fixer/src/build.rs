@@ -1,8 +1,9 @@
 //! Building a brief from a story's [`Inputs`] (Bureau §3.8), with its size budget.
 //!
 //! * **Facts** are the story's data points with their published text, plus derived changes (`dv_`)
-//!   against the previous period and a year earlier, computed only where the Ledger's guards allow
-//!   (same unit, currency, scale, seasonal adjustment, comparable periods).
+//!   against the previous period (on a policy decision's rate series, the rate it replaced, and only
+//!   when the new rate took effect on the decision's date) and a year earlier, computed only where the
+//!   Ledger's guards allow (same unit, currency, scale, seasonal adjustment, comparable periods).
 //! * **Series** (`sr_`) are each story series' last five years; **periods** (`pd_`) are named from
 //!   their dates; **context lines** (`cx_`) come from [`crate::context`].
 //! * **Quotes** (`q_`) are verbatim spans of text blocks; all other source text goes under
@@ -17,7 +18,7 @@
 
 use crate::context;
 use crate::inputs::{Document, Inputs, Point};
-use chrono::{Datelike, Months, NaiveDate};
+use chrono::{Datelike, Days, Months, NaiveDate};
 use news_core::brief::{
     BRIEF_VERSION, Brief, Components, ContextLine, Fact, Item, Media, Period, Quote, Rules, Series,
     SourceText,
@@ -27,6 +28,7 @@ use news_ledger::PeriodType;
 use news_ledger::guard::{Comparison, Formula, derive};
 use news_ledger::point::base32;
 use news_ledger::units::{UnitClass, classify};
+use news_taster::input::RATE_SERIES;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -500,6 +502,33 @@ pub fn slug(event_key: &str) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// A policy decision's day and its bank's rate series (Taster's [`RATE_SERIES`]), from the story's
+/// `policy:<bank>:<decision_date>` key. `None` on any other page, or when the key has no date or the bank
+/// has no rate series.
+fn decision(inputs: &Inputs) -> Option<(NaiveDate, &'static [&'static str])> {
+    if inputs.page_type != "policy-decision" {
+        return None;
+    }
+    let (bank, day) = inputs
+        .event_key
+        .as_deref()?
+        .strip_prefix("policy:")?
+        .split_once(':')?;
+    let day = day.parse::<NaiveDate>().ok()?;
+    let rate = RATE_SERIES
+        .iter()
+        .find(|s| s.bank == bank || s.bank.strip_prefix("cb-") == Some(bank))?;
+    Some((day, rate.keys))
+}
+
+/// The day a point's value is dated: an instant, or a duration of one day (the Ledger's `Replaced` reading).
+fn single_day(p: &Point) -> Option<NaiveDate> {
+    match p.period_type {
+        PeriodType::Instant => p.period_end,
+        PeriodType::Duration => p.period_end.filter(|e| p.period_start == Some(*e)),
+    }
+}
+
 /// Everything ranked, before the budget.
 struct Plan<'a> {
     inputs: &'a Inputs,
@@ -519,6 +548,7 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
     let mut context = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let policy = inputs.page_type == "policy-decision";
+    let decision = decision(inputs);
     // Index of a point among `inputs.points` then `inputs.history`, for period lookup.
     let all: Vec<&Point> = inputs.points.iter().chain(inputs.history.iter()).collect();
     let index_of = |p: &Point| all.iter().position(|q| q.dp_id == p.dp_id);
@@ -556,12 +586,28 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
                 .is_some_and(|(q, a)| (357..=373).contains(&(a - q).num_days()))
         });
         let mut n = 0;
-        for (b, cmp) in [
-            (prev, Comparison::Sequential),
-            (year_ago, Comparison::YearOnYear),
-        ] {
+        // On the decision's own rate series, a single-day observation's previous point is the rate it
+        // replaced (the series is dated by the day each value took effect, at irregular intervals), so the
+        // Ledger's `Replaced` guard applies, and only when the newest observation took effect on the decision
+        // day or the day after. Otherwise the decision was a hold (or its rate has not arrived) and no change
+        // is derived for that series at all, so a sparse series' last move never reads as this decision's.
+        // Any other series keeps `Sequential` (components.md, "Decision"; fixture sign-off FP-14).
+        // `Some(on the decision's date)` for single-day observations of the decision's rate series, else `None`.
+        let rate = match (decision, single_day(a), prev.and_then(single_day)) {
+            (Some((day, keys)), Some(d), Some(_)) if keys.contains(&a.series_key.as_str()) => {
+                Some((day..=day + Days::new(1)).contains(&d))
+            }
+            _ => None,
+        };
+        let before = if rate == Some(true) {
+            Comparison::Replaced
+        } else {
+            Comparison::Sequential
+        };
+        for (b, cmp) in [(prev, before), (year_ago, Comparison::YearOnYear)] {
             let Some(b) = b else { continue };
-            if let Some((fact, d)) = change(a, b, cmp)
+            if rate != Some(false)
+                && let Some((fact, d)) = change(a, b, cmp)
                 && !derived.contains_key(&fact.reference)
             {
                 derived.insert(fact.reference.clone(), d);
@@ -621,7 +667,8 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
                 false,
             );
         }
-        for found in context::lines(&grp.history, policy) {
+        // The cut and hike lines read the last move as the decision's: only on its rate series, on its date.
+        for found in context::lines(&grp.history, policy && rate != Some(false)) {
             context.push((g, found));
         }
     }

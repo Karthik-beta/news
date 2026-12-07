@@ -25,6 +25,14 @@
       "period": "29 October 2026"
     },
     {
+      "ref": "dv_qldflzkozmyxpnfv",
+      "label": "Target for the overnight rate, change from 30 October 2025",
+      "value": "0.25",
+      "unit": "Percentage points",
+      "period": "29 October 2026",
+      "derived": "pp_change"
+    },
+    {
       "ref": "dp_qrdaeedxyxdzomqw",
       "label": "Target for the overnight rate",
       "value": "2.25",

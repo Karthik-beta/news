@@ -13,6 +13,9 @@
 //! Postgres 17 with the `vector`, `pg_trgm` and `unaccent` extensions installed. If it cannot be
 //! reached the tests fail with a one-line message; they never skip silently.
 //!
+//! `press_miniflare` also starts `workers/api` on Miniflare, so it needs Node 22 and the repository's
+//! `bun install`; without them it fails with a one-line message.
+//!
 //! Isolation: each test creates its own schema, puts it first on `search_path`, and drops it when the
 //! test ends, including when the test panics. Nothing is created in `public`.
 
@@ -60,6 +63,8 @@ mod pages;
 mod presets;
 #[path = "postgres/press.rs"]
 mod press;
+#[path = "postgres/press_miniflare.rs"]
+mod press_miniflare;
 #[path = "postgres/rewrite.rs"]
 mod rewrite;
 #[path = "postgres/sources.rs"]

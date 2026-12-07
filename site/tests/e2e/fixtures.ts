@@ -206,6 +206,10 @@ const squashFont = (family: string) =>
  * the font swap, which depends on whether the fonts beat first paint; record that, don't assert it (TESTING.md).
  */
 export async function watchLayoutShift(page: Page): Promise<() => Promise<number | null>> {
+  // document.fonts.ready resolves when the faces have loaded, before the next frame lays the text out in them: the
+  // swap's own shift lands a frame later. Start counting two frames on, so the swap (recorded, not asserted) is never
+  // counted as a shift after the fonts are in (seen as a one-in-many 0.019 at 600 on the ChartFigure gallery).
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.evaluate(() => {
     const w = window as unknown as { __newsShift?: number };
     if (!PerformanceObserver.supportedEntryTypes?.includes("layout-shift")) return;

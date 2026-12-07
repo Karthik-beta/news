@@ -45,6 +45,11 @@ pub enum Comparison {
     Sequential,
     /// The very same period (shares).
     SamePeriod,
+    /// The value a decision replaced: two observations of one step series (a policy rate), each dated the day
+    /// its value took effect, `a` later than `b`. The caller passes `b` as the observation just before `a`;
+    /// the guard checks the rest (same series, single days, in order). Decisions come at irregular dates, so
+    /// neither `Sequential` (adjacent periods) nor `YearOnYear` describes them.
+    Replaced,
 }
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -194,9 +199,28 @@ fn length(p: &DataPoint) -> Result<Option<(&'static str, NaiveDate, NaiveDate)>,
     }
 }
 
+/// The day a point's value is dated: an instant, or a duration of a single day.
+fn single_day(p: &DataPoint) -> Option<NaiveDate> {
+    match p.period_type {
+        PeriodType::Instant => p.period_end,
+        PeriodType::Duration => p.period_end.filter(|e| p.period_start == Some(*e)),
+    }
+}
+
 fn comparable(a: &DataPoint, b: &DataPoint, cmp: Comparison) -> Result<(), String> {
     if a.period_type != b.period_type {
         return Err("one is an instant, the other a duration".into());
+    }
+    if cmp == Comparison::Replaced {
+        if a.series_key != b.series_key {
+            return Err("not the same series".into());
+        }
+        let (Some(da), Some(db)) = (single_day(a), single_day(b)) else {
+            return Err("not dated by a single day each".into());
+        };
+        return (da > db)
+            .then_some(())
+            .ok_or_else(|| "observations out of order".into());
     }
     let (la, lb) = (length(a)?, length(b)?);
     if let (Some((ca, ..)), Some((cb, ..))) = (la, lb)
@@ -224,6 +248,7 @@ fn comparable(a: &DataPoint, b: &DataPoint, cmp: Comparison) -> Result<(), Strin
                 .then_some(())
                 .ok_or_else(|| format!("ends {gap} days apart, not a year"))
         }
+        Comparison::Replaced => Ok(()),
         Comparison::Sequential => match (la, lb) {
             (Some((_, sa, _)), Some((..))) => {
                 let gap = (sa - eb).num_days();
@@ -331,6 +356,42 @@ mod tests {
             "0.1"
         );
         assert!(derive(Formula::PctChange, &a, &b, Comparison::Sequential, 1).is_err());
+    }
+
+    #[test]
+    fn replaced_compares_a_decision_with_the_rate_before_it() {
+        // A policy rate dated by the day each target took effect, decisions a year and a day apart.
+        let rate = |v: &str, day: (i32, u32, u32)| {
+            let mut p = point(v, day, day);
+            p.unit = "Percent".into();
+            p.seasonal_adj = None;
+            p
+        };
+        let a = rate("2.50", (2026, 10, 29));
+        let b = rate("2.25", (2025, 10, 30));
+        let d = derive(Formula::PpChange, &a, &b, Comparison::Replaced, 2).unwrap();
+        assert_eq!(
+            (d.value.as_str(), d.unit.as_str()),
+            ("0.25", "Percentage points")
+        );
+        assert_eq!(d.guard["comparison"], "replaced");
+        // Neither adjacent nor a standard period: the other comparisons refuse it.
+        assert!(derive(Formula::PpChange, &a, &b, Comparison::Sequential, 2).is_err());
+        // Out of order, a span longer than a day, or another series: refused.
+        assert!(matches!(
+            derive(Formula::PpChange, &b, &a, Comparison::Replaced, 2),
+            Err(Refusal::Period(_))
+        ));
+        let mut month = point("2.50", (2026, 10, 1), (2026, 10, 31));
+        month.unit = "Percent".into();
+        month.seasonal_adj = None;
+        assert!(derive(Formula::PpChange, &month, &b, Comparison::Replaced, 2).is_err());
+        let mut other = rate("2.50", (2026, 10, 29));
+        other.series_key = "boc-valet:V39079".into();
+        assert!(matches!(
+            derive(Formula::PpChange, &other, &b, Comparison::Replaced, 2),
+            Err(Refusal::Period(_))
+        ));
     }
 
     #[derive(Debug, Clone, Copy)]

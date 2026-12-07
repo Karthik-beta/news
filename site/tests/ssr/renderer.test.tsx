@@ -24,7 +24,8 @@ describe("renderer under Bun", () => {
       const b = renderPage(bundles[name], { library });
       const c = renderPage(bundles[name], { library, engine: "walker" });
       expect(b.html.startsWith("<!doctype html>")).toBe(true);
-      expect(b.html).toContain("</article></main></body></html>");
+      // The article in main, then the site footer: the document ends there (ADR 0010, "Article chrome").
+      expect(b.html).toMatch(/<\/article><\/main><footer class="site-footer">.*<\/footer><\/body><\/html>$/s);
       expect(c.html).toBe(b.html);
     });
   }

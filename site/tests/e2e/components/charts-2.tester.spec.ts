@@ -6,12 +6,13 @@
 // thinnest flow shows its node; every tooltip stop stays on screen; one tab stop per plot with every stop reachable;
 // taps; crimson never marks a subject that fell, and marks one that rose; and the charts in context on the charts
 // article fixture.
-import { tokenValue } from "../../support/tokens";
+import { readTokens, tokenValue } from "../../support/tokens";
 import {
   cumulativeLayoutShift,
   expect,
   expectAccessible,
   expectNoSidewaysScroll,
+  expectTheme,
   gotoPage,
   longestMotionMs,
   runningAnimations,
@@ -21,7 +22,7 @@ import {
   watchLayoutShift,
   zoomTo200,
 } from "../fixtures";
-import { expectInsideViewport, expectNoClippedText, rgb } from "./primitives";
+import { expectInsideViewport, expectNoClippedText, expectPopoverLook, rgb, tokenRgb } from "./primitives";
 
 type Page = import("@playwright/test").Page;
 type Locator = import("@playwright/test").Locator;
@@ -748,4 +749,146 @@ test.describe("Slope's tight layout at large text sizes (C2-4 re-test)", () => {
       }
     }
   });
+});
+
+// Full-scope re-test (6 Dec 2026, a tester that did not build these): every chart colour comes from a colour token of
+// the theme the page is in, whether the theme comes from the system setting (the project's colour scheme, no
+// data-theme) or from data-theme; no light value leaks into dark or the other way round.
+test.describe("full scope: every painted colour is a token of the theme in use", () => {
+  const FULL = ["Waterfall", "Sankey", "StackedBar", "SegmentedBar", "DotPlot"].flatMap((n) => [
+    `${n}/default`,
+    `${n}/edge-cases`,
+  ]);
+  const palette = (t: "light" | "dark") =>
+    new Set(
+      readTokens()
+        .map((k) => (t === "dark" ? (k.dark ?? k.light) : k.light))
+        .filter((v) => /^#[0-9a-f]{6}$/i.test(v))
+        .map(rgb),
+    );
+  /** Every opaque colour painted in the page's figures, with where it was found. */
+  const paintedIn = (page: Page) =>
+    page.locator("main figure *").evaluateAll((els) =>
+      els
+        .filter((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+        })
+        .flatMap((el) => {
+          const s = getComputedStyle(el);
+          const where = `${el.tagName.toLowerCase()}.${String(el.getAttribute("class") ?? "").split(" ")[0]}`;
+          const out = [
+            ["background", s.backgroundColor],
+            ["color", s.color],
+          ];
+          // fill and stroke paint only SVG shapes; on HTML elements they are inherited defaults that draw nothing.
+          if (el instanceof SVGGeometryElement || el instanceof SVGTextContentElement)
+            out.push(["fill", s.fill], ["stroke", s.stroke]);
+          if (Number.parseFloat(s.borderTopWidth) > 0) out.push(["border-top", s.borderTopColor]);
+          if (Number.parseFloat(s.borderBottomWidth) > 0) out.push(["border-bottom", s.borderBottomColor]);
+          return out
+            .filter(([, v]) => /^rgb\(/.test(v ?? ""))
+            .map(([prop, v]) => ({ where: `${where} ${prop}`, colour: v as string }));
+        }),
+    );
+
+  for (const p of FULL) {
+    test(`${p}: system theme and data-theme both paint only that theme's colour tokens`, async ({ page, theme }) => {
+      await gotoPage(page, url(p));
+      await hydrateVisible(page);
+      await expectTheme(page, theme);
+      for (const t of [theme, theme === "light" ? "dark" : "light"] as const) {
+        if (t !== theme) await setTheme(page, t);
+        await expectTheme(page, t);
+        const allowed = palette(t);
+        const painted = await paintedIn(page);
+        expect(painted.length, "colours found").toBeGreaterThan(0);
+        const stray = painted.filter((x) => !allowed.has(x.colour));
+        expect(
+          [...new Set(stray.map((x) => `${x.where}: ${x.colour}`))],
+          `${t}: colours that are no ${t} token`,
+        ).toEqual([]);
+      }
+    });
+  }
+});
+
+// Full-scope re-test: the marks as design/charts.md ("Marks", "Stacked and segmented bars", "Dot plots and dumbbells",
+// "Sankey", "Interaction") draws them, measured on screen at every width and in both themes: 22px horizontal bars and
+// stacked rows, the 28px segmented bar, a 2px paper gap after every segment, 8px dots in a 2px paper ring joined by a
+// 2px line, flows without outlines, square ends and no shadows, and the tooltip's look.
+test.describe("full scope: marks as charts.md draws them", () => {
+  const FULL = ["Waterfall", "Sankey", "StackedBar", "SegmentedBar", "DotPlot"].flatMap((n) => [
+    `${n}/default`,
+    `${n}/edge-cases`,
+  ]);
+  for (const p of FULL) {
+    test(`${p}: bar thickness, segment gaps, dots, flows and the tooltip look`, async ({ page, theme }) => {
+      await gotoPage(page, url(p));
+      await hydrateVisible(page);
+      const paper = tokenRgb("--color-paper", theme);
+      const marks = await page.evaluate(() => {
+        const shown = (sel: string) =>
+          [...document.querySelectorAll<HTMLElement | SVGElement>(sel)].filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width > 0 && r.height > 0;
+          });
+        const box = (el: Element) => el.getBoundingClientRect();
+        const css = (el: Element) => getComputedStyle(el);
+        return {
+          stacked: shown(".stacked-bar--stacked .stacked-bar__track").map((t) => box(t).height),
+          segmented: shown(".stacked-bar--segmented .stacked-bar__track").map((t) => box(t).height),
+          segments: shown(".stacked-bar__segment:not(.stacked-bar__segment--missing)").map((el) => ({
+            gap: css(el).borderRightWidth,
+            gapColour: css(el).borderRightColor,
+            radius: css(el).borderTopLeftRadius,
+            shadow: css(el).boxShadow,
+          })),
+          bars: shown(".bar-chart__bar").map((el) => ({
+            h: box(el).height,
+            radius: css(el).borderTopRightRadius,
+            shadow: css(el).boxShadow,
+          })),
+          dots: shown(".dot-plot__dot").map((el) => ({
+            w: box(el).width,
+            h: box(el).height,
+            ring: css(el).borderTopWidth,
+            ringColour: css(el).borderTopColor,
+          })),
+          lines: shown(".dot-plot__line").map((el) => box(el).height),
+          flows: shown(".sankey__flow").map((el) => css(el).stroke),
+        };
+      });
+      const total =
+        marks.stacked.length + marks.segmented.length + marks.bars.length + marks.dots.length + marks.flows.length;
+      expect(total, "marks found").toBeGreaterThan(0);
+      for (const h of marks.stacked) expect(h, "stacked row 22px").toBeCloseTo(22, 0);
+      for (const h of marks.segmented) expect(h, "segmented bar 28px").toBeCloseTo(28, 0);
+      for (const s of marks.segments) {
+        expect(s.gap, "2px gap after a segment").toBe("2px");
+        expect(s.gapColour, "the gap is paper").toBe(paper);
+        expect(s.radius, "square ends").toBe("0px");
+        expect(s.shadow).toBe("none");
+      }
+      for (const b of marks.bars) {
+        expect(b.h, "horizontal bar 22px").toBeCloseTo(22, 0);
+        expect(b.radius, "square ends").toBe("0px");
+        expect(b.shadow).toBe("none");
+      }
+      for (const d of marks.dots) {
+        expect([d.w, d.h], "an 8px dot in a 2px ring").toEqual([12, 12]);
+        expect(d.ring).toBe("2px");
+        expect(d.ringColour, "the ring is paper").toBe(paper);
+      }
+      for (const h of marks.lines) expect(h, "the dumbbell line is 2px").toBeCloseTo(2, 0);
+      for (const st of marks.flows) expect(st, "flows have no outline").toBe("none");
+
+      const plot = page.locator("[data-island] [role='img'][tabindex='0']").filter({ visible: true }).first();
+      await plot.focus();
+      await page.keyboard.press("ArrowRight");
+      const tip = page.locator(".chart-tooltip").filter({ visible: true }).first();
+      await expect(tip).toBeVisible();
+      await expectPopoverLook(tip, theme);
+    });
+  }
 });

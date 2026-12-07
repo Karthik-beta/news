@@ -9,6 +9,6 @@
  * version (islands/hydrate.ts). So any change to an island's props or markup must bump it, or old pages would
  * hydrate against props they were not rendered with (FP-5).
  */
-export const RENDERER_VERSION = "1.2.3";
+export const RENDERER_VERSION = "1.3.2";
 export const RENDERER_NAME = "news-renderer";
 export const rendererTag = () => `${RENDERER_NAME} ${RENDERER_VERSION}`;

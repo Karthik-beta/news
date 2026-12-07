@@ -1,5 +1,6 @@
 ---
 // The page shell of the SSR pages: head, skip link, masthead, main, footer. Static markup, no JavaScript.
+import { SHELL_ASSETS } from "../renderer/assets";
 import "../styles/site.css";
 import "./views.css";
 import { Footer } from "../components/Footer/Footer";
@@ -26,8 +27,7 @@ const title = chrome.title === "Home" ? "News" : `${chrome.title} | News`;
     {chrome.feedCategory ? <link rel="alternate" type="application/rss+xml" title={chrome.title} href={`/${chrome.feedCategory}/rss.xml`} /> : null}
     {chrome.feedCategory ? <link rel="alternate" type="application/atom+xml" title={chrome.title} href={`/${chrome.feedCategory}/atom.xml`} /> : null}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="preload" href="/fonts/literata-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/fira-sans-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+    {SHELL_ASSETS.preloadFonts.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
     <title>{title}</title>
   </head>
   <body>
