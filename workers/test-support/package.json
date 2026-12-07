@@ -18,10 +18,10 @@
     "aws4fetch": "1.0.20"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.9.2",
+    "@cloudflare/vitest-plugin": "1.10.2",
     "@types/node": "^26.6.11",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.170.0"
   }
 }
