@@ -28,6 +28,15 @@ public sealed partial class MainWindow
         {
             await firstRefresh;
 
+            // A Frontpage gate's screenshots are taken by a browser, which would load the CPU while the switch is timed: wait
+            // for it (30 s at most), so the shot shows how the gate ends up and the timing is the app's own.
+            for (var i = 0; i < 300 && !Shell.Desk.PreviewSettled; i++)
+            {
+                await Task.Delay(100);
+            }
+
+            await FramesAsync(6);
+
             // Screen switch, warm (the budget is 100 ms; CI fails at twice that): to the screen and away once, then timed.
             var away = screen.Screen == Screen.Desk ? Screen.Runs : Screen.Desk;
             Go(screen.Screen);
@@ -67,15 +76,6 @@ public sealed partial class MainWindow
                 updatesPage.ShowSection("updates");
                 await FramesAsync(3);
             }
-
-            // A Frontpage gate's screenshots are taken by a browser: wait for them (30 s at most), so the shot shows how the gate
-            // ends up, and say what it ended as, for screens.ps1 to check.
-            for (var i = 0; i < 300 && !Shell.Desk.PreviewSettled; i++)
-            {
-                await Task.Delay(100);
-            }
-
-            await FramesAsync(6);
 
             // The gate controls arm one second after the last navigation; show them armed.
             await Task.Delay(HTierGuard.Hold + TimeSpan.FromMilliseconds(300));
