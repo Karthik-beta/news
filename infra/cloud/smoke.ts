@@ -1,4 +1,4 @@
-// Production smoke test, run by the deploy workflow after a deploy:  bun infra/cloud/smoke.ts [origin]
+// Production smoke test, run by the deploy workflow after a deploy:  bun infra/cloud/smoke.ts [origin]   (default $NEWS_SITE_ORIGIN, else https://news.karthik.nz; also http://127.0.0.1:8787, the local mock)
 // GET and one POST (the MCP `tools/list`), read-only, no credentials. Checks what the issue's "Done when" lists: an
 // article from R2, home, a hub, search, MCP tools/list, robots.txt, a sitemap and a feed, the shell assets, and that no page sets a cookie. The article is the first
 // one in the feed, so nothing is hard-coded. A failed check is tried again (a deploy takes a moment to reach the edge).
@@ -13,7 +13,9 @@ export async function smoke(
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   attempts = 3,
 ): Promise<number> {
-  if (!/^https:\/\/[a-z0-9.-]+$/.test(origin)) throw new Error("The origin must be https://<host> with no path.");
+  // https for any host; plain http only for this machine (the local mock on :8787, docs/local-deployment.md).
+  if (!/^(https:\/\/[a-z0-9.-]+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/.test(origin))
+    throw new Error("The origin must be https://<host>, or http://localhost[:port], with no path.");
   const get = (path: string, init?: RequestInit) => fetchFn(origin + path, { redirect: "manual", ...init });
   const text = async (path: string, mustContain: string[]) => {
     const res = await get(path);
@@ -73,7 +75,7 @@ export async function smoke(
         const to = redirect.headers.get("location");
         if (redirect.status !== 301 || (to !== `${bare}/` && to !== `${origin}${bare}/`))
           throw new Error(`${bare} answered ${redirect.status} to ${to}, not 301 to ${bare}/`);
-        await text(`${bare}/`, ["<html"]);
+        await text(`${bare}/`, ["<title"]);
         // What the article links (renderer/assets.ts): served, and revalidated, not the immutable year of /_astro/.
         for (const path of ["/shell/site.css", "/shell/islands.js"]) {
           const asset = await get(path);

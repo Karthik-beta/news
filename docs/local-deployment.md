@@ -65,6 +65,8 @@ NEWS_DEPLOYMENT=local
 bun run local:events --since 2h
 ```
 
+To run the production smoke test (`infra/cloud/smoke.ts`) against the mock, on a page it publishes and withdraws: `bun run local:smoke`.
+
 ## Stop, wipe, go back to live
 
 - Stop the containers and keep the pages: `bun run local:down`. Delete every local page, search row and report: `bun run local:reset`.
