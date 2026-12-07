@@ -181,13 +181,18 @@ test.describe("renderer fixture pages", () => {
 
   test("a citation popover opens from the cited figure with no script, and Escape closes it", {
     tag: ["@smoke", "@interaction"],
-  }, async ({ page }) => {
+  }, async ({ page, browserName }) => {
     await gotoPage(page, STATIC);
     const trigger = page.locator(".page-body button.source-ref").first();
     await expect(trigger).toHaveText("$391.0bn");
     const panel = page.locator(`#${await trigger.getAttribute("popovertarget")}`);
     await expect(panel).toBeHidden();
-    await trigger.click();
+    // WebKit takes focus off a button on click (Safari's behaviour), so Escape has no focus to return: there it is
+    // opened from the keyboard, the case focus return is for.
+    if (browserName === "webkit") {
+      await trigger.focus();
+      await page.keyboard.press("Enter");
+    } else await trigger.click();
     await expect(panel).toBeVisible();
     await expect(panel.locator(".popover__value")).toHaveText("$391,035 million");
     await expect(panel.getByRole("link", { name: "Open the source" })).toHaveAttribute(
