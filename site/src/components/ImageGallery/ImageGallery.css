@@ -30,11 +30,6 @@
   display: block;
   text-decoration: none;
 }
-/* The whole frame fades, not the image alone, so a hovered image and its wash fade together. */
-.image-gallery__open:hover .image-frame {
-  opacity: 0.9;
-}
-
 /* In the grid an image fills its column; its own width only caps the full-size view. */
 .image-gallery__grid .image-frame {
   max-width: none;
@@ -43,6 +38,11 @@
 /* Square crops: the frame is square and the image covers it. */
 .image-gallery__grid .image-frame--square {
   aspect-ratio: 1 / 1;
+}
+
+/* The whole frame fades, not the image alone, so a hovered image and its wash fade together. */
+.image-gallery__open:hover .image-frame {
+  opacity: 0.9;
 }
 
 .image-gallery__caption {

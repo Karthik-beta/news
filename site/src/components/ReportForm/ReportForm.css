@@ -8,15 +8,15 @@
   max-width: var(--layout-prose);
 }
 
-.error-summary:empty {
-  display: none;
-}
 .error-summary {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
   padding-top: var(--space-4);
   border-top: var(--border-section) solid var(--color-error);
+}
+.error-summary:empty {
+  display: none;
 }
 
 .error-summary__title {
