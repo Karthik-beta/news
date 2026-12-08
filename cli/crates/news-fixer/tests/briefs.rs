@@ -110,6 +110,7 @@ fn from_parsed(story_id: i64, page_type: &str, p: &Parsed) -> Inputs {
             .map(|i| serde_json::to_value(i).unwrap())
             .collect(),
         related: Vec::new(),
+        statements: Vec::new(),
     }
 }
 
@@ -258,6 +259,7 @@ fn news_story() -> Inputs {
         ],
         images: Vec::new(),
         related: Vec::new(),
+        statements: Vec::new(),
     }
 }
 

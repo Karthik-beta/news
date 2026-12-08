@@ -528,6 +528,19 @@ fn single_day(p: &Point) -> Option<NaiveDate> {
     }
 }
 
+/// Every statement title of the bank says it held the rate ("Bank of Canada maintains the policy rate at 2¼%",
+/// "Bank rate maintained at 3.75%") and none names a move. Words match by their start.
+fn statement_holds(titles: &[String]) -> bool {
+    const HOLD: [&str; 6] = ["maintain", "hold", "held", "keep", "kept", "unchanged"];
+    const MOVE: [&str; 6] = ["rais", "increas", "lower", "reduc", "cut", "hike"];
+    let says = |t: &str, stems: &[&str]| {
+        t.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| stems.iter().any(|s| w.starts_with(s)))
+    };
+    !titles.is_empty() && titles.iter().all(|t| says(t, &HOLD) && !says(t, &MOVE))
+}
+
 /// Everything ranked, before the budget.
 struct Plan<'a> {
     inputs: &'a Inputs,
@@ -590,20 +603,26 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
         // Ledger's `Replaced` guard applies, and only when the newest observation is dated within the bank's
         // effective days (`RateSeries::effective`: the decision day or the next; for the ECB exactly the first
         // Wednesday after). Otherwise the decision was a hold (or its rate has not arrived) and no change is
-        // derived for that series at all, so a sparse series' last move never reads as this decision's.
+        // derived for that series, so a sparse series' last move never reads as this decision's; only a hold
+        // signal derives its zero.
         // Any other series keeps `Sequential` (components.md, "Decision"; fixture sign-off FP-14).
         // `Some(on the decision's date)` for single-day observations of the decision's rate series, else `None`.
         let mut rate = None;
         // Where a hold shows in the data: a daily series' row for the last effective day (the first a new rate
         // would show) against the row of the day before. A change-dated series has no row for a hold.
         let mut hold_row = false;
-        if let (Some((day, series)), Some(d), Some(pd)) =
-            (decision, single_day(a), prev.and_then(single_day))
+        // A change-dated series has no row for a hold: its newest row, dated before the decision day, is the rate
+        // in force before and after, and the bank's statement title saying it held is the signal.
+        let mut hold_statement = false;
+        if let (Some((day, series)), Some(d)) = (decision, single_day(a))
             && series.keys.contains(&a.series_key.as_str())
         {
-            let (start, end) = series.effective(day);
-            rate = Some((start..=end).contains(&d));
-            hold_row = series.daily && d == end && pd + Days::new(1) == d;
+            if let Some(pd) = prev.and_then(single_day) {
+                let (start, end) = series.effective(day);
+                rate = Some((start..=end).contains(&d));
+                hold_row = series.daily && d == end && pd + Days::new(1) == d;
+            }
+            hold_statement = !series.daily && d < day && statement_holds(&inputs.statements);
         }
         // A zero against the rate replaced is a hold only with that signal (ADR 0018); without it the zero
         // could be a row before the new rate shows, so nothing is derived, as for a hold with no signal.
@@ -614,6 +633,24 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
         {
             held = hold_row;
             rate = Some(hold_row);
+        }
+        if hold_statement
+            && let Some((fact, mut d)) = change(a, a, Comparison::Replaced)
+            && !derived.contains_key(&fact.reference)
+        {
+            held = true;
+            d.guard["hold_signal"] = Value::from("statement");
+            derived.insert(fact.reference.clone(), d);
+            add(
+                &mut ranked,
+                (1, g, 0),
+                Entry::Fact {
+                    fact,
+                    point: None,
+                    group: g,
+                },
+                g == 0,
+            );
         }
         let before = if rate == Some(true) {
             Comparison::Replaced

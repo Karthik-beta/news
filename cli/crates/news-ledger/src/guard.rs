@@ -48,7 +48,9 @@ pub enum Comparison {
     /// The value a decision replaced: two observations of one step series (a policy rate), each dated the day
     /// its value took effect, `a` later than `b`. The caller passes `b` as the observation just before `a`;
     /// the guard checks the rest (same series, single days, in order). Decisions come at irregular dates, so
-    /// neither `Sequential` (adjacent periods) nor `YearOnYear` describes them.
+    /// neither `Sequential` (adjacent periods) nor `YearOnYear` describes them. `a` and `b` may be the very
+    /// same observation: a hold on a change-dated series, whose newest row is the rate in force both before and
+    /// after the decision (a zero, derived only from a hold signal; ADR 0018).
     Replaced,
 }
 
@@ -218,7 +220,7 @@ fn comparable(a: &DataPoint, b: &DataPoint, cmp: Comparison) -> Result<(), Strin
         let (Some(da), Some(db)) = (single_day(a), single_day(b)) else {
             return Err("not dated by a single day each".into());
         };
-        return (da > db)
+        return (da > db || a.dp_id == b.dp_id)
             .then_some(())
             .ok_or_else(|| "observations out of order".into());
     }
@@ -375,6 +377,9 @@ mod tests {
             ("0.25", "Percentage points")
         );
         assert_eq!(d.guard["comparison"], "replaced");
+        // A hold on a change-dated series: the same row on both sides is a zero.
+        let held = derive(Formula::PpChange, &b, &b, Comparison::Replaced, 2).unwrap();
+        assert_eq!(held.value, "0.00");
         // Neither adjacent nor a standard period: the other comparisons refuse it.
         assert!(derive(Formula::PpChange, &a, &b, Comparison::Sequential, 2).is_err());
         // Out of order, a span longer than a day, or another series: refused.

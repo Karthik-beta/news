@@ -1,7 +1,8 @@
 //! Tester's edge cases for the decision change (fixture sign-off, sixth round): which stories read a
 //! policy decision's change as the rate it replaced (`Replaced`). Deterministic: the recorded
 //! fixtures of the Bank of Canada (Valet B114039, newest observation effective 29 October 2026,
-//! 2.25 → 2.50), the Fed's target range (FRED DFEDTARU) and Bank Rate (Bank of England).
+//! 2.25 → 2.50), the Fed's target range (FRED DFEDTARU) and Bank Rate (Bank of England); a hold's zero
+//! from a daily row (Fed) or the bank's statement title (BoC, BoE).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -83,6 +84,7 @@ fn story(page_type: &str, event_key: &str) -> Inputs {
         documents: Vec::new(),
         images: Vec::new(),
         related: Vec::new(),
+        statements: Vec::new(),
     }
 }
 
@@ -225,6 +227,7 @@ fn on_day(p: &Parsed, event_key: &str, point_day: &str) -> Inputs {
         documents: Vec::new(),
         images: Vec::new(),
         related: Vec::new(),
+        statements: Vec::new(),
     }
 }
 
@@ -373,4 +376,85 @@ fn a_boe_hold_six_weeks_later_never_reads_the_november_rise() {
     let b = news_fixer::brief(&on_day(&boe(), "policy:boe:2026-12-17", "2026-11-05")).unwrap();
     assert!(b.refs.derived.is_empty(), "{:?}", b.refs.derived);
     assert!(no_move_lines(&b));
+}
+
+// ------------------------------------------------------------- a hold from the bank's statement
+
+/// A hold on a change-dated series as `news_fixer::db::load` reads it: the newest row on or before the
+/// decision is the story's point, the history stops there, and the bank's statement title is in the story.
+fn held(p: &Parsed, event_key: &str, point_day: &str, title: &str) -> Inputs {
+    let mut i = on_day(p, event_key, point_day);
+    let day = point_day.parse::<NaiveDate>().unwrap();
+    i.history.retain(|h| h.period_end <= Some(day));
+    i.statements = vec![title.to_owned()];
+    i
+}
+
+/// The recorded feed titles (`centralbank/boc-feed.xml`, `boe-feed.xml`).
+const BOC_HOLD: &str = "Bank of Canada maintains the policy rate at 2¼%";
+const BOE_HOLD: &str =
+    "Bank rate maintained at 3.75% - September 2026 Monetary Policy Summary and Minutes";
+const BOE_RISE: &str =
+    "Bank rate increased to 4% - November 2026 Monetary Policy Summary and Minutes";
+
+fn statement_zero(b: &Built) {
+    assert_eq!(comparisons(b), ["replaced"]);
+    assert_eq!(values(b), ["0.00"]);
+    assert!(no_move_lines(b));
+    let d = b.refs.derived.values().next().unwrap();
+    assert_eq!(d.guard["hold_signal"], "statement");
+    // The rate in force before and after the decision is one row.
+    assert_eq!(d.inputs[0], d.inputs[1]);
+}
+
+#[test]
+fn a_boc_hold_reads_as_no_change_from_its_statement() {
+    // 2 September 2026, "maintains": the rate in force is 2.25, effective 30 October 2025.
+    let i = held(&valet(), "policy:boc:2026-09-02", "2025-10-30", BOC_HOLD);
+    statement_zero(&news_fixer::brief(&i).unwrap());
+}
+
+#[test]
+fn a_boe_hold_reads_as_no_change_from_its_statement() {
+    // 17 September 2026, "maintained": Bank Rate 3.75, effective 18 December 2025.
+    let i = held(&boe(), "policy:boe:2026-09-17", "2025-12-18", BOE_HOLD);
+    statement_zero(&news_fixer::brief(&i).unwrap());
+}
+
+#[test]
+fn no_zero_without_a_statement_that_says_hold() {
+    for i in [
+        // A title naming a move, on a date the series shows none: no signal, so nothing.
+        held(&boe(), "policy:boe:2026-09-17", "2025-12-18", BOE_RISE),
+        // No statement in the story.
+        Inputs {
+            statements: Vec::new(),
+            ..held(&boe(), "policy:boe:2026-09-17", "2025-12-18", BOE_HOLD)
+        },
+        // The ECB's title says nothing about the rate, so its holds keep no change line.
+        held(
+            &ecb(),
+            "policy:ecb:2026-10-29",
+            "2026-09-16",
+            "Monetary policy decisions",
+        ),
+    ] {
+        let b = news_fixer::brief(&i).unwrap();
+        assert!(b.refs.derived.is_empty(), "{:?}", b.refs.derived);
+        assert!(no_move_lines(&b));
+    }
+}
+
+#[test]
+fn a_move_in_the_data_wins_over_a_statement_that_says_hold() {
+    // Bank Rate moved on 5 November 2026: the series' move stands and no hold is recorded.
+    let i = held(&boe(), "policy:boe:2026-11-05", "2026-11-05", BOE_HOLD);
+    let b = news_fixer::brief(&i).unwrap();
+    assert_eq!(values(&b), ["0.25"]);
+    assert!(
+        b.refs
+            .derived
+            .values()
+            .all(|d| d.guard.get("hold_signal").is_none())
+    );
 }

@@ -197,6 +197,8 @@ async fn a_decision_brief_reads_its_banks_rate_by_date() {
         .await
         .unwrap();
     assert_eq!(inputs.page_type, "policy-decision");
+    // The bank's statement titles, read for a hold signal.
+    assert_eq!(inputs.statements, ["Monetary policy decisions"]);
     assert_eq!(inputs.points.len(), 1);
     assert_eq!(inputs.points[0].dp_id, "dp_dfr1");
     let built = news_fixer::brief(&inputs).unwrap();

@@ -402,13 +402,22 @@ pub(super) fn c3(cx: &Ctx) -> Vec<Finding> {
 }
 
 /// Words that say a policy rate was not changed.
-const HOLD_WORDS: [&str; 5] = ["unchanged", "held", "holds", "kept", "keeps"];
+const HOLD_WORDS: [&str; 7] = [
+    "unchanged",
+    "held",
+    "holds",
+    "kept",
+    "keeps",
+    "maintained",
+    "maintains",
+];
 
 /// A hold on a policy-decision page (ADR 0018). A Decision whose change is zero (it shows "Unchanged") must
-/// reference a derived zero the Fixer wrote from a hold signal in the data (`hold_signal` on that value), and
-/// with such a zero on the page the Decision may show no change line: both block. The words "unchanged",
-/// "held" or "kept" in the Copy without a hold zero only warn, since prose uses them for other things ("the
-/// meeting was held in Frankfurt", a quoted statement) and the change-dated banks have no hold zero yet.
+/// reference a derived zero the Fixer wrote from a hold signal (`hold_signal` on that value: a daily series'
+/// row, or the bank's statement title), and with such a zero on the page the Decision may show no change line:
+/// both block. The words "unchanged", "held", "kept" or "maintained" in the Copy without a hold zero only warn,
+/// since prose uses them for other things ("the meeting was held in Frankfurt", a quoted statement) and the
+/// ECB's holds have no hold zero yet.
 fn decision_wording(cx: &Ctx) -> Vec<Finding> {
     let mut out = Vec::new();
     if cx.b.meta_str("page_type") != "policy" {
