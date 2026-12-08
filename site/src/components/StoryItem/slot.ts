@@ -8,8 +8,8 @@ import { z } from "zod/v4";
 export const PAGE_ID = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
 /** A figure a slot can show: a dp_ or dv_ value in the page's data.json. */
 export const SLOT_FIGURE = /^(dp|dv)_[a-z0-9]+(_[a-z0-9]+)*$/;
-/** A chart ID: the chart's statement name, also its download's file name (charts/<id>.csv). */
-export const CHART_ID = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
+/** A chart ID, the chartId pattern of contracts/cloud/common.schema.json: also the download's file name (charts/<id>.csv). */
+export const CHART_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 export const homeSlotProps = z
   .object({

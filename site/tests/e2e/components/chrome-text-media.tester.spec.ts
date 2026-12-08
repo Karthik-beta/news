@@ -17,7 +17,6 @@ import {
   longestMotionMs,
   runningAnimations,
   setTextSize,
-  setTheme,
   test,
   visitEach,
   watchLayoutShift,

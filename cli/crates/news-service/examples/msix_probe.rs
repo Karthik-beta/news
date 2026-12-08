@@ -147,11 +147,11 @@ mod probe {
         );
         let mut ok = true;
         for (flag, value) in [("--expect", got), ("--expect-admit", admitted)] {
-            if let Some(want) = arg(args, flag) {
-                if want != value {
-                    eprintln!("msix_probe: {flag} {want}, got {value}");
-                    ok = false;
-                }
+            if let Some(want) = arg(args, flag)
+                && want != value
+            {
+                eprintln!("msix_probe: {flag} {want}, got {value}");
+                ok = false;
             }
         }
         Ok(ok)
