@@ -94,9 +94,9 @@ export const DerivedValue = z
     formula: z.enum(["pct_change", "pp_change", "diff", "share"]),
     inputs: z.array(ref("dp")).min(1),
     rounding: z.number().int().min(0).meta({ description: "Digits after the point the value was rounded to." }),
-    hold_signal: z.enum(["series_row"]).optional().meta({
+    hold_signal: z.enum(["series_row", "statement"]).optional().meta({
       description:
-        "On a policy decision's zero change: where the hold showed in the data (ADR 0018). 'series_row': a daily rate series' row for the day the new rate would take effect equals the row before.",
+        "On a policy decision's zero change: where the hold showed (ADR 0018). 'series_row': a daily rate series' row for the day the new rate would take effect equals the row before. 'statement': the bank's statement title says it held the rate, on a change-dated series whose newest row is the rate in force before and after.",
     }),
   })
   .strict();

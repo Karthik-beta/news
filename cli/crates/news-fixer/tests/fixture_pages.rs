@@ -136,6 +136,7 @@ fn from_parsed(story_id: i64, page_type: &str, tier: u8, parsed: &[&Parsed]) -> 
             .flat_map(|p| p.images.iter().map(|i| serde_json::to_value(i).unwrap()))
             .collect(),
         related: Vec::new(),
+        statements: Vec::new(),
     }
 }
 
@@ -520,6 +521,7 @@ fn news_story() -> Fixture {
         documents: vec![doc],
         images: Vec::new(),
         related: Vec::new(),
+        statements: Vec::new(),
     };
     let mut prov = Provenance::default();
     prov.docs.insert(7001, "src_boc_statement".into());

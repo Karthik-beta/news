@@ -202,9 +202,9 @@
             "description": "Digits after the point the value was rounded to."
           },
           "hold_signal": {
-            "description": "On a policy decision's zero change: where the hold showed in the data (ADR 0018). 'series_row': a daily rate series' row for the day the new rate would take effect equals the row before.",
+            "description": "On a policy decision's zero change: where the hold showed (ADR 0018). 'series_row': a daily rate series' row for the day the new rate would take effect equals the row before. 'statement': the bank's statement title says it held the rate, on a change-dated series whose newest row is the rate in force before and after.",
             "type": "string",
-            "enum": ["series_row"]
+            "enum": ["series_row", "statement"]
           }
         },
         "required": ["label", "value", "unit", "currency", "scale", "formula", "inputs", "rounding"],

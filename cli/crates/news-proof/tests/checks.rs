@@ -331,19 +331,20 @@ fn hold_warnings(f: &Fixture) -> Vec<String> {
 #[test]
 fn c3_hold_wording_without_the_hold_zero_warns() {
     // "kept" on a policy-decision page with no hold zero: a warning, not a block (prose uses these words for
-    // other things, and the change-dated banks have no hold zero yet).
-    let f = policy_page(false);
-    f.edit(
-        "page.oui",
-        "Annual inflation in America fell to",
-        "The rate was kept at",
-    );
-    assert_eq!(hold_findings(&f), Vec::<String>::new());
-    let w = hold_warnings(&f);
-    assert!(
-        w.len() == 1 && w[0].contains("\"kept\" may say the rate did not change"),
-        "{w:?}"
-    );
+    // other things, and the ECB's holds have no hold zero yet).
+    for (words, word) in [
+        ("The rate was kept at", "kept"),
+        ("Bank Rate was maintained at", "maintained"),
+    ] {
+        let f = policy_page(false);
+        f.edit("page.oui", "Annual inflation in America fell to", words);
+        assert_eq!(hold_findings(&f), Vec::<String>::new());
+        let w = hold_warnings(&f);
+        assert!(
+            w.len() == 1 && w[0].contains(&format!("\"{word}\" may say the rate did not change")),
+            "{w:?}"
+        );
+    }
     // "The meeting was held in Frankfurt" on a move page: never blocked.
     let f = policy_page(false);
     f.edit(
@@ -388,10 +389,23 @@ fn c3_a_decision_line_must_agree_with_the_hold_zero() {
     let f = policy_page(true);
     with(&f, "dv_cpi_change");
     breaks(&f, "C3", "`dv_hold` records a hold");
-    // "Unchanged" from the hold zero: allowed.
+    // "Unchanged" from the hold zero: allowed, whether the hold showed in a daily row or the bank's statement.
     let f = policy_page(true);
     with(&f, "dv_hold");
     assert_eq!(hold_findings(&f), Vec::<String>::new());
+    let f = policy_page(true);
+    f.patch("data.json", |v| {
+        v["derived"]["dv_hold"]["hold_signal"] = "statement".into();
+    });
+    with(&f, "dv_hold");
+    assert_eq!(hold_findings(&f), Vec::<String>::new());
+    // A change line where the statement records a hold: blocked too.
+    let f = policy_page(true);
+    f.patch("data.json", |v| {
+        v["derived"]["dv_hold"]["hold_signal"] = "statement".into();
+    });
+    with(&f, "dv_cpi_change");
+    breaks(&f, "C3", "`dv_hold` records a hold");
     // "Unchanged" from a zero with no hold signal: blocked.
     let f = policy_page(true);
     f.patch("data.json", |v| {

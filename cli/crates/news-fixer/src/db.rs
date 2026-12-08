@@ -168,9 +168,18 @@ pub async fn load(db: &PgPool, story: &str) -> NewsResult<Inputs> {
     // series dated on or before the last day its new rate may take effect. The rate series' candidates carry no
     // event key, so they need not be members of the statement's story; a member point of those series is
     // replaced by this one, so another decision's rate never stands in.
+    let mut statements = Vec::new();
     if page_type == "policy-decision"
         && let Some((day, rate)) = event_key.as_deref().and_then(decision_rate)
     {
+        statements = sqlx::query_scalar(
+            "select title from candidates where story_id = $1 and source_id = $2 order by cand_id",
+        )
+        .bind(story_id)
+        .bind(rate.bank)
+        .fetch_all(db)
+        .await
+        .map_err(db_err)?;
         let end = rate.effective(day).1;
         points.retain(|p| !rate.keys.contains(&p.series_key.as_str()));
         let mut rates = Vec::new();
@@ -295,6 +304,7 @@ pub async fn load(db: &PgPool, story: &str) -> NewsResult<Inputs> {
         // shortcut: no table holds connectors' images yet (Wire/Clerk store them later); empty until then.
         images: Vec::new(),
         related,
+        statements,
     })
 }
 
