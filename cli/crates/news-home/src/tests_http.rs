@@ -90,6 +90,7 @@ async fn the_http_client_sends_the_key_and_the_body_and_classifies_answers() {
         (502, vec![], error_body("purge_failed")),
         (409, vec![], error_body("idempotency_in_progress")),
         (400, vec![], invalid.to_string()),
+        (401, vec![], error_body("unauthorized")),
     ]);
     let api = HttpWriteApi::new(&format!("{url}/")).unwrap();
     let r = api
@@ -113,7 +114,16 @@ async fn the_http_client_sends_the_key_and_the_body_and_classifies_answers() {
         }
         other => panic!("{other:?}"),
     }
+    // A refused key reaches Board's credential status, as Press's client records it (#20 review).
+    match api.post_rollback("k", "the-key", b"{}".to_vec()).await {
+        Err(ApiError::Rejected { status: 401, .. }) => {}
+        other => panic!("{other:?}"),
+    }
+    let used = news_core::secrets::last_use("write-api-key");
+    assert!(used.ok_at.is_some(), "{used:?}");
+    assert_eq!(used.error_code.as_deref(), Some("http_401"));
     let seen = server.join().unwrap();
+    assert_eq!(seen[4].line, "POST /v1/home/curation/rollback HTTP/1.1");
     assert_eq!(seen[0].line, "PUT /v1/home/curation HTTP/1.1");
     assert_eq!(seen[0].headers["authorization"], "Bearer the-key");
     assert_eq!(seen[0].headers["idempotency-key"], "home-curation:1:abc");

@@ -1,6 +1,7 @@
 //! The write-API key guard (Bureau Design §9.3): only `news publish` and `news home publish` (Press)
-//! read `NEWS_WRITE_API_KEY`, plus the one exception there, Errata's `pull` step inside a live run (the
-//! api's report listing); the service's background pools never do.
+//! read `NEWS_WRITE_API_KEY`, plus two exceptions, Errata's `pull` step inside a live run (the api's
+//! report listing) and the Hotline's Board-only `home.rollback` (through `news_press::api::write_key`);
+//! the service's background pools never do.
 //!
 //! [`write_api_key`] is the only place in the workspace that names the variable. Every call is counted
 //! ([`write_api_key_reads`]), so the sentinel test that runs the background pools can assert the count
@@ -33,7 +34,7 @@ pub const SECRETS: &[Secret] = &[
     Secret {
         name: "write-api-key",
         label: "Write API key",
-        used_by: "Press, inside an authorised publish step; and Errata's pull step, inside a live run, for the report listing",
+        used_by: "Press's authorised publish steps, Errata's pull in a live run, and Board's home rollback",
         source_env: None,
     },
     Secret {
@@ -207,8 +208,8 @@ pub fn write_api_key_reads() -> usize {
     READS.load(Ordering::SeqCst)
 }
 
-/// The write-API key. Only Press's G-tier commands and Errata's `pull` step (through Press's client)
-/// may call this.
+/// The write-API key. Only Press's G-tier commands, Errata's `pull` step and the Hotline's
+/// `home.rollback` (both through Press's `write_key`) may call this.
 pub fn write_api_key() -> Result<String, NewsError> {
     // The vault in the service; the variable for tests and local scripts.
     read_with(|name| match READER.get() {
