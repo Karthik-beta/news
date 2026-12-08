@@ -34,7 +34,7 @@ pub const SECRETS: &[Secret] = &[
     Secret {
         name: "write-api-key",
         label: "Write API key",
-        used_by: "Press, inside an authorised publish step; Errata's pull step, inside a live run, for the report listing; and the home rollback Board asks for",
+        used_by: "Press's authorised publish steps, Errata's pull in a live run, and Board's home rollback",
         source_env: None,
     },
     Secret {
