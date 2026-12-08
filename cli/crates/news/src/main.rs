@@ -166,6 +166,9 @@ fn main() -> ExitCode {
         }
     };
     let job = job_context(&cli.command);
+    if !reads_write_api_key(&cli.command) {
+        news_core::secrets::forbid_write_api_key();
+    }
     if matches!(cli.command, cli::Command::Mcp) {
         return mcp();
     }
@@ -193,6 +196,12 @@ fn main() -> ExitCode {
     emit(&path, &env, started, ids, &job);
     drop(guard);
     exit(code)
+}
+
+/// Only the service runs a publishing step (Press, Errata's `pull`, `home.rollback`); every other
+/// process, `news mcp` and the terminal's gated `publish` forms included, is barred from the key.
+fn reads_write_api_key(command: &cli::Command) -> bool {
+    matches!(command, cli::Command::Service(cli::ServiceCmd::Run { .. }))
 }
 
 /// `news mcp`: stdout carries MCP messages and nothing else (no envelope line, no `news.events` row),
@@ -295,6 +304,23 @@ mod tests {
     fn cli_definition_is_valid() {
         // clap's own consistency checks: duplicate names, conflicting flags, bad help text.
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn only_the_service_may_read_the_publishing_key() {
+        let reads = |args: &[&str]| {
+            reads_write_api_key(&Cli::try_parse_from(args).expect("parses").command)
+        };
+        assert!(reads(&["news", "service", "run", "--console"]));
+        for args in [
+            &["news", "mcp"][..],
+            &["news", "publish", "us-cpi"],
+            &["news", "home", "publish", "3"],
+            &["news", "corrections", "pull"],
+            &["news", "service", "install", "--dry-run"],
+        ] {
+            assert!(!reads(args), "{args:?}");
+        }
     }
 
     #[test]

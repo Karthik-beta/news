@@ -139,6 +139,7 @@ impl HttpWriteApi {
             // The text of a transport error names the URL, never the key.
             .map_err(|e| ApiError::Retry(format!("no answer: {}", e.without_url())))?;
         let status = resp.status().as_u16();
+        news_core::secrets::note_use("write-api-key", news_core::secrets::key_outcome(status));
         let bytes = resp
             .bytes()
             .await
