@@ -326,6 +326,7 @@ test.describe("VideoEmbed", () => {
             play.x + play.width > tb.x &&
             play.y < tb.y + tb.height &&
             play.y + play.height > tb.y;
+          // biome-ignore lint/performance/useDomNodeTextContent: the message quotes the text as rendered, which is what a reader sees
           expect(overlap, `${f}: play button overlaps "${(await t.innerText()).slice(0, 30)}"`).toBe(false);
         }
       }
@@ -544,6 +545,7 @@ async function expectVideoCaptionsClear(page: Page, label: string) {
     const lines = fig.locator("figcaption.video-embed__caption > *");
     await expect(lines).toHaveCount(3);
     for (const line of await lines.all()) {
+      // biome-ignore lint/performance/useDomNodeTextContent: the message quotes the text as rendered, which is what a reader sees
       const text = (await line.innerText()).slice(0, 40);
       await expect(line, `${label}: "${text}" visible`).toBeVisible();
       const b = await pageBox(line);

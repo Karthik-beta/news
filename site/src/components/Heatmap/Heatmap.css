@@ -132,11 +132,11 @@
     transition: opacity var(--motion-fast);
   }
 }
-.heatmap__cell.is-active:not(.chart-hatch) {
-  opacity: 0.8;
-}
 .heatmap__cell.is-active {
   z-index: 3;
+}
+.heatmap__cell.is-active:not(.chart-hatch) {
+  opacity: 0.8;
 }
 
 /* Values only where every column has room for them: the server picks the plot width (in em of its own text) from

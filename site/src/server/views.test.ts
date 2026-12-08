@@ -35,7 +35,12 @@ describe("the home page", () => {
     const { table } = await view(
       "/",
       "normal",
-      new Proxy(files, { get: (t, k) => (reads.push(String(k)), Reflect.get(t, k)) }),
+      new Proxy(files, {
+        get: (t, k) => {
+          reads.push(String(k));
+          return Reflect.get(t, k);
+        },
+      }),
     );
     expect(table.calls.length).toBeLessThanOrEqual(12);
     // The lead's figure (data and sources) and the side story's chart (data, sources and its page.oui).
