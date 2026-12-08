@@ -115,7 +115,7 @@ Tester: Opus 5.5 component tester, not the builder · Branch `phase-3/components
 
 | # | Area / screen | Problem | Expected | Failing test |
 |---|---|---|---|---|
-| HS-1 | Data (schema), all screens | The chart ID patterns differ: the stored contract takes lower-case IDs that may start with a digit (`^[a-z0-9][a-z0-9-]{0,63}$`); the props take IDs that start with a letter, either case (`CHART_ID`, `^[A-Za-z][A-Za-z0-9-]{0,63}$`). A stored `2024-rates` fails the props; `RatePath` in the props fails the store. Minor: nothing parses curation with the props at run time (`home/compose.ts` passes `chart_id` through), so no page breaks today | One chart ID pattern, as `slot.ts` says it mirrors the stored slot | `home-slot-contract.tester.test.ts`, "HS-1 …", kept as `it.fails`; flip it to `it` once they agree |
+| HS-1 (fixed) | Data (schema), all screens | The chart ID patterns differ: the stored contract takes lower-case IDs that may start with a digit (`^[a-z0-9][a-z0-9-]{0,63}$`); the props take IDs that start with a letter, either case (`CHART_ID`, `^[A-Za-z][A-Za-z0-9-]{0,63}$`). A stored `2024-rates` fails the props; `RatePath` in the props fails the store. Minor: nothing parses curation with the props at run time (`home/compose.ts` passes `chart_id` through), so no page breaks today | One chart ID pattern, as `slot.ts` says it mirrors the stored slot | `home-slot-contract.tester.test.ts`, "HS-1 …" (now `it`, passing) |
 
-Open: HS-1 (minor), back to the component builder.
+HS-1 is fixed: `CHART_ID` in `StoryItem/slot.ts` now matches the stored contract. No open findings.
 Signed: Opus 5.5 component tester, 7 December 2026 (re-test scope above only)

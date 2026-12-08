@@ -56,11 +56,8 @@ describe("home slot: IDs only, in the stored curation and in the components' pro
     expect(propPattern("pageId")).toBe(storedPattern("page_id").pattern);
   });
 
-  // HS-1 (minor, open): the chart ID patterns differ. The contract takes lower-case IDs that may start with a digit
-  // (^[a-z0-9][a-z0-9-]{0,63}$); the props take IDs that start with a letter, either case. A stored "2024-rates"
-  // fails the props; a "RatePath" in the props fails the store. Nothing parses curation with the props at run time
-  // (home/compose.ts passes chart_id through), so no page breaks today. Flip to `it` once the two agree.
-  it.fails("HS-1: every chart ID the stored curation accepts, the props accept, and the other way round", () => {
+  // HS-1 (fixed): the props' chart ID pattern is the contract's (lower-case, may start with a digit).
+  it("HS-1: every chart ID the stored curation accepts, the props accept, and the other way round", () => {
     const stored = new RegExp(storedPattern("chart_id").pattern);
     const prop = new RegExp(propPattern("chart"));
     for (const id of ["chart", "path", "2024-rates", "RatePath"]) {

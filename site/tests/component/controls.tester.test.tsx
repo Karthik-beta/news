@@ -122,11 +122,11 @@ describe("field shell (TextField/field.tsx), through every control", () => {
 describe("TextField and TextArea", () => {
   it("types: email, url and tel turn spell-checking off; text leaves it to the browser", () => {
     renderComponent(
-      <>
+      <div>
         {(["text", "email", "url", "tel"] as const).map((t) => (
           <TextField key={t} id={t} type={t} label={t} autoComplete={t === "email" ? "email" : undefined} />
         ))}
-      </>,
+      </div>,
     );
     const spell = (id: string) => document.getElementById(id)?.getAttribute("spellcheck") ?? null;
     expect([spell("text"), spell("email"), spell("url"), spell("tel")]).toEqual([null, "false", "false", "false"]);
