@@ -392,6 +392,7 @@ impl Connector for Fred {
                 rule_key: format!("family:{}", s.family),
                 dp_ids: item_points,
                 entity: Some(us.clone()),
+                lead: None,
             });
         }
         out.entities.push(EntityRef {

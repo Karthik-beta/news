@@ -201,6 +201,7 @@ impl Connector for BoeBankRate {
                 rule_key: "family:policy_rate".into(),
                 dp_ids: vec![dp],
                 entity: Some((BANK.0.into(), BANK.1.into())),
+                lead: None,
             });
             out.entities.push(EntityRef {
                 scheme: BANK.0.into(),

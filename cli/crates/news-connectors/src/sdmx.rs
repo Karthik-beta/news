@@ -284,6 +284,7 @@ pub fn parse(
             rule_key: format!("family:{}", series.family),
             dp_ids: vec![dp],
             entity: Some((series.entity.0.into(), series.entity.1.into())),
+            lead: None,
         });
     }
     out.entities.push(EntityRef {

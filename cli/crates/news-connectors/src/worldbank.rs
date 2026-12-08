@@ -191,6 +191,7 @@ impl StatSource for WorldBank {
                 rule_key: format!("family:{}", s.family),
                 dp_ids: vec![dp],
                 entity: Some((s.entity.0.into(), s.entity.1.into())),
+                lead: None,
             });
         }
         out.entities.push(EntityRef {

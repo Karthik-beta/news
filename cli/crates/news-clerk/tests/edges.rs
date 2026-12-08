@@ -17,6 +17,7 @@ fn draft(rule_key: &str, event_key: Option<&str>) -> CandidateDraft {
         rule_key: rule_key.into(),
         dp_ids: vec!["dp_aaaaaaaaaaaaaaaa".into()],
         entity: None,
+        lead: None,
     }
 }
 

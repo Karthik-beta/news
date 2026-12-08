@@ -168,7 +168,16 @@ async fn a_decision_brief_reads_its_banks_rate_by_date() {
         .await
         .unwrap();
     }
-    for key in ["policy:ecb:2026-09-10", "policy:ecb:2026-10-29"] {
+    // The September statement as stored before its lead was kept; October's with the lead the Stringer keeps.
+    for (key, lead) in [
+        ("policy:ecb:2026-09-10", None),
+        (
+            "policy:ecb:2026-10-29",
+            Some(
+                "The Governing Council today decided to keep the three key ECB interest rates unchanged.",
+            ),
+        ),
+    ] {
         let s: i64 = sqlx::query_scalar(
             "insert into stories (event_key, title, first_seen, last_seen) values ($1, 'x', $2, $2)
              returning story_id",
@@ -180,13 +189,14 @@ async fn a_decision_brief_reads_its_banks_rate_by_date() {
         .unwrap();
         sqlx::query(
             "insert into candidates (source_id, url, title, event_key, story_id, page_type, page_type_by,
-               categories, region, first_seen, status)
+               categories, region, first_seen, status, lead)
              values ('cb-ecb', 'https://x.test/' || $1, 'Monetary policy decisions', $1, $2, 'policy', 'rule',
-               '{economy,monetary-policy}', 'eu', $3, 'grouped')",
+               '{economy,monetary-policy}', 'eu', $3, 'grouped', $4)",
         )
         .bind(key)
         .bind(s)
         .bind(t0())
+        .bind(lead)
         .execute(p)
         .await
         .unwrap();
@@ -197,7 +207,7 @@ async fn a_decision_brief_reads_its_banks_rate_by_date() {
         .await
         .unwrap();
     assert_eq!(inputs.page_type, "policy-decision");
-    // The bank's statement titles, read for a hold signal.
+    // The bank's statements, read for a hold signal: the title where no lead was kept.
     assert_eq!(inputs.statements, ["Monetary policy decisions"]);
     assert_eq!(inputs.points.len(), 1);
     assert_eq!(inputs.points[0].dp_id, "dp_dfr1");
@@ -209,10 +219,17 @@ async fn a_decision_brief_reads_its_banks_rate_by_date() {
         ("0.25", &serde_json::json!("replaced"))
     );
 
-    // The hold: the newest rate on or before 4 November is September's, so no change is derived.
+    // The hold: the newest rate on or before 4 November is September's, and the statement's lead says it was
+    // kept, so the change is a zero from that one row, recorded as a statement hold.
     let inputs = news_fixer::db::load(p, "policy:ecb:2026-10-29")
         .await
         .unwrap();
     assert_eq!(inputs.points[0].dp_id, "dp_dfr1");
-    assert!(news_fixer::brief(&inputs).unwrap().refs.derived.is_empty());
+    assert_eq!(inputs.statements.len(), 1);
+    assert!(inputs.statements[0].contains("unchanged"));
+    let built = news_fixer::brief(&inputs).unwrap();
+    let d: Vec<_> = built.refs.derived.values().collect();
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert_eq!(d[0].guard["hold_signal"], "statement");
+    assert_eq!(d[0].inputs, ["dp_dfr1", "dp_dfr1"]);
 }

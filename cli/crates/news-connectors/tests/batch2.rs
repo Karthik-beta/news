@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc};
 use news_connectors::{
-    Cx, ItemRef, ParseErrorKind, Parsed, Snapshot, abs, arxiv, bea, centralbank, connector,
-    crossref, ecb, eurostat, nasa, oecd, ons, openalex, worldbank,
+    CandidateDraft, Cx, ItemRef, ParseErrorKind, Parsed, Snapshot, abs, arxiv, bea, centralbank,
+    connector, crossref, ecb, eurostat, nasa, oecd, ons, openalex, worldbank,
 };
 use news_core::job::ErrorClass;
 use serde_json::json;
@@ -1083,6 +1083,55 @@ fn boe_and_boc_statements_are_found_by_their_own_wording() {
         )
         .unwrap();
     assert!(p.candidates[0].title.contains("policy rate"));
+    // Its title names the decision, so no lead is kept.
+    assert_eq!(p.candidates[0].lead, None);
+}
+
+/// An ECB decision page, parsed as the `cb-ecb` Stringer parses it.
+fn ecb_statement(page: Vec<u8>) -> CandidateDraft {
+    let conn = connector("cb-ecb").unwrap();
+    let feed = r#"<rss version="2.0"><channel><item><title>Monetary policy decisions</title>
+        <link>https://www.ecb.europa.eu/press/pr/date/2026/html/ecb.mp261029~9a493adf17.en.html</link>
+        <guid>g1</guid><pubDate>Thu, 29 Oct 2026 14:15:00 +0100</pubDate></item></channel></rss>"#;
+    let d = conn
+        .parse_discovery(
+            &cx(&[]),
+            None,
+            &[snap(
+                centralbank::bank("cb-ecb").unwrap().feed,
+                feed.as_bytes().to_vec(),
+            )],
+        )
+        .unwrap();
+    let item = &d.refs[0];
+    let mut p = conn.parse(item, &[snap(&item.url, page)]).unwrap();
+    p.candidates.remove(0)
+}
+
+#[test]
+fn an_ecb_statement_keeps_its_first_sentence_as_its_lead() {
+    // The title says nothing about the rate; the first sentence does. Only that sentence: the hold's paragraph
+    // goes on about "lower growth".
+    let hold = ecb_statement(fixture("centralbank/ecb-decisions-20261029.html"));
+    assert_eq!(hold.title, "Monetary policy decisions");
+    assert_eq!(
+        hold.lead.as_deref(),
+        Some(
+            "The Governing Council today decided to keep the three key ECB interest rates unchanged."
+        )
+    );
+    let rise = ecb_statement(fixture("centralbank/ecb-decisions-20260910.html"));
+    assert_eq!(
+        rise.lead.as_deref(),
+        Some(
+            "The Governing Council today decided to raise the three key ECB interest rates by 25 basis points."
+        )
+    );
+    // A page without a plain paragraph in `<main>` keeps no lead (Fixer then reads the title: no signal).
+    let page = String::from_utf8(fixture("centralbank/ecb-decisions-20261029.html"))
+        .unwrap()
+        .replace("<p>", "<p class=\"x\">");
+    assert_eq!(ecb_statement(page.into_bytes()).lead, None);
 }
 
 #[test]

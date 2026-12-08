@@ -27,8 +27,9 @@ pub struct Inputs {
     /// Images the sources published, as the connectors recorded them (URL, credit, licence, alt).
     pub images: Vec<serde_json::Value>,
     pub related: Vec<RelatedPage>,
-    /// On a policy decision, the titles of the bank's own statements in the story (its Stringer's candidates,
-    /// `cb-<bank>`). Untrusted: read only for a hold signal, never copied into the brief.
+    /// On a policy decision, the bank's own statements in the story (its Stringer's candidates, `cb-<bank>`): each
+    /// one's `lead` (the ECB's first sentence) or else its title. Untrusted: read only for a hold signal, never
+    /// copied into the brief.
     #[serde(default)]
     pub statements: Vec<String>,
 }

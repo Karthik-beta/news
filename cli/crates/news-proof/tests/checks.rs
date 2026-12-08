@@ -331,7 +331,7 @@ fn hold_warnings(f: &Fixture) -> Vec<String> {
 #[test]
 fn c3_hold_wording_without_the_hold_zero_warns() {
     // "kept" on a policy-decision page with no hold zero: a warning, not a block (prose uses these words for
-    // other things, and the ECB's holds have no hold zero yet).
+    // other things, and a hold whose statement gave no signal has no hold zero).
     for (words, word) in [
         ("The rate was kept at", "kept"),
         ("Bank Rate was maintained at", "maintained"),

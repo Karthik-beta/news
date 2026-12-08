@@ -528,8 +528,9 @@ fn single_day(p: &Point) -> Option<NaiveDate> {
     }
 }
 
-/// Every statement title of the bank says it held the rate ("Bank of Canada maintains the policy rate at 2¼%",
-/// "Bank rate maintained at 3.75%") and none names a move. Words match by their start.
+/// Every statement of the bank says it held the rate (the titles "Bank of Canada maintains the policy rate at 2¼%",
+/// "Bank rate maintained at 3.75%"; the ECB's first sentence "… decided to keep the three key ECB interest rates
+/// unchanged.") and none names a move. Words match by their start.
 fn statement_holds(titles: &[String]) -> bool {
     const HOLD: [&str; 6] = ["maintain", "hold", "held", "keep", "kept", "unchanged"];
     const MOVE: [&str; 6] = ["rais", "increas", "lower", "reduc", "cut", "hike"];
@@ -612,7 +613,8 @@ fn plan<'a>(inputs: &'a Inputs, suggested: &[&str]) -> Plan<'a> {
         // would show) against the row of the day before. A change-dated series has no row for a hold.
         let mut hold_row = false;
         // A change-dated series has no row for a hold: its newest row, dated before the decision day, is the rate
-        // in force before and after, and the bank's statement title saying it held is the signal.
+        // in force before and after, and the bank's statement (title, or the ECB's first sentence) saying it held is
+        // the signal.
         let mut hold_statement = false;
         if let (Some((day, series)), Some(d)) = (decision, single_day(a))
             && series.keys.contains(&a.series_key.as_str())

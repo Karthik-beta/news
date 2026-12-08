@@ -414,10 +414,10 @@ const HOLD_WORDS: [&str; 7] = [
 
 /// A hold on a policy-decision page (ADR 0018). A Decision whose change is zero (it shows "Unchanged") must
 /// reference a derived zero the Fixer wrote from a hold signal (`hold_signal` on that value: a daily series'
-/// row, or the bank's statement title), and with such a zero on the page the Decision may show no change line:
-/// both block. The words "unchanged", "held", "kept" or "maintained" in the Copy without a hold zero only warn,
-/// since prose uses them for other things ("the meeting was held in Frankfurt", a quoted statement) and the
-/// ECB's holds have no hold zero yet.
+/// row, or the bank's statement: its title, or the ECB's first sentence), and with such a zero on the page the
+/// Decision may show no change line: both block. The words "unchanged", "held", "kept" or "maintained" in the Copy
+/// without a hold zero only warn, since prose uses them for other things ("the meeting was held in Frankfurt", a
+/// quoted statement) and a hold whose statement gave no signal has no hold zero.
 fn decision_wording(cx: &Ctx) -> Vec<Finding> {
     let mut out = Vec::new();
     if cx.b.meta_str("page_type") != "policy" {

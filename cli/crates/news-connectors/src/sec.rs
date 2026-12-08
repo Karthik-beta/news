@@ -281,6 +281,7 @@ impl Connector for SecEdgar {
                     rule_key: "form:8-K/2.02".into(),
                     dp_ids: vec![],
                     entity: Some(("cik".into(), cik)),
+                    lead: None,
                 }],
                 ..Parsed::default()
             });
@@ -434,6 +435,7 @@ impl Connector for SecEdgar {
             rule_key: format!("form:{}", form.trim_end_matches("/A")),
             dp_ids: item_points,
             entity: entity.clone(),
+            lead: None,
         });
         out.entities.push(EntityRef {
             scheme: "cik".into(),

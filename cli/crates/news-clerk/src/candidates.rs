@@ -63,6 +63,7 @@ mod tests {
                 rule_key: rule_key.into(),
                 dp_ids: vec![],
                 entity: None,
+                lead: None,
             }],
             ..Parsed::default()
         }
