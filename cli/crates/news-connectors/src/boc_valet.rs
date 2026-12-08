@@ -185,6 +185,7 @@ impl StatSource for BocValet {
                 rule_key: format!("family:{}", s.family),
                 dp_ids: vec![dp],
                 entity: Some((BANK.0.into(), BANK.1.into())),
+                lead: None,
             });
             out.entities.push(EntityRef {
                 scheme: BANK.0.into(),

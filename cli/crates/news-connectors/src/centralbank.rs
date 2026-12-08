@@ -2,9 +2,10 @@
 //!
 //! Discovery reads the bank's press feed (RSS or RDF) and keeps the entries whose title matches that
 //! bank's statement wording; the event key is `policy:<bank>:<decision date>` with the feed's
-//! publication day. Fetch downloads the statement page; parse reads nothing from it but its title
-//! (the page itself is the proof in the Morgue, hashed for change detection). Rates and wording are
-//! not extracted by code here: statements are text, and numbers on pages come from data sources.
+//! publication day. Fetch downloads the statement page; parse reads nothing from it but its title and,
+//! for a bank whose title says nothing about the decision (the ECB), its first sentence as `lead`, which
+//! Fixer reads only as a hold signal (ADR 0018). The page itself is the proof in the Morgue, hashed for
+//! change detection. Rates are not extracted by code here: numbers on pages come from data sources.
 //!
 //! Built: Fed, ECB, BoE, BoC, RBA. **Not built**: BoJ (the site answers automated requests with a
 //! "Network Busy" page) and RBI (its servers answer "Unauthorised Access"): both refuse automated
@@ -37,6 +38,8 @@ pub struct Bank {
     /// When not empty, the title must also contain one of these decision verbs: a notice *about*
     /// the policy rate (a published schedule) is not a decision.
     pub verbs: &'static [&'static str],
+    /// Keep the statement's first sentence as the candidate's `lead`: the title says nothing about the rate.
+    pub lead: bool,
 }
 
 pub static BANKS: [Bank; 5] = [
@@ -47,6 +50,7 @@ pub static BANKS: [Bank; 5] = [
         feed: "https://www.federalreserve.gov/feeds/press_monetary.xml",
         statements: &["fomc statement"],
         verbs: &[],
+        lead: false,
     },
     Bank {
         id: "cb-ecb",
@@ -55,6 +59,7 @@ pub static BANKS: [Bank; 5] = [
         feed: "https://www.ecb.europa.eu/rss/press.html",
         statements: &["monetary policy decisions"],
         verbs: &[],
+        lead: true,
     },
     Bank {
         id: "cb-boe",
@@ -63,6 +68,7 @@ pub static BANKS: [Bank; 5] = [
         feed: "https://www.bankofengland.co.uk/rss/news",
         statements: &["monetary policy summary"],
         verbs: &[],
+        lead: false,
     },
     Bank {
         id: "cb-boc",
@@ -80,6 +86,7 @@ pub static BANKS: [Bank; 5] = [
             "reduces",
             "cuts",
         ],
+        lead: false,
     },
     Bank {
         id: "cb-rba",
@@ -88,8 +95,33 @@ pub static BANKS: [Bank; 5] = [
         feed: "https://www.rba.gov.au/rss/rss-cb-media-releases.xml",
         statements: &["statement by the monetary policy board"],
         verbs: &[],
+        lead: false,
     },
 ];
+
+/// The first sentence of the first plain paragraph in `<main>` ("The Governing Council today decided to keep the
+/// three key ECB interest rates unchanged."), tags dropped. Only the first: the rest of the paragraph talks about
+/// growth and prices in words ("lower growth") that would read as a move.
+fn lead(html: &[u8]) -> Option<String> {
+    let s = String::from_utf8_lossy(html);
+    let main = &s[s.find("<main")?..];
+    let p = &main[main.find("<p>")? + 3..];
+    let p = &p[..p.find("</p>")?];
+    let mut text = String::new();
+    let mut tag = false;
+    for c in p.chars() {
+        match c {
+            '<' => tag = true,
+            '>' => tag = false,
+            c if !tag => text.push(c),
+            _ => {}
+        }
+    }
+    let text = text.replace("&nbsp;", " ");
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let end = text.find(". ").map_or(text.len(), |i| i + 1);
+    Some(text[..end].to_owned()).filter(|t| !t.is_empty())
+}
 
 pub fn bank(id: &str) -> Option<&'static Bank> {
     BANKS.iter().find(|b| b.id == id)
@@ -176,6 +208,7 @@ impl Connector for Bank {
             rule_key: "kind:statement".into(),
             dp_ids: vec![],
             entity: Some(entity.clone()),
+            lead: self.lead.then(|| lead(&snap.bytes)).flatten(),
         });
         out.entities.push(EntityRef {
             scheme: entity.0,

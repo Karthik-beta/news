@@ -187,6 +187,7 @@ impl Connector for OpenAlex {
             rule_key: "family:paper".into(),
             dp_ids: vec![],
             entity: None,
+            lead: None,
         });
         Ok(out)
     }

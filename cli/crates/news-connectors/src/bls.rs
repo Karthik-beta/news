@@ -369,6 +369,7 @@ impl Connector for Bls {
                     rule_key: format!("family:{}", meta.family),
                     dp_ids: item_points,
                     entity: Some(us.clone()),
+                    lead: None,
                 });
             }
         }

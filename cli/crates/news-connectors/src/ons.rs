@@ -249,6 +249,7 @@ impl Connector for Ons {
                 rule_key: format!("family:{}", d.family),
                 dp_ids: vec![dp],
                 entity: Some(uk.clone()),
+                lead: None,
             });
         }
         out.entities.push(EntityRef {

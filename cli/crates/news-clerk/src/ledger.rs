@@ -185,8 +185,8 @@ pub async fn store(
             .collect();
         let inserted = sqlx::query(
             "insert into candidates (source_id, url, title, event_key, dp_count, entity_ids, page_type,
-               page_type_by, categories, region, published_at, dp_ids, status)
-             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'new')
+               page_type_by, categories, region, published_at, dp_ids, lead, status)
+             values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'new')
              on conflict do nothing",
         )
         .bind(&c.source_id)
@@ -201,6 +201,7 @@ pub async fn store(
         .bind(c.region.as_deref())
         .bind(c.draft.published_at)
         .bind(&c.draft.dp_ids)
+        .bind(c.draft.lead.as_deref())
         .execute(&mut *tx)
         .await?;
         report.candidates_inserted += inserted.rows_affected() as usize;

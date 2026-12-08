@@ -197,6 +197,10 @@ pub struct CandidateDraft {
     /// Data points of this item (not history carried along for comparisons).
     pub dp_ids: Vec<String>,
     pub entity: Option<(String, String)>,
+    /// A statement's first sentence, where its title says nothing about the decision (the ECB's). Untrusted:
+    /// Fixer reads it only as a hold signal, never copies it into a page.
+    #[serde(default)]
+    pub lead: Option<String>,
 }
 
 /// A unit the vocabulary does not know: stored verbatim, flagged for a human, never guessed.

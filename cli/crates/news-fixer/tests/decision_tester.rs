@@ -2,12 +2,12 @@
 //! policy decision's change as the rate it replaced (`Replaced`). Deterministic: the recorded
 //! fixtures of the Bank of Canada (Valet B114039, newest observation effective 29 October 2026,
 //! 2.25 → 2.50), the Fed's target range (FRED DFEDTARU) and Bank Rate (Bank of England); a hold's zero
-//! from a daily row (Fed) or the bank's statement title (BoC, BoE).
+//! from a daily row (Fed), the bank's statement title (BoC, BoE) or its statement's first sentence (ECB).
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
-use news_connectors::{Cx, Parsed, Snapshot, connector};
+use news_connectors::{Cx, ItemRef, Parsed, Snapshot, connector};
 use news_core::brief::Action;
 use news_fixer::build::Built;
 use news_fixer::context;
@@ -397,9 +397,10 @@ const BOE_HOLD: &str =
 const BOE_RISE: &str =
     "Bank rate increased to 4% - November 2026 Monetary Policy Summary and Minutes";
 
-fn statement_zero(b: &Built) {
+/// `zero` at the series' own precision (Valet and Bank Rate write two decimals, the ECB one).
+fn statement_zero(b: &Built, zero: &str) {
     assert_eq!(comparisons(b), ["replaced"]);
-    assert_eq!(values(b), ["0.00"]);
+    assert_eq!(values(b), [zero]);
     assert!(no_move_lines(b));
     let d = b.refs.derived.values().next().unwrap();
     assert_eq!(d.guard["hold_signal"], "statement");
@@ -411,14 +412,14 @@ fn statement_zero(b: &Built) {
 fn a_boc_hold_reads_as_no_change_from_its_statement() {
     // 2 September 2026, "maintains": the rate in force is 2.25, effective 30 October 2025.
     let i = held(&valet(), "policy:boc:2026-09-02", "2025-10-30", BOC_HOLD);
-    statement_zero(&news_fixer::brief(&i).unwrap());
+    statement_zero(&news_fixer::brief(&i).unwrap(), "0.00");
 }
 
 #[test]
 fn a_boe_hold_reads_as_no_change_from_its_statement() {
     // 17 September 2026, "maintained": Bank Rate 3.75, effective 18 December 2025.
     let i = held(&boe(), "policy:boe:2026-09-17", "2025-12-18", BOE_HOLD);
-    statement_zero(&news_fixer::brief(&i).unwrap());
+    statement_zero(&news_fixer::brief(&i).unwrap(), "0.00");
 }
 
 #[test]
@@ -431,12 +432,19 @@ fn no_zero_without_a_statement_that_says_hold() {
             statements: Vec::new(),
             ..held(&boe(), "policy:boe:2026-09-17", "2025-12-18", BOE_HOLD)
         },
-        // The ECB's title says nothing about the rate, so its holds keep no change line.
+        // The ECB's title says nothing about the rate: with no lead stored, its holds keep no change line.
         held(
             &ecb(),
             "policy:ecb:2026-10-29",
             "2026-09-16",
             "Monetary policy decisions",
+        ),
+        // An ECB statement that says it raised, on a date the series shows no move: no signal, so nothing.
+        held(
+            &ecb(),
+            "policy:ecb:2026-10-29",
+            "2026-09-16",
+            &ecb_lead("centralbank/ecb-decisions-20260910.html"),
         ),
     ] {
         let b = news_fixer::brief(&i).unwrap();
@@ -457,4 +465,58 @@ fn a_move_in_the_data_wins_over_a_statement_that_says_hold() {
             .values()
             .all(|d| d.guard.get("hold_signal").is_none())
     );
+}
+
+/// The lead the `cb-ecb` Stringer keeps from a recorded ECB decision page (its first sentence).
+fn ecb_lead(page: &str) -> String {
+    let conn = connector("cb-ecb").unwrap();
+    let item = ItemRef {
+        source_id: "cb-ecb".into(),
+        kind: "cb.statement".into(),
+        key: page.into(),
+        url: "https://www.ecb.europa.eu/press/pr/date/2026/html/decision.en.html".into(),
+        event_key_hint: None,
+        published_at: None,
+        title: None,
+        meta: serde_json::json!({}),
+    };
+    let p = conn
+        .parse(&item, &[snap(&item.url, fixture(page))])
+        .unwrap();
+    p.candidates[0].lead.clone().unwrap()
+}
+
+#[test]
+fn an_ecb_hold_reads_as_no_change_from_its_statements_first_sentence() {
+    // 29 October 2026, "keep the three key ECB interest rates unchanged": the deposit facility rate in force is
+    // 2.50, effective Wednesday 16 September; no row on 4 November, the Wednesday after.
+    let lead = ecb_lead("centralbank/ecb-decisions-20261029.html");
+    let i = held(&ecb(), "policy:ecb:2026-10-29", "2026-09-16", &lead);
+    statement_zero(&news_fixer::brief(&i).unwrap(), "0.0");
+}
+
+#[test]
+fn an_ecb_move_reads_from_the_data_whatever_the_statement_says() {
+    // 10 September 2026: the rise effective the 16th stands, with its own statement ("raise") or a hold's.
+    for page in [
+        "centralbank/ecb-decisions-20260910.html",
+        "centralbank/ecb-decisions-20261029.html",
+    ] {
+        let i = held(
+            &ecb(),
+            "policy:ecb:2026-09-10",
+            "2026-09-16",
+            &ecb_lead(page),
+        );
+        let b = news_fixer::brief(&i).unwrap();
+        assert_eq!(comparisons(&b), ["replaced"], "{page}");
+        assert_eq!(values(&b), ["0.25"], "{page}");
+        assert!(
+            b.refs
+                .derived
+                .values()
+                .all(|d| d.guard.get("hold_signal").is_none()),
+            "{page}"
+        );
+    }
 }

@@ -173,7 +173,7 @@ pub async fn load(db: &PgPool, story: &str) -> NewsResult<Inputs> {
         && let Some((day, rate)) = event_key.as_deref().and_then(decision_rate)
     {
         statements = sqlx::query_scalar(
-            "select title from candidates where story_id = $1 and source_id = $2 order by cand_id",
+            "select coalesce(lead, title) from candidates where story_id = $1 and source_id = $2 order by cand_id",
         )
         .bind(story_id)
         .bind(rate.bank)
